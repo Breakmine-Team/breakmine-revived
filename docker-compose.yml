@@ -88,6 +88,10 @@ services:
     environment:
       DATA_DIR: /data
       SERVER_PORT: "6008"
+      # The game server serves its own admin panel (world download/upload) at
+      # /admin on SERVER_PORT. It answers "Admin panel disabled" until this is
+      # set, so pass the host's ADMIN_PASSCODE through when it is defined.
+      ADMIN_PASSCODE: ${ADMIN_PASSCODE:-}
       # Optional griefing switches: set to "true" to disable.
       # SERVER_DISABLE_TNT: "true"
       # SERVER_DISABLE_LIQUID_FLOW: "true"
@@ -104,6 +108,14 @@ services:
       # servers = ["main", "second"] with port = 6009 in
       # worlds/second/serverconfig.conf. Publish one entry per extra server.
       - "6009:6009"
+    # Without this the game server only joins the project's default network,
+    # which Traefik is not on: play.breakmine.com (and its /admin panel) then
+    # fails with 502 Bad Gateway even though the process is listening and the
+    # port is published. The other services already join this network.
+    networks:
+      - dokploy-network
+    labels:
+      - "traefik.docker.network=dokploy-network"
 
 networks:
   # Dokploy's Traefik only routes to ports on this network; without it the
