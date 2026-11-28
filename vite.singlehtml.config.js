@@ -138,12 +138,12 @@ function escapeRegExp(text) {
  * the bundles valid classic scripts, and the wrapper below drops the
  * `{ type: 'module' }` the sources ask for.
  */
-function inlineWorkerPlugin() {
+function inlineWorkerPlugin({ shrinkImages }) {
     const GLOBAL = '__breakmineWorkerBlobs';
 
     return {
         name: "inline-worker",
-        closeBundle() {
+        async closeBundle() {
             const distDir = path.resolve(__dirname, "dist-single");
             const htmlPath = path.join(distDir, "index.html");
             if (!fs.existsSync(htmlPath)) return;
@@ -167,7 +167,16 @@ function inlineWorkerPlugin() {
                     if (!file.endsWith('.js') || !/worker/i.test(file)) continue;
 
                     const name = uniqueName(file.replace(/\.worker.*\.js$/i, ''));
-                    const base64 = fs.readFileSync(path.join(distDir, file)).toString('base64');
+                    // A worker bundle reaches the resource map through the block
+                    // registry, so it carries its own copy of every texture.
+                    // Shrink that copy before it is base64'd: three workers at
+                    // 25 MB each is what pushed the page past GitHub's hard
+                    // 100 MB file limit (see createImageShrinker).
+                    const source = await shrinkImages(
+                        fs.readFileSync(path.join(distDir, file), 'utf8'),
+                        file
+                    );
+                    const base64 = Buffer.from(source, 'utf8').toString('base64');
                     blobs.push({ name, base64 });
 
                     // Quote classes on both sides: Vite emits a plain string,
@@ -250,61 +259,94 @@ ${registrations}
  * Those are photographs, so WebP compresses them ~10x; the pixel-art textures
  * stay PNG because they gain almost nothing and would lose sharpness.
  *
- * Runs last so it sees the finished HTML, and only rewrites the built
- * single-file page - src/resources keeps its PNGs for the normal build and for
- * the files served over HTTP.
+ * The worker bundles carry the same texture map as the page (they reach it
+ * through the block registry), so their sources are converted too - otherwise
+ * each worker ships ~23 MB of PNG and the page lands past GitHub's hard 100 MB
+ * file limit, where the data-store push is refused. The converter is shared by
+ * the workers and the page, so an image repeated across them is decoded and
+ * re-encoded once; the rest are cache hits.
+ *
+ * Only the built single-file output is rewritten - src/resources keeps its PNGs
+ * for the normal build and for the files served over HTTP.
  */
-function shrinkInlinedImagesPlugin({ minBytes = 200 * 1024, maxRatio = 0.5, quality = 85 } = {}) {
+function createImageShrinker({ minBytes = 200 * 1024, maxRatio = 0.5, quality = 85 } = {}) {
+    const pattern = /data:image\/png;base64,([A-Za-z0-9+/=]+)/g;
+    // png base64 -> webp base64, or null when converting is not worth it.
+    const cache = new Map();
+    let sharp = undefined;
+
+    async function loadSharp() {
+        if (sharp !== undefined) return sharp;
+        try {
+            sharp = (await import("sharp")).default;
+        } catch (e) {
+            sharp = null;
+            console.warn(`[shrink-inlined-images] sharp unavailable, keeping PNGs: ${e.message}`);
+        }
+        return sharp;
+    }
+
+    async function convert(base64, lib) {
+        const png = Buffer.from(base64, "base64");
+        if (png.length < minBytes) return null;
+        try {
+            const webp = await lib(png).webp({ quality, effort: 6 }).toBuffer();
+            // Only swap when the win is worth a format change.
+            return webp.length > png.length * maxRatio ? null : webp.toString("base64");
+        } catch (e) {
+            console.warn(`[shrink-inlined-images] left one image as PNG: ${e.message}`);
+            return null;
+        }
+    }
+
+    return async function shrinkImagesInText(text, label) {
+        const lib = await loadSharp();
+        if (!lib) return text;
+
+        // Identical payloads can appear more than once; convert each once.
+        const unique = new Set();
+        for (const match of text.matchAll(pattern)) unique.add(match[1]);
+
+        let converted = 0;
+        let savedChars = 0;
+        for (const base64 of unique) {
+            if (!cache.has(base64)) cache.set(base64, await convert(base64, lib));
+            const encoded = cache.get(base64);
+            if (!encoded) continue;
+            converted++;
+            savedChars += base64.length - encoded.length;
+        }
+
+        if (converted === 0) return text;
+
+        const shrunk = text.replace(pattern, (match, base64) => {
+            const encoded = cache.get(base64);
+            return encoded ? `data:image/webp;base64,${encoded}` : match;
+        });
+        console.log(
+            `[shrink-inlined-images] ${label}: re-encoded ${converted} image(s) as WebP: ` +
+            `${(text.length / 1048576).toFixed(1)} MB -> ${(shrunk.length / 1048576).toFixed(1)} MB ` +
+            `(saved ${(savedChars / 1048576).toFixed(1)} MB)`
+        );
+        return shrunk;
+    };
+}
+
+const shrinkImagesInText = createImageShrinker();
+
+/**
+ * Runs last so it sees the finished HTML.
+ */
+function shrinkInlinedImagesPlugin() {
     return {
         name: "shrink-inlined-images",
         async closeBundle() {
             const htmlPath = path.resolve(__dirname, "dist-single/index.html");
             if (!fs.existsSync(htmlPath)) return;
 
-            let sharp;
-            try {
-                sharp = (await import("sharp")).default;
-            } catch (e) {
-                console.warn(`[shrink-inlined-images] sharp unavailable, keeping PNGs: ${e.message}`);
-                return;
-            }
-
-            const pattern = /data:image\/png;base64,([A-Za-z0-9+/=]+)/g;
             const html = fs.readFileSync(htmlPath, "utf-8");
-
-            // Identical payloads can appear more than once; convert each once.
-            const unique = new Set();
-            for (const match of html.matchAll(pattern)) unique.add(match[1]);
-
-            const replacements = new Map();
-            let savedChars = 0;
-            for (const base64 of unique) {
-                const png = Buffer.from(base64, "base64");
-                if (png.length < minBytes) continue;
-                try {
-                    const webp = await sharp(png).webp({ quality, effort: 6 }).toBuffer();
-                    // Only swap when the win is worth a format change.
-                    if (webp.length > png.length * maxRatio) continue;
-                    const encoded = webp.toString("base64");
-                    replacements.set(base64, encoded);
-                    savedChars += base64.length - encoded.length;
-                } catch (e) {
-                    console.warn(`[shrink-inlined-images] left one image as PNG: ${e.message}`);
-                }
-            }
-
-            if (replacements.size === 0) return;
-
-            const shrunk = html.replace(pattern, (match, base64) => {
-                const encoded = replacements.get(base64);
-                return encoded ? `data:image/webp;base64,${encoded}` : match;
-            });
-            fs.writeFileSync(htmlPath, shrunk);
-            console.log(
-                `[shrink-inlined-images] Re-encoded ${replacements.size} image(s) as WebP: ` +
-                `${(html.length / 1048576).toFixed(1)} MB -> ${(shrunk.length / 1048576).toFixed(1)} MB ` +
-                `(saved ${(savedChars / 1048576).toFixed(1)} MB)`
-            );
+            const shrunk = await shrinkImagesInText(html, "index.html");
+            if (shrunk !== html) fs.writeFileSync(htmlPath, shrunk);
         },
     };
 }
@@ -341,7 +383,7 @@ export default defineConfig({
         }),
         inlineFaviconPlugin(),
         inlineMysteryClipPlugin(),
-        inlineWorkerPlugin(),
+        inlineWorkerPlugin({ shrinkImages: shrinkImagesInText }),
         shrinkInlinedImagesPlugin(),
     ],
     build: {

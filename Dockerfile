@@ -87,6 +87,15 @@ COPY catalog.json openapi.json api-docs.html ./
 # generated assetManifest.js is present.
 COPY libraries/ ./libraries/
 COPY --from=assets /app/src/js/ ./src/js/
+# scripts/build-assets.js writes src/resources.js (the embedded texture/sound
+# bundle) and the renderer models import it as "../../../../resources.js", so
+# without this copy the server died on boot with ERR_MODULE_NOT_FOUND. The
+# hand-written ES modules beside the raw assets (version, splash texts, loading
+# tips) are imported the same way and are not part of src/js; only the .js files
+# are copied, since the 72 MB of raw textures/sounds they sit next to are not
+# read from disk at runtime (the browser gets them from public/).
+COPY --from=assets /app/src/resources.js ./src/resources.js
+COPY --from=assets /app/src/resources/*.js ./src/resources/
 COPY server.js ./
 COPY backup-server.js ./
 # Default server configuration. serverconfig.conf is gitignored because it can
