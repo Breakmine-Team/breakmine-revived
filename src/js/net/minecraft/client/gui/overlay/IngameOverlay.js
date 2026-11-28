@@ -121,7 +121,10 @@ export default class IngameOverlay extends Gui {
             stack.drawImage(this.window.canvasDebug, 0, 0);
         }
 
-        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList) && !this.minecraft.isSingleplayer()) {
+        // Tab rotates a contraption the physics wand is carrying, so the player
+        // list stays out of the way while one is in the air.
+        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList)
+            && !this.minecraft.isSingleplayer() && this.minecraft.heldContraption == null) {
             this.playerListOverlay.renderPlayerList(stack, this.window.width);
         }
 

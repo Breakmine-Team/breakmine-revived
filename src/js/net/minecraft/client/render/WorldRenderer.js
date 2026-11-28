@@ -368,6 +368,27 @@ export default class WorldRenderer {
         this.entityBBoxGroup.visible = false;
         this.overlay.add(this.entityBBoxGroup);
 
+        // The physics wand's beam. A line only draws as a hairline in WebGL no
+        // matter what width its material asks for, so the beam is a thin
+        // cylinder stretched between the wand and the contraption it carries.
+        this.wandBeamAxis = new THREE.Vector3(0.0, 1.0, 0.0);
+        this.wandBeamMaterial = new THREE.MeshBasicMaterial({
+            color: 0x9b30ff,
+            depthTest: false,
+            depthWrite: false,
+            transparent: true,
+            opacity: 0.9,
+            fog: false
+        });
+        this.wandBeamMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.0, 1.0, 1.0, 10, 1, true),
+            this.wandBeamMaterial
+        );
+        this.wandBeamMesh.visible = false;
+        this.wandBeamMesh.frustumCulled = false;
+        this.wandBeamMesh.renderOrder = 9999;
+        this.overlay.add(this.wandBeamMesh);
+
         this.blockBreakGeometry = new THREE.BoxGeometry(1, 1, 1);
         this.blockBreakMaterial = new THREE.MeshBasicMaterial({
             color: 0xffffff,
@@ -511,6 +532,8 @@ export default class WorldRenderer {
         }
 
         this.updateEntityBoundingBoxes(partialTicks);
+
+        this.updateWandBeam(partialTicks);
 
         this.updateBlockBreakOverlay(partialTicks);
 
@@ -2283,6 +2306,66 @@ export default class WorldRenderer {
         }
 
         return blockData;
+    }
+
+    // While the physics wand is carrying a contraption, a thick purple beam
+    // runs from the wand in the player's hand to the centre of the machine. It
+    // is read from the same interpolated positions the contraption is drawn
+    // with, so the two ends stay attached while both move.
+    updateWandBeam(partialTicks) {
+        const contraption = this.minecraft.heldContraption;
+        const mesh = this.wandBeamMesh;
+        const player = this.minecraft.player;
+
+        if (!contraption || !player) {
+            mesh.visible = false;
+            return;
+        }
+
+        const blend = Number.isFinite(partialTicks)
+            ? Math.max(0.0, Math.min(1.0, partialTicks))
+            : 1.0;
+
+        const eye = player.getPositionEyes(blend);
+        const look = player.getLook(blend);
+
+        const front = new THREE.Vector3(look.x, look.y, look.z);
+        if (front.lengthSq() < 1e-6) {
+            front.set(0.0, 0.0, -1.0);
+        }
+        front.normalize();
+
+        // Where the wand sits in the hand: a little in front of the eyes, off
+        // to the right and below them, the way the held item is drawn.
+        const side = new THREE.Vector3().crossVectors(front, new THREE.Vector3(0.0, 1.0, 0.0));
+        if (side.lengthSq() < 1e-6) {
+            side.set(1.0, 0.0, 0.0);
+        } else {
+            side.normalize();
+        }
+
+        const from = new THREE.Vector3(eye.x, eye.y, eye.z)
+            .addScaledVector(front, 0.35)
+            .addScaledVector(side, 0.3);
+        from.y -= 0.25;
+
+        // The body position is the contraption's centre of mass, blended from
+        // the pose it had at the previous tick.
+        const body = contraption.body;
+        const to = body.prevPos.clone().lerp(body.pos, blend);
+
+        const direction = to.clone().sub(from);
+        const length = direction.length();
+
+        if (!Number.isFinite(length) || length < 1e-4) {
+            mesh.visible = false;
+            return;
+        }
+
+        mesh.visible = true;
+        mesh.position.copy(from).addScaledVector(direction, 0.5);
+        mesh.quaternion.setFromUnitVectors(this.wandBeamAxis, direction.multiplyScalar(1.0 / length));
+        mesh.scale.set(0.08, length, 0.08);
     }
 
     updateEntityBoundingBoxes(partialTicks) {

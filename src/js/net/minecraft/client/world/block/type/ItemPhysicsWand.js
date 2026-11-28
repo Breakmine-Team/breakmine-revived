@@ -11,7 +11,7 @@ export default class ItemPhysicsWand extends Item {
     constructor(id, textureSlotId, description = "Physics Wand") {
         super(id, 0);
         this.description = description;
-        this.shiftDescription = "RMB: grab a contraption\nRelease: drop it";
+        this.shiftDescription = "RMB: grab and carry a contraption\nTab+drag: turn it on all three axes\nShift+drag: roll it\nScroll: change how far it is held\nRelease: drop it";
         this.inventoryTab = EnumCreativeInventoryTab.TOOLS;
         this.isPhysicsWand = true;
         this.isTool = true;

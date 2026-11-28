@@ -1325,6 +1325,15 @@ export default class Minecraft {
             return;
         }
 
+        // With a contraption in the wand's grip, the rotate key takes the cursor
+        // away from the camera: the view stays exactly where it was when the key
+        // went down, so the machine can be aimed against a still backdrop, and
+        // the same drag turns the machine instead.
+        if (this.isHeldContraptionRotating()) {
+            this.rotateHeldContraption(deltaX, deltaY, sensitivity);
+            return;
+        }
+
         const yawBefore = player.rotationYaw;
         const pitchBefore = player.rotationPitch;
 
@@ -1332,6 +1341,44 @@ export default class Minecraft {
 
         player.prevRotationYaw += player.rotationYaw - yawBefore;
         player.prevRotationPitch += player.rotationPitch - pitchBefore;
+    }
+
+    // True while a carried contraption is in the wand's grip and the rotate key
+    // is down. The player's look is frozen for as long as this holds.
+    isHeldContraptionRotating() {
+        return this.heldContraption !== null
+            && this.currentScreen === null
+            && Keyboard.isKeyDown("Tab") === true;
+    }
+
+    // Cursor drag on a carried contraption: horizontal turns it about the
+    // world's up, vertical tips it about the screen's right, and holding Shift
+    // turns the horizontal drag into a roll about the view. Together the drag
+    // covers all three axes, so no side of a machine is out of reach.
+    rotateHeldContraption(deltaX, deltaY, sensitivityPercent) {
+        const contraption = this.heldContraption;
+        const player = this.player;
+
+        if (contraption === null || !player) {
+            return;
+        }
+
+        const sensitivity = (Number.isFinite(sensitivityPercent)
+            ? sensitivityPercent
+            : this.settings.getMouseSensitivity()) / 500;
+
+        // Dragging right takes the near face of the machine to the right, which
+        // is a turn against the world's up axis.
+        let yaw = -deltaX * sensitivity;
+        const pitch = deltaY * sensitivity;
+        let roll = 0.0;
+
+        if (Keyboard.isShiftDown()) {
+            roll = -yaw;
+            yaw = 0.0;
+        }
+
+        contraption.rotateHeld(yaw, pitch, roll, player.getLook(1.0));
     }
 
     onRender(partialTicks) {
@@ -2324,9 +2371,26 @@ export default class Minecraft {
     }
 
     onMouseScroll(delta) {
-        if (this.isInGame()) {
-            this.player.inventory.shiftSelectedSlot(delta);
+        if (!this.isInGame()) {
+            return;
         }
+
+        // A carried contraption takes the wheel: the notch pushes it away along
+        // the look line or pulls it back in, instead of changing the hotbar
+        // slot. The grip and the facing are kept, only the reach changes.
+        if (this.heldContraption !== null) {
+            this.heldContraptionDistance = Math.max(
+                ContraptionEntity.MIN_HOLD_DISTANCE,
+                Math.min(
+                    ContraptionEntity.MAX_HOLD_DISTANCE,
+                    this.heldContraptionDistance
+                        + Math.sign(delta) * ContraptionEntity.HOLD_SCROLL_STEP
+                )
+            );
+            return;
+        }
+
+        this.player.inventory.shiftSelectedSlot(delta);
     }
 
     isPaused() {
@@ -2495,11 +2559,12 @@ export default class Minecraft {
         ragdoll.release();
     }
 
-    // The physics wand: a contraption under the crosshair is grabbed, and a
-    // grabbed one is put down again.
+    // The physics wand: a contraption under the crosshair is grabbed and carried
+    // for as long as the right mouse button is held. Letting go of the button is
+    // what puts it down, so a click never drops a contraption that is already in
+    // the wand's grip.
     usePhysicsWand() {
         if (this.heldContraption !== null) {
-            this.releaseHeldContraption();
             return;
         }
 
@@ -2625,6 +2690,11 @@ export default class Minecraft {
         const eye = this.player.getPositionEyes(1.0);
         const look = this.player.getLook(0.0);
         const distance = this.heldContraptionDistance;
+
+        // The cursor turned the contraption on the frames drawn since the last
+        // tick; this hands the renderer the pose to blend from, which a carried
+        // body does not get from the physics tick it skips.
+        contraption.refreshHeldRotation();
 
         contraption.holdAt(
             eye.x + look.x * distance,

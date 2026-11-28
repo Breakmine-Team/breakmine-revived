@@ -70,6 +70,10 @@ export default class ContraptionEntity extends Entity {
     static MIN_HOLD_DISTANCE = 1.0;
     static MAX_HOLD_DISTANCE = 8.0;
 
+    // How far one notch of the mouse wheel pushes a carried contraption away
+    // from the player or pulls it back in.
+    static HOLD_SCROLL_STEP = 0.5;
+
     // Water is twice as heavy as a default block, so a contraption made of
     // ordinary blocks floats back up to the surface instead of sinking.
     static WATER_DENSITY = 2.0;
@@ -1263,6 +1267,82 @@ export default class ContraptionEntity extends Entity {
         this.asleep = true;
         this.quietTicks = 0;
         this.body.sleep();
+
+        // Start the carry from the pose the body really has, so the renderer
+        // does not blend in from a tick it made while it was still simulating.
+        this.body.prevPos.copy(this.body.pos);
+        this.body.prevQuat.copy(this.body.quat);
+    }
+
+    // A carried body skips the physics tick that normally moves its previous
+    // pose forward, so the orientation the renderer blends from would go stale.
+    // This runs every tick the contraption is held, after that tick's cursor
+    // turning, and hands the blend a base one tick behind the current pose.
+    refreshHeldRotation() {
+        if (!this.heldByPlayer) {
+            return;
+        }
+
+        this.body.prevQuat.copy(this.body.quat);
+    }
+
+    // Turn a carried contraption from the wand's cursor drag, around all three
+    // axes: yaw about the world's up, pitch about the screen's right, and roll
+    // about the view's forward. The screen axes come from the view the wand is
+    // frozen at, so a drag tips the machine the way it looks like it should
+    // whichever way the player was facing when they started. The pose is kept:
+    // the body turns where it hangs.
+    rotateHeld(yawDegrees, pitchDegrees, rollDegrees, look) {
+        if (!this.heldByPlayer) {
+            return;
+        }
+
+        // The look direction arrives as the game's own Vector3, which is a bare
+        // x/y/z carrier, so it is copied into a three.js vector before any
+        // vector maths is done with it.
+        const forward = new THREE.Vector3(
+            Number(look?.x) || 0.0,
+            Number(look?.y) || 0.0,
+            Number(look?.z) || 0.0
+        );
+
+        if (forward.lengthSq() < 1e-6) {
+            forward.set(0.0, 0.0, -1.0);
+        }
+
+        forward.normalize();
+
+        const up = new THREE.Vector3(0.0, 1.0, 0.0);
+        const right = new THREE.Vector3().crossVectors(forward, up);
+
+        if (right.lengthSq() < 1e-6) {
+            // Looking straight up or down leaves no screen right to tip about;
+            // any horizontal axis reads the same from there.
+            right.set(1.0, 0.0, 0.0);
+        }
+
+        right.normalize();
+
+        const turn = new THREE.Quaternion();
+        const axis = new THREE.Vector3();
+        const turns = [
+            [up, yawDegrees],
+            [right, pitchDegrees],
+            [forward, rollDegrees]
+        ];
+
+        for (const [turnAxis, degrees] of turns) {
+            if (!Number.isFinite(degrees) || degrees === 0.0) {
+                continue;
+            }
+
+            turn.setFromAxisAngle(axis.copy(turnAxis), degrees * Math.PI / 180.0);
+            this.body.quat.premultiply(turn).normalize();
+        }
+
+        // The field pose is pushed by holdAt straight after this. Doing it here
+        // as well would overwrite the previous tick's offset with the current
+        // one and cost the carry its frame interpolation.
     }
 
     holdAt(x, y, z) {
