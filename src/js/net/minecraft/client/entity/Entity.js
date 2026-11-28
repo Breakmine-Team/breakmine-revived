@@ -2,6 +2,7 @@ import BoundingBox from "../../util/BoundingBox.js";
 import MathHelper from "../../util/MathHelper.js";
 import Random from "../../util/Random.js";
 import Block from "../world/block/Block.js";
+import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
 export default class Entity {
 
@@ -179,6 +180,17 @@ export default class Entity {
 
     moveCollide(targetX, targetY, targetZ) {
         this.pushBlocksInPath(targetX, targetZ);
+
+        // The collision floor only catches a fall that crosses it. An entity
+        // that is already under the world (a position saved before the floor
+        // existed, or a teleport) has nothing to catch it, so it is put back on
+        // the floor here instead of falling for ever.
+        const belowFloor = VOID_FLOOR_Y - this.boundingBox.minY;
+        if (belowFloor > 0.0) {
+            this.boundingBox.move(0.0, belowFloor, 0.0);
+            this.motionY = 0.0;
+            this.fallDistance = 0.0;
+        }
 
         let originalTargetX = targetX;
         let originalTargetY = targetY;

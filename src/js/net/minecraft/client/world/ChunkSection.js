@@ -303,10 +303,11 @@ export default class ChunkSection {
                 const partGroups = groups !== null ? groups.map((group) => group.parts) : [null];
 
                 let meshes = [];
-                for (const parts of partGroups) {
+                for (let i = 0; i < partGroups.length; i++) {
                     const mesh = renderer.blockRenderer.buildRotatingMesh(
                         this.world, blockData.block, ambientOcclusion,
-                        absoluteX, absoluteY, absoluteZ, isTranslucentRenderPhase, parts
+                        absoluteX, absoluteY, absoluteZ, isTranslucentRenderPhase, partGroups[i],
+                        groups !== null ? i : -1
                     );
                     if (mesh === null) {
                         meshes = [];
@@ -334,9 +335,19 @@ export default class ChunkSection {
 
                 for (let i = 0; i < meshes.length; i++) {
                     const mesh = meshes[i];
-                    mesh.geometry.translate(-centerX, -centerY, -centerZ);
+
+                    // A part can turn about a hub of its own instead of the
+                    // middle of its cell, like a wheel hung low on its axle.
+                    const offset = renderer.blockRenderer.getGroupOffset(
+                        blockData.block, groups !== null ? i : -1
+                    );
+                    const pivotX = centerX + (offset === null ? 0.0 : offset.x);
+                    const pivotY = centerY + (offset === null ? 0.0 : offset.y);
+                    const pivotZ = centerZ + (offset === null ? 0.0 : offset.z);
+
+                    mesh.geometry.translate(-pivotX, -pivotY, -pivotZ);
                     mesh.geometry.computeBoundingSphere();
-                    mesh.position.set(centerX, centerY, centerZ);
+                    mesh.position.set(pivotX, pivotY, pivotZ);
                     mesh.userData.rotatingBlock = {
                         block: blockData.block,
                         worldX: absoluteX,

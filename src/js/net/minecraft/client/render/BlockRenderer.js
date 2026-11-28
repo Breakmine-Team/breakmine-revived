@@ -18,6 +18,7 @@ import EnumCreativeInventoryTab from "../gui/EnumCreativeInventoryTab.js";
 import getTrafficConeModel, { getTrafficConeTexture } from "./model/TrafficConeModel.js";
 import getSnailModel, { getSnailTexture } from "./model/SnailModel.js";
 import getTrafficBarrierModel, { getTrafficBarrierTexture } from "./model/TrafficBarrierModel.js";
+import getTireModel, { getTireTexture } from "./model/TireModel.js";
 import getTrafficLightModel, { getTrafficLightTexture, TRAFFIC_LIGHT_STATES } from "./model/TrafficLightModel.js";
 
 
@@ -49,6 +50,7 @@ export default class BlockRenderer {
         this.modelTessellators = [];
         this.modelTessellator = this.createModelTessellator(getTrafficConeTexture());
         this.barrierModelTessellator = this.createModelTessellator(getTrafficBarrierTexture());
+        this.tireModelTessellator = this.createModelTessellator(getTireTexture());
         this.snailModelTessellator = this.createModelTessellator(getSnailTexture());
         this.trafficLightTessellators = TRAFFIC_LIGHT_STATES.map(
             state => this.createModelTessellator(getTrafficLightTexture(state))
@@ -171,10 +173,26 @@ export default class BlockRenderer {
     }
 
     
-    buildRotatingMesh(world, block, ambientOcclusion, x, y, z, translucent = false, parts = null) {
+    buildRotatingMesh(world, block, ambientOcclusion, x, y, z, translucent = false, parts = null, group = -1) {
         const tessellator = this.rotatingTessellator;
 
-        tessellator.bindTexture(this.tessellator.material.map);
+        // Most rotating parts are cut from the block atlas. A part with a model
+        // of its own, like a tire, brings its own texture and has to draw with
+        // that instead or its mesh comes out in atlas colours. A block split
+        // into groups is asked one group at a time, so the wheel of a tire can
+        // bring its own texture while the axle stubs beside it stay on the
+        // atlas.
+        const groupTexture = group >= 0 && typeof block.getGroupTexture === "function"
+            ? block.getGroupTexture(group, world, x, y, z)
+            : undefined;
+
+        const ownTexture = groupTexture !== undefined
+            ? groupTexture
+            : typeof block.getRotatingTexture === "function"
+                ? block.getRotatingTexture()
+                : null;
+
+        tessellator.bindTexture(ownTexture || this.tessellator.material.map);
         tessellator.startDrawing();
         tessellator.setRenderingPass(translucent);
 
@@ -182,13 +200,23 @@ export default class BlockRenderer {
         this.tessellator = tessellator;
         this.suppressRotation = true;
         this.buildingRotatingMesh = true;
+
+        // The region's model pass has already been flushed by the time a
+        // rotating mesh is built, and a custom model (a tire) only draws while
+        // a model pass is active. The spinning mesh has its own tessellator, so
+        // the pass is opened again just for this build.
+        const modelPassActive = this.modelPassActive;
+        this.modelPassActive = true;
         try {
-            if (parts !== null) {
+            // A group with no parts of its own draws the block whole, which is
+            // how a block with a model of its own gets a mesh of its own.
+            if (parts !== null && parts !== undefined) {
                 this.renderParts(world, parts, x, y, z, false, true, block, ambientOcclusion);
             } else {
                 this.renderBlock(world, block, ambientOcclusion, x, y, z);
             }
         } finally {
+            this.modelPassActive = modelPassActive;
             this.buildingRotatingMesh = false;
             this.suppressRotation = false;
             this.tessellator = sectionTessellator;
@@ -391,11 +419,33 @@ export default class BlockRenderer {
             return null;
         }
 
-        const usable = groups.every((group) => group && Array.isArray(group.parts) && group.parts.length > 0);
+        const usable = groups.every((group) => group
+            && (group.parts === null || group.parts === undefined
+                || (Array.isArray(group.parts) && group.parts.length > 0)));
+
         return usable ? groups : null;
     }
 
     
+    // How far a rotating group's own hub sits from the middle of its cell. Most
+    // parts turn about the cell they fill; a wheel hung low on its axle turns
+    // about the middle of the wheel instead, or it would swing around the shaft.
+    getGroupOffset(block, index) {
+        if (index < 0 || typeof block.getGroupOffset !== "function") {
+            return null;
+        }
+
+        const offset = block.getGroupOffset(index);
+        if (!offset
+            || !Number.isFinite(offset.x)
+            || !Number.isFinite(offset.y)
+            || !Number.isFinite(offset.z)) {
+            return null;
+        }
+
+        return offset;
+    }
+
     getGroupRotation(block, index, world, x, y, z, tick) {
         if (typeof block.getGroupRotation === "function") {
             return block.getGroupRotation(index, world, x, y, z, tick);
@@ -1418,6 +1468,28 @@ export default class BlockRenderer {
         this.renderCustomModel(
             this.barrierModelTessellator,
             getTrafficBarrierModel(),
+            world, x, y, z, rotation
+        );
+    }
+
+    renderTire(world, x, y, z) {
+        const data = world === null ? 2 : world.getBlockDataAt(x, y, z);
+        const facing = data & 7;
+
+        // The model's axle lies along Z, so a tire facing north or south is
+        // already square to the block; an east or west one is turned a quarter
+        // turn so its axle points the way it was placed.
+        const rotation = facing === 4 || facing === 5 ? Math.PI / 2 : 0;
+
+        // A tire that is being built as its own spinning mesh draws into the
+        // rotating tessellator, which carries the tire texture for it. The
+        // stand-alone mesh path bakes the tire into the region with the model
+        // tessellator, the same way the other custom models are drawn.
+        const tessellator = this.buildingRotatingMesh ? this.tessellator : this.tireModelTessellator;
+
+        this.renderCustomModel(
+            tessellator,
+            getTireModel(),
             world, x, y, z, rotation
         );
     }

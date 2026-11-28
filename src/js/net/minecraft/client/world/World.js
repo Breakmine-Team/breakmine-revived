@@ -14,6 +14,7 @@ import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from "../../util/WeatherConstants.js";
+import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
 export default class World {
 
@@ -658,6 +659,16 @@ export default class World {
                     field.addCollisionBoxes(region, boundingBoxList);
                 }
             }
+        }
+
+        // The world has no bottom to stand on, so a fall off an island or down a
+        // hole used to go on for ever. Any query that reaches below the world
+        // gets an invisible floor instead, and whatever fell lands on it.
+        if (region.minY < VOID_FLOOR_Y) {
+            boundingBoxList.push(new BoundingBox(
+                region.minX, VOID_FLOOR_Y - 1.0, region.minZ,
+                region.maxX, VOID_FLOOR_Y, region.maxZ
+            ));
         }
 
         return boundingBoxList;

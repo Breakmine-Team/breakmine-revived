@@ -4,6 +4,7 @@ import OffGridBlockField from "../render/OffGridBlockField.js";
 import Block from "../world/block/Block.js";
 import BlockBoatCore from "../world/block/type/BlockBoatCore.js";
 import BlockBalancer from "../world/block/type/BlockBalancer.js";
+import BlockTire from "../world/block/type/BlockTire.js";
 import BlockPosition from "../../util/BlockPosition.js";
 import { OFF_GRID_WORLD_HEIGHT } from "../../util/OffGridConstants.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
@@ -26,6 +27,11 @@ export default class ContraptionEntity extends Entity {
     static VOID_Y = -32;
 
     static RAD_TO_DEG = 180.0 / Math.PI;
+
+    // Blocks of tread a driven wheel rolls per tick, for every revolution per
+    // minute its shaft turns it at: one turn is the wheel's circumference, and a
+    // minute is 1200 ticks.
+    static TREAD_PER_RPM = 2.0 * Math.PI * BlockTire.RADIUS / (20 * 60);
 
     // How far a pose change turned about the world Y axis, in degrees, with the
     // sign of the player's yaw (a positive turn is the pilot's right). Only the
@@ -105,6 +111,7 @@ export default class ContraptionEntity extends Entity {
         }));
         this.boatCores = this.findBoatCores(this.cells);
         this.balancers = this.findBalancers(this.cells);
+        this.tires = this.findTires(this.cells);
 
         // Centre of gravity in field local block coordinates. Heavy blocks pull
         // it towards themselves, which is what makes a lopsided contraption tip
@@ -118,6 +125,10 @@ export default class ContraptionEntity extends Entity {
         // The player steering this boat, or null. Their walking keys drive the
         // contraption and carry them along instead of moving them.
         this.pilot = null;
+
+        // Which end of its wheel line a tire machine counts as forwards, kept
+        // while a drive key is held so the direction cannot flip mid-drive.
+        this.wheelDriveSign = 0;
 
         // Cell the local player is standing on, remembered between ticks so a
         // rocking hull keeps them on the same deck instead of on whatever cell
@@ -259,6 +270,15 @@ export default class ContraptionEntity extends Entity {
         });
     }
 
+    // Cells that are wheels. A machine with a Boat Core and tires drives on
+    // land, and every one of these turns as it travels.
+    findTires(cells) {
+        return cells.filter((cell) => {
+            const block = Block.getById(cell.id);
+            return block !== null && block.isTire === true;
+        });
+    }
+
     // Cells that keep the body level. One anywhere on the hull is enough, so
     // the list only says whether this contraption has one.
     findBalancers(cells) {
@@ -269,19 +289,39 @@ export default class ContraptionEntity extends Entity {
     }
 
     createBodyCells(cells, center) {
-        return cells.map((cell) => ({
-            x: cell.x,
-            y: cell.y,
-            z: cell.z,
-            id: cell.id,
-            data: cell.data,
-            mass: ContraptionEntity.getBlockMass(cell.id),
-            offset: new THREE.Vector3(
-                cell.x + 0.5 - center.x,
-                cell.y + 0.5 - center.y,
-                cell.z + 0.5 - center.z
-            )
-        }));
+        return cells.map((cell) => {
+            const block = Block.getById(cell.id);
+
+            return {
+                x: cell.x,
+                y: cell.y,
+                z: cell.z,
+                id: cell.id,
+                data: cell.data,
+                mass: ContraptionEntity.getBlockMass(cell.id),
+                // Tires are the body's suspension. The solver turns these
+                // cells' contacts into cushioned, high grip contacts, so a
+                // machine built on tires lands softly and corners hard.
+                suspension: block !== null && block.isSuspension === true,
+                // Tires collide as wheels, not as cells: the solver is told the
+                // cell is a cylinder and which way its axle runs. A tire facing
+                // north or south has its axle along Z, an east or west one along
+                // X, the same way its model is drawn.
+                wheel: block !== null && block.isTire === true,
+                // The wheel hangs below the middle of its cell while the axle
+                // stays in the middle, so the cylinder it rolls on is centred
+                // lower than the cell it fills.
+                wheelDrop: block !== null && block.isTire === true ? BlockTire.WHEEL_DROP : 0.0,
+                axle: (Number(cell.data) & 7) === 4 || (Number(cell.data) & 7) === 5
+                    ? new THREE.Vector3(1.0, 0.0, 0.0)
+                    : new THREE.Vector3(0.0, 0.0, 1.0),
+                offset: new THREE.Vector3(
+                    cell.x + 0.5 - center.x,
+                    cell.y + 0.5 - center.y,
+                    cell.z + 0.5 - center.z
+                )
+            };
+        });
     }
 
     createField(minecraft, world) {
@@ -429,6 +469,7 @@ export default class ContraptionEntity extends Entity {
         // A replayed body only follows the pose the simulating client reported;
         // running physics here would make every client drift apart.
         if (this.remote) {
+            this.updateWheelSpin();
             this.syncFieldPose();
             this.updateBoundingBox();
             return;
@@ -439,10 +480,17 @@ export default class ContraptionEntity extends Entity {
 
         this.updatePilot();
 
+        // The helm may only be able to drive while the tires are on the ground,
+        // so the request is cleared every tick and set again from the keys.
+        this.body.drive.set(0.0, 0.0, 0.0);
+
         // Water keeps the body awake so it can float and drive.
         if (this.applyWaterPhysics()) {
             this.asleep = false;
             this.quietTicks = 0;
+        } else {
+            this.driveWheels();
+            this.drivePoweredWheels();
         }
 
         if (!this.asleep) {
@@ -457,6 +505,7 @@ export default class ContraptionEntity extends Entity {
             this.updateSleepState();
         }
 
+        this.updateWheelSpin();
         this.syncFieldPose();
         this.updateBoundingBox();
         this.carryRiders();
@@ -679,12 +728,10 @@ export default class ContraptionEntity extends Entity {
         return Math.min(1.0, Math.max(0.0, surface - bottom));
     }
 
-    // The helm slowly pushes the body the way the pilot is looking and spins it
-    // with A and D, so the hull is turned like a boat instead of being stepped
-    // sideways. A body with nobody aboard does not drive itself, so an empty
-    // boat stays put. The keys are either pressed on this client or relayed from
-    // the client that owns the seat when this client simulates the hull.
-    driveBoat() {
+    // The keys at the helm: the pilot's own while they are steering here, or
+    // the last relayed from the client that owns the seat. Both afloat and on
+    // land drive from the same input. Null when nobody is steering.
+    steerInput() {
         let forward = 0.0;
         let turn = 0.0;
         let yaw = null;
@@ -698,15 +745,32 @@ export default class ContraptionEntity extends Entity {
             turn = this.remotePilot.strafe;
             yaw = this.remotePilot.yaw;
         } else {
-            return;
+            return null;
         }
 
         forward = Number.isFinite(forward) ? Math.max(-1.0, Math.min(1.0, forward)) : 0.0;
         turn = Number.isFinite(turn) ? Math.max(-1.0, Math.min(1.0, turn)) : 0.0;
 
         if (!Number.isFinite(yaw)) {
+            return null;
+        }
+
+        return {forward: forward, turn: turn, yaw: yaw};
+    }
+
+    // The helm slowly pushes the body the way the pilot is looking and spins it
+    // with A and D, so the hull is turned like a boat instead of being stepped
+    // sideways. A body with nobody aboard does not drive itself, so an empty
+    // boat stays put.
+    driveBoat() {
+        const input = this.steerInput();
+        if (input === null) {
             return;
         }
+
+        const forward = input.forward;
+        const turn = input.turn;
+        const yaw = input.yaw;
 
         if (Math.abs(forward) > 1e-4) {
             // Same axes the player's own walking builds, but pointing the other
@@ -737,6 +801,195 @@ export default class ContraptionEntity extends Entity {
         // spin settles this at a steady turning rate instead of accelerating.
         if (Math.abs(turn) > 1e-4) {
             this.body.angVel.y += turn * BlockBoatCore.STEER_TURN;
+        }
+    }
+
+    // A Boat Core in a machine standing on tires drives it on land as well. The
+    // tires are the contact with the ground, so instead of rowing the hull the
+    // helm asks their treads to roll: the grip that would hold an ordinary
+    // block still carries the machine forward, and lets it coast to a stop when
+    // the keys are let go. Only a grounded machine gets power, so the helm
+    // cannot fly it, and A and D swing the heading the way they do afloat.
+    driveWheels() {
+        const input = this.steerInput();
+
+        // The drive direction is only chosen when a key is pressed, and kept
+        // until it is let go. Working it out again every tick let a pilot who
+        // looked across the machine flip the treads from forwards to backwards
+        // without moving the mouse more than a hair.
+        if (input === null || Math.abs(input.forward) < 1e-4) {
+            this.wheelDriveSign = 0;
+        }
+
+        if (this.tires.length === 0 || this.boatCores.length === 0 || !this.body.touching) {
+            return;
+        }
+
+        if (input === null) {
+            return;
+        }
+
+        if (Math.abs(input.forward) < 1e-4 && Math.abs(input.turn) < 1e-4) {
+            return;
+        }
+
+        // The tires are holding the machine up, so it has to be simulated for
+        // the keys to do anything: a parked machine is asleep.
+        this.wake();
+
+        if (Math.abs(input.forward) > 1e-4) {
+            // The wheels decide which way the machine can go: it rolls along
+            // its axles, so that is the direction the helm drives it in, however
+            // the pilot happens to be looking. Which of the two ends of that
+            // line is forwards is only a sign, taken from the pilot on the press
+            // so W does not set off backwards at them.
+            const axis = this.driveAxis().applyQuaternion(this.body.quat);
+            axis.y = 0.0;
+
+            const flat = axis.length();
+            if (flat > 1e-4) {
+                axis.multiplyScalar(1.0 / flat);
+
+                if (this.wheelDriveSign === 0) {
+                    const radians = (input.yaw + 180.0) * Math.PI / 180.0;
+                    const look = Math.sin(radians) * axis.x - Math.cos(radians) * axis.z;
+
+                    this.wheelDriveSign = look < 0.0 ? -1 : 1;
+                }
+
+                const speed = input.forward * BlockBoatCore.MAX_WHEEL_SPEED * this.wheelDriveSign;
+
+                this.body.drive.set(axis.x * speed, 0.0, axis.z * speed);
+            }
+        }
+
+        // A and D turn the hull the same way they turn a boat. The tires grip
+        // along their treads and not across them, so the hull still swings.
+        if (Math.abs(input.turn) > 1e-4) {
+            this.body.angVel.y += input.turn * BlockBoatCore.STEER_TURN;
+        }
+
+        // Nothing on dry land bleeds off the spin the way water does, so the
+        // turn is held to a steady rate here or the wheels would wind the hull
+        // round faster every tick.
+        const spin = this.body.angVel.y;
+        if (Math.abs(spin) > BlockBoatCore.MAX_WHEEL_TURN) {
+            this.body.angVel.y = Math.sign(spin) * BlockBoatCore.MAX_WHEEL_TURN;
+        }
+    }
+
+    // A wheel whose shaft is powered turns on its own, and a tread turning on the
+    // ground pulls the machine along at the speed it runs. That is how a Motor
+    // bolted to the axle drives a hull with no helm at all. The helm's own drive
+    // is left alone when it is asking for a speed, so a Boat Core still sets the
+    // pace and the direction of a car that is being steered.
+    drivePoweredWheels() {
+        if (this.field === null || this.tires.length === 0 || !this.body.touching) {
+            return;
+        }
+
+        if (this.body.drive.lengthSq() > 0.0) {
+            return;
+        }
+
+        const tick = this.world !== null && this.world !== undefined ? this.world.ticks : 0;
+
+        let alongX = 0.0;
+        let alongZ = 0.0;
+        let powered = 0;
+
+        for (const cell of this.tires) {
+            const block = Block.getById(cell.id);
+            if (block === null || typeof block.getShaftRpm !== "function") {
+                continue;
+            }
+
+            const rpm = block.getShaftRpm(this.field, cell.x, cell.y, cell.z, tick);
+            if (!(rpm > 0.0)) {
+                continue;
+            }
+
+            const direction = block.getShaftDirection(this.field, cell.x, cell.y, cell.z, tick) < 0
+                ? -1.0
+                : 1.0;
+            const speed = rpm * ContraptionEntity.TREAD_PER_RPM * direction;
+            const facing = (cell.data || 0) & 7;
+
+            // The tread runs the way the wheel rolls, which is the same reading
+            // updateWheelSpin turns into its spin: a wheel with its axle on X
+            // carries the machine along Z, one with its axle on Z along X, and a
+            // shaft turning the other way drives it backwards.
+            if (facing === 4 || facing === 5) {
+                alongZ += speed;
+            } else {
+                alongX -= speed;
+            }
+
+            powered++;
+        }
+
+        if (powered === 0) {
+            return;
+        }
+
+        this.body.drive.set(alongX / powered, 0.0, alongZ / powered);
+
+        // The wheels keep the machine awake: a powered car creeps off as soon as
+        // the shaft turns, not only once something else disturbs it.
+        this.wake();
+    }
+
+    // The line a machine's wheels roll along, in body space. A tire facing north
+    // or south has its axle along Z and rolls along X, an east or west one has
+    // its axle along X and rolls along Z. A machine with both kinds mounted
+    // drives the way most of its wheels point, so mounting them all the same way
+    // is what sets the car's direction.
+    driveAxis() {
+        let alongX = 0;
+        let alongZ = 0;
+
+        for (const cell of this.tires) {
+            const facing = (cell.data || 0) & 7;
+
+            if (facing === 4 || facing === 5) {
+                alongZ++;
+            } else {
+                alongX++;
+            }
+        }
+
+        return alongX >= alongZ
+            ? new THREE.Vector3(1.0, 0.0, 0.0)
+            : new THREE.Vector3(0.0, 0.0, 1.0);
+    }
+
+    // The wheels turn with the ground the machine covers: a tire rolls through
+    // the part of the body's motion along its own rolling direction, and the
+    // angle it has turned through is that distance over the radius. The body
+    // velocity is in world space, so it is read in the body's frame first; a
+    // tire facing east or west rolls along Z and one facing north or south rolls
+    // along X. The tread has to turn against the travel, or the bottom of the
+    // wheel would slide along the ground the wrong way. A machine that has just
+    // stopped keeps its wheels where they are.
+    updateWheelSpin() {
+        if (this.field === null || this.tires.length === 0) {
+            return;
+        }
+
+        const velocity = this.body.vel;
+        if (Math.abs(velocity.x) + Math.abs(velocity.z) < 1e-5) {
+            return;
+        }
+
+        const local = velocity.clone().applyQuaternion(this.body.quat.clone().invert());
+
+        for (const cell of this.tires) {
+            const facing = (cell.data || 0) & 7;
+            const rolled = facing === 4 || facing === 5
+                ? local.z / BlockTire.RADIUS
+                : -local.x / BlockTire.RADIUS;
+
+            this.field.advanceWheelAngle(cell.x, cell.y, cell.z, rolled * ContraptionEntity.RAD_TO_DEG);
         }
     }
 
@@ -779,7 +1032,8 @@ export default class ContraptionEntity extends Entity {
     // clicking the core is what actually takes the helm and the player does not
     // have to stand on the hull to use it: the core is a helm, not a seat. The
     // boat does not have to be wet yet, so a hull can be boarded on the beach
-    // and driven once it floats. A replay is steerable too: the keys are
+    // and driven once it floats; a hull built on tires is driven on dry land.
+    // A replay is steerable too: the keys are
     // relayed to the client that simulates the body.
     isSteerableAt(player) {
         if (this.isDead || this.heldByPlayer || this.boatCores.length === 0) {
@@ -1114,6 +1368,7 @@ export default class ContraptionEntity extends Entity {
         this.cells = cells;
         this.boatCores = this.findBoatCores(cells);
         this.balancers = this.findBalancers(cells);
+        this.tires = this.findTires(cells);
         this.body = body;
         this.width = Math.max(0.5, body.size.x);
         this.height = Math.max(0.5, body.size.y);

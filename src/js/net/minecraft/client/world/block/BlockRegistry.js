@@ -75,6 +75,7 @@ import BlockCounterDrawer from "./type/BlockCounterDrawer.js";
 import BlockCounterOven from "./type/BlockCounterOven.js";
 import BlockTrafficCone from "./type/BlockTrafficCone.js";
 import BlockTrafficBarrier from "./type/BlockTrafficBarrier.js";
+import BlockTire from "./type/BlockTire.js";
 import BlockTrafficLight from "./type/BlockTrafficLight.js";
 import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
@@ -823,6 +824,7 @@ export class BlockRegistry {
         BlockRegistry.ASSEMBLER = new BlockAssembler(523, 0);
         BlockRegistry.BOAT_CORE = new BlockBoatCore(524, 0);
         BlockRegistry.BALANCER = new BlockBalancer(526, 0);
+        BlockRegistry.TIRE = new BlockTire(527, 0);
         BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
 
         // Natural world terrain stays in the world when an Assembler frees a

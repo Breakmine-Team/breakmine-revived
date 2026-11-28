@@ -3,18 +3,16 @@ export default class EnumCreativeInventoryTab {
     static BUILDING_BLOCKS = new EnumCreativeInventoryTab("Building Blocks", 1, 2);
     static DECORATION = new EnumCreativeInventoryTab("Decoration", 2, 49);
     static BLUESTONE = new EnumCreativeInventoryTab("Bluestone", 3, 181);
-    static FACTORIO = new EnumCreativeInventoryTab("Factorio", 4, 343);
-    static MACHINES = new EnumCreativeInventoryTab("Machines", 12, 34);
+    static FACTORIO = new EnumCreativeInventoryTab("Rotational", 4, 343);
     static MISC = new EnumCreativeInventoryTab("Miscellaneous", 5, 327);
-
-    static FOODSTUFFS = new EnumCreativeInventoryTab("Foodstuffs", 6, 84);
-    static TOOLS = new EnumCreativeInventoryTab("Tools", 7, 104);
-    static COMBAT = new EnumCreativeInventoryTab("Combat", 8, 112);
-    static BREWING = new EnumCreativeInventoryTab("Brewing", 9, 373);
+    static FOODSTUFFS = new EnumCreativeInventoryTab("Foodstuffs", 7, 84);
+    static TOOLS = new EnumCreativeInventoryTab("Tools", 8, 104);
+    static COMBAT = new EnumCreativeInventoryTab("Combat", 9, 112);
     static MATERIALS = new EnumCreativeInventoryTab("Materials", 10, 87);
+    static SURVIVAL_INVENTORY = new EnumCreativeInventoryTab("", 11, 32);
+    static MACHINES = new EnumCreativeInventoryTab("Machines", 12, 34);
 
     static SEARCH = new EnumCreativeInventoryTab("Search", 999, 499);
-    static SURVIVAL_INVENTORY = new EnumCreativeInventoryTab("", 11, 32);
 
     static BOOKMARKS = new EnumCreativeInventoryTab("Bookmarks", 998, 20);
     static MODS = new EnumCreativeInventoryTab("Not Listed", 99998);

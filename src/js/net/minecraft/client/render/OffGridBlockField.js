@@ -67,6 +67,12 @@ export default class OffGridBlockField {
         this.posedBoxCache = new Map();
         this._poseContext = null;
 
+        // How far each tire has rolled, in degrees about its axle. The
+        // contraption body advances these as it travels and the tire asks for
+        // its own angle when it is drawn, so a wheel spins with the machine
+        // instead of being baked into the region mesh as a still picture.
+        this.wheelAngles = new Map();
+
         this.pivot = null;
 
         // A body the player can stand on hands its cells over as real tilted
@@ -202,6 +208,21 @@ export default class OffGridBlockField {
     getBlockDataAt(x, y, z) {
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.data;
+    }
+
+    wheelAngleAt(x, y, z) {
+        return this.wheelAngles.get(x + "," + y + "," + z) || 0.0;
+    }
+
+    advanceWheelAngle(x, y, z, degrees) {
+        if (!Number.isFinite(degrees)) return;
+
+        const key = x + "," + y + "," + z;
+        const angle = (this.wheelAngles.get(key) || 0.0) + degrees;
+
+        // Kept on one turn so a long drive does not grow the angle without
+        // bound; the renderer takes the short way round between two frames.
+        this.wheelAngles.set(key, ((angle % 360.0) + 360.0) % 360.0);
     }
 
     
@@ -1073,10 +1094,11 @@ export default class OffGridBlockField {
                 const partGroups = groups !== null ? groups.map((group) => group.parts) : [null];
 
                 const meshes = [];
-                for (const parts of partGroups) {
+                for (let i = 0; i < partGroups.length; i++) {
                     const mesh = blockRenderer.buildRotatingMesh(
                         localWorld, entry.block, ambientOcclusion,
-                        entry.cell.x, entry.cell.y, entry.cell.z, translucentPass, parts
+                        entry.cell.x, entry.cell.y, entry.cell.z, translucentPass, partGroups[i],
+                        groups !== null ? i : -1
                     );
                     if (mesh === null) {
                         meshes.length = 0;
@@ -1089,12 +1111,13 @@ export default class OffGridBlockField {
                     continue;
                 }
 
-                // The region group sits at the field origin and the static mesh
-                // adds its region origin back through its own position, so the
-                // rotating mesh has to be placed in that same field space: the
-                // block centre is absolute, not relative to the region. Using
-                // the region-relative centre here shifted every spinning part a
-                // whole region away (16 blocks in Y for most contraptions).
+                // The tessellator writes vertices relative to the region origin
+                // and the static mesh adds that origin back through its own
+                // position, so a spinning part's geometry has to be centred on
+                // its cell the same way. Translating it by the absolute centre
+                // instead left the part at its spot inside the region, which put
+                // every wheel near the field origin rather than under the
+                // machine. The mesh itself still sits at the absolute centre.
                 const centerX = entry.cell.x + 0.5;
                 const centerY = entry.cell.y + 0.5;
                 const centerZ = entry.cell.z + 0.5;
@@ -1102,9 +1125,20 @@ export default class OffGridBlockField {
                 for (let i = 0; i < meshes.length; i++) {
                     const mesh = meshes[i];
 
-                    mesh.geometry.translate(-centerX, -centerY, -centerZ);
+                    // A part can turn about a hub of its own instead of the
+                    // middle of its cell, like a wheel hung low on its axle.
+                    const offset = blockRenderer.getGroupOffset(
+                        entry.block, groups !== null ? i : -1
+                    );
+                    const pivotX = centerX + (offset === null ? 0.0 : offset.x);
+                    const pivotY = centerY + (offset === null ? 0.0 : offset.y);
+                    const pivotZ = centerZ + (offset === null ? 0.0 : offset.z);
+
+                    mesh.geometry.translate(
+                        -(pivotX - rx), -(pivotY - ry), -(pivotZ - rz)
+                    );
                     mesh.geometry.computeBoundingSphere();
-                    mesh.position.set(centerX, centerY, centerZ);
+                    mesh.position.set(pivotX, pivotY, pivotZ);
                     mesh.userData.rotatingBlock = {
                         block: entry.block,
                         world: localWorld,
@@ -1232,6 +1266,31 @@ export default class OffGridBlockField {
     worldToLocal(v) {
         const inverse = this.group.matrix.clone().invert();
         return new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(inverse);
+    }
+
+    // The yaw a player standing in the world with worldYaw has inside this
+    // field. A block placed on a turned contraption has to be turned the way
+    // the player sees it in the machine, not the way they stand in the world:
+    // a shaft laid across a hull on a bearing is still laid across it after the
+    // bearing has turned. The field's pose is undone on the player's facing so
+    // the metadata a block writes describes the machine's own axes.
+    localYaw(worldYaw) {
+        const yaw = Number(worldYaw);
+        if (!Number.isFinite(yaw)) return 0;
+        if (!this.isPosed()) return yaw;
+
+        const radians = Math.PI / 180;
+        const direction = new THREE.Vector3(
+            -Math.sin(yaw * radians), 0.0, Math.cos(yaw * radians)
+        ).applyQuaternion(this.group.quaternion.clone().invert());
+
+        // Looking straight along the field's up axis leaves no heading to keep;
+        // the machine's own yaw is all that is left to turn by.
+        if (direction.x * direction.x + direction.z * direction.z < 1e-6) {
+            return yaw + this.rotation.y;
+        }
+
+        return Math.atan2(-direction.x, direction.z) / radians;
     }
 
     
@@ -1659,6 +1718,61 @@ export default class OffGridBlockField {
         const cellAt = (x, y, z) => field.cells.get(x + "," + y + "," + z);
         const outOfWorld = (w) => w.y < 0 || w.y >= World.TOTAL_HEIGHT;
 
+        // Blocks that pick a facing when they are placed read it off the
+        // placing player's yaw, which is measured in the world. The local
+        // world hands them a player facing in the field's frame instead, so a
+        // shaft or gear put on a turned contraption lines up with the machine
+        // and not with the world axes it happens to be standing in.
+        let localPlayerSource = null;
+        let localPlayer = null;
+        let cachedYawKey = null;
+        let cachedLocalYaw = 0;
+
+        const readLocalPlayer = (player) => {
+            if (!player || typeof player !== "object") return player;
+            if (localPlayer !== null && localPlayerSource === player) return localPlayer;
+
+            localPlayerSource = player;
+            localPlayer = new Proxy(player, {
+                get(target, prop) {
+                    if (prop === "rotationYaw") {
+                        const yaw = Number(target.rotationYaw);
+                        if (!Number.isFinite(yaw)) return yaw;
+
+                        // The conversion follows the field's pose, so it is
+                        // cached on the pose as well as on the yaw: a bearing
+                        // turning under a still player changes the answer.
+                        const pose = field.rotation;
+                        const key = yaw + "|" + pose.x + "|" + pose.y + "|" + pose.z;
+                        if (key !== cachedYawKey) {
+                            cachedYawKey = key;
+                            cachedLocalYaw = field.localYaw(yaw);
+                        }
+                        return cachedLocalYaw;
+                    }
+                    return target[prop];
+                }
+            });
+            return localPlayer;
+        };
+
+        let localMinecraftSource = null;
+        let localMinecraft = null;
+
+        const readLocalMinecraft = (minecraft) => {
+            if (!minecraft || typeof minecraft !== "object") return minecraft;
+            if (localMinecraft !== null && localMinecraftSource === minecraft) return localMinecraft;
+
+            localMinecraftSource = minecraft;
+            localMinecraft = new Proxy(minecraft, {
+                get(target, prop) {
+                    if (prop === "player") return readLocalPlayer(target.player);
+                    return target[prop];
+                }
+            });
+            return localMinecraft;
+        };
+
         const readLocalBlock = (x, y, z) => {
             const cell = cellAt(x, y, z);
             if (cell) return cell.typeId;
@@ -1800,6 +1914,8 @@ export default class OffGridBlockField {
                                 target.onBlockChanged(w.x, w.y, w.z);
                             }
                         };
+                    case "minecraft":
+                        return readLocalMinecraft(realWorld.minecraft);
                     case "isFieldLocalWorld":
                         return true;
                     case "cellField":

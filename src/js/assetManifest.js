@@ -223,6 +223,8 @@ export const modelAssets = [
     "model/snail/texture.png",
     "model/barrier/model.obj",
     "model/barrier/texture.png",
+    "model/tire/model.obj",
+    "model/tire/texture.png",
     "model/trafficlight/model.obj",
     "model/trafficlight/texture.png",
     "model/trafficlight/none.png",
