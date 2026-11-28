@@ -3,10 +3,6 @@ import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
 import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
-import { createConnectionGate } from './security.js';
-import { verifyConnection } from './security.js';
-
-export { verifyConnection };
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
 import Logger from './logger.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
@@ -463,25 +459,6 @@ export function onConnection(ws, req) {
         isSneaking: false
     };
 
-    const gate = createConnectionGate(req, ws);
-    if (gate) {
-        player.ip = gate.ip;
-        player.gate = gate;
-    }
-
-    let loginTimer = null;
-    if (gate) {
-        loginTimer = setTimeout(() => {
-            if (player.protocolState !== 'play' && ws.readyState === 1) {
-                try {
-                    ws.close();
-                } catch (e) {
-                }
-            }
-        }, 60 * 1000);
-        if (typeof loginTimer.unref === 'function') loginTimer.unref();
-    }
-
     const handleMessage = (message, isBinary) => {
         try {
             if (isBinary) {
@@ -628,26 +605,13 @@ export function onConnection(ws, req) {
     };
 
     ws.on('message', (message, isBinary) => {
-        if (gate) {
-            const action = gate.beforeMessage(message, isBinary);
-            if (action !== 'ok') return;
-        }
         handleMessage(message, isBinary);
     });
-
-    if (gate) {
-        gate.onFlush = (message, isBinary) => handleMessage(message, isBinary);
-    }
 
     ws.on('error', () => {
     });
 
     ws.on('close', () => {
-        if (loginTimer !== null) clearTimeout(loginTimer);
-        if (gate) {
-            gate.dispose();
-            gate.onFlush = null;
-        }
         if (player.eid !== null) {
             removeRagdollsFor(player);
             removeContraptionsFor(player);

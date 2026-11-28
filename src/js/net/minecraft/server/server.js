@@ -1,8 +1,7 @@
 const WebSocket = require('ws');
 const https = require('https');
 const { fork } = require('child_process');
-const { initServer, onConnection, stopServer, verifyConnection } = require('./ServerRuntime.js');
-const security = require('./security.js');
+const { initServer, onConnection, stopServer } = require('./ServerRuntime.js');
 const Logger = require('./logger.js').default;
 const config = require('./config.js').default;
 const { installServerModsFromEnv } = require('./serverModDownloads.js');
@@ -272,18 +271,7 @@ async function main() {
     const { attachAdminPanel } = require('./admin.js');
     attachAdminPanel(server);
 
-    wss = new WebSocket.Server({
-        server: server,
-        verifyClient: (info, callback) => {
-            const verdict = verifyConnection(info);
-            if (verdict.accepted) {
-                callback(true);
-                return;
-            }
-            log.warn('Security', `Refused ${verdict.ip || 'unknown address'}: ${verdict.reason || 'connection refused'}`);
-            callback(false, verdict.code || 403, verdict.message || 'Connection refused');
-        }
-    });
+    wss = new WebSocket.Server({ server: server });
     wss.on('connection', (ws, req) => onConnection(ws, req));
 
     server.headersTimeout = 5 * 60 * 1000;
@@ -303,7 +291,6 @@ async function main() {
 
     log.info('Server', `Minecraft server running!!! (v47)`);
     log.info('Server', `Listening on ${server ? 'wss' : 'ws'}://${config.host}:${PORT}`);
-    log.info('Security', security.describeSettings());
     if (process.env.ADMIN_PASSCODE) {
         log.info('Server', `Admin panel enabled at http://${config.host}:${PORT}/admin`);
     } else {
