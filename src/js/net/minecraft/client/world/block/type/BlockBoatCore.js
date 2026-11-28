@@ -14,25 +14,27 @@ export default class BlockBoatCore extends Block {
     static TEXTURE_FRONT = 'core_front';
     static TEXTURE_SIDE = 'core_side';
 
-    // A pilot's walking keys only nudge the hull, and water drag settles it at a
-    // slow rowing pace instead of a sprint.
-    static STEER_THRUST = 0.012;
-    static MAX_STEER_SPEED = 0.1;
+    // A pilot's walking keys push the hull, and water drag settles it at a
+    // steady pace: quick enough to be worth sailing, slow enough to still feel
+    // like a boat being rowed and not a missile.
+    static STEER_THRUST = 0.03;
+    static MAX_STEER_SPEED = 0.22;
 
     // Tires are driven by grip, not dragged through water, so a machine on them
-    // rolls like a vehicle: a full block every few ticks, a little faster than
-    // a sprinting player.
-    static MAX_WHEEL_SPEED = 0.3;
+    // rolls like a vehicle: well over a sprinting player's pace, with the tread
+    // pulling it up to speed in a couple of ticks.
+    static MAX_WHEEL_SPEED = 0.4;
 
     // Spin added to the hull per tick while A or D is held. Turning is slowed by
     // the same water drag as the rest of the body, so this settles at a steady
-    // rate rather than winding up: about 35 degrees a second on a wet hull.
-    static STEER_TURN = 0.01;
+    // rate rather than winding up: a little under a radian a second on a wet
+    // hull.
+    static STEER_TURN = 0.02;
 
     // A machine on dry tires is not slowed by water, so its turn is capped
     // instead: the wheels bite, and a turn faster than this throws the hull
     // round rather than steering it.
-    static MAX_WHEEL_TURN = 0.03;
+    static MAX_WHEEL_TURN = 0.05;
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);

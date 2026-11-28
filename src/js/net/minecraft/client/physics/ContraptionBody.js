@@ -61,20 +61,29 @@ export default class ContraptionBody {
     // this is cushioned; a resting cell is solved like any other contact, so a
     // machine parked on its tires settles instead of shivering.
     static SUSPENSION_IMPACT_SPEED = 0.12;
-    static SUSPENSION_REBOUND = 0.25;
-    static SUSPENSION_MAX_REBOUND = 0.1;
+
+    // A tire is rubber, not a trampoline: it gives back only a fraction of a
+    // landing, so a driving machine stays planted on the ground instead of
+    // hovering and porpoising along it.
+    static SUSPENSION_REBOUND = 0.12;
+    static SUSPENSION_MAX_REBOUND = 0.05;
 
     // Upward speed a tire gives back for every block the hull has sunk into the
     // ground: the compression of the spring.
-    static SUSPENSION_COMPRESSION = 2.0;
+    static SUSPENSION_COMPRESSION = 1.2;
 
     // Rubber grips the road better than a plain block face.
     static SUSPENSION_GRIP = 1.6;
 
+    // A tread that is not being driven still bites, so letting go of the keys
+    // brakes the machine with its wheels and stops it in a few ticks instead of
+    // letting it skate on over the ground.
+    static SUSPENSION_BRAKE_GRIP = 3.2;
+
     // A driven tread bites harder than a rolling one. The grip is what pulls the
     // machine along, so without this a driven wheel creeps up to speed as if it
     // were being dragged instead of driven.
-    static SUSPENSION_DRIVE_GRIP = 4.0;
+    static SUSPENSION_DRIVE_GRIP = 6.0;
 
     // A compressed tire is allowed to stay a little inside the ground for a
     // tick or two and push its way back out, which is what makes a heavy
@@ -552,6 +561,9 @@ export default class ContraptionBody {
                     : this.getContact(center, axes, candidates, box);
                 if (contact !== null) {
                     contact.suspension = suspension;
+                    // Tread grip is solved differently from a block face's, so
+                    // the solver has to know this contact is a wheel's.
+                    contact.wheel = wheel;
                     contacts.push(contact);
                 }
             }
@@ -622,10 +634,13 @@ export default class ContraptionBody {
                     pointSum: new THREE.Vector3(),
                     count: 0,
                     depth: 0.0,
-                    suspension: suspension
+                    suspension: suspension,
+                    wheel: contact.wheel === true
                 };
                 groups.set(key, group);
             }
+
+            group.wheel = group.wheel || contact.wheel === true;
 
             group.pointSum.add(contact.point);
             group.count++;
@@ -640,7 +655,8 @@ export default class ContraptionBody {
                 normal: group.normal,
                 point: group.pointSum.multiplyScalar(1.0 / group.count),
                 depth: group.depth,
-                suspension: group.suspension
+                suspension: group.suspension,
+                wheel: group.wheel
             });
         }
 
@@ -688,12 +704,17 @@ export default class ContraptionBody {
         // drive asks for, so the grip that holds an ordinary block still carries
         // the machine along the ground instead.
         //
-        // Tread grip is taken at the height of the centre of mass. A car's push
-        // really does act at the ground, but every wheel of a contraption is
-        // solved as one contact, so a hard pull from down there had nothing to
-        // hold the hull level and rolled the machine over backwards.
-        const driving = suspension && this.drive.lengthSq() > 0.0;
-        const gripPoint = driving
+        // A tread's push is taken at the height of the centre of mass, driven or
+        // braking alike. A wheel's force really does act at the road, but every
+        // wheel of a contraption is solved as one contact, so a pull from down
+        // there left the hull with a pitch the tread had nothing to hold
+        // against: a driven machine reared up, and one that was only braking - or
+        // merely rolling to a stop - rolled right over its front wheels. At the
+        // centre of mass the same grip only moves the machine along, and the
+        // contacts still keep it level.
+        const tread = contact.wheel === true && normal.y > 0.5;
+        const driving = tread && this.drive.lengthSq() > 0.0;
+        const gripPoint = tread
             ? new THREE.Vector3(offset.x, 0.0, offset.z)
             : offset;
 
@@ -701,7 +722,7 @@ export default class ContraptionBody {
         // the speed the landing left it with.
         const rolling = this.velocityAt(gripPoint);
         const sliding = rolling.addScaledVector(normal, -rolling.dot(normal));
-        if (suspension) {
+        if (driving) {
             sliding.sub(this.drive);
         }
         const speed = sliding.length();
@@ -716,6 +737,10 @@ export default class ContraptionBody {
         let grip = suspension ? ContraptionBody.SUSPENSION_GRIP : 1.0;
         if (driving) {
             grip *= ContraptionBody.SUSPENSION_DRIVE_GRIP;
+        } else if (tread) {
+            // Rolling with no drive is braking: the tread still bites, so the
+            // machine comes to rest on the ground instead of sliding over it.
+            grip = Math.max(grip, ContraptionBody.SUSPENSION_BRAKE_GRIP);
         }
 
         const friction = Math.min(speed / tangentMass, grip * ContraptionBody.FRICTION * impulse);

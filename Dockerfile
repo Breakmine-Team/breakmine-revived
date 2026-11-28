@@ -118,7 +118,17 @@ VOLUME ["/data"]
 EXPOSE 6006 6007 6008 8000
 
 # The container runs the whole game stack, so the site on 8000 is the check.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
+#
+# Only a container Docker reports as healthy is routed to, so the check has to
+# notice the site as soon as `serve` is listening, not eventually. Probing every
+# 30s with 5 retries behind a 60s start period meant a container that was already
+# answering could sit in (health: starting) for up to 3.5 minutes, and with the
+# first TLS handshake that is the ~5 minute wait before a Dokploy deploy is
+# reachable. A 5s interval declares it ready within a few seconds of the port
+# opening; the 60s start period and 5 retries still cover a slow first boot (the
+# entrypoint repairing the ownership of a large /data volume), and the site's
+# 8000 only accepts traffic once the static tree from the assets stage is in place.
+HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=5 \
     CMD node -e "fetch('http://127.0.0.1:'+(process.env.SITE_PORT||8000)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Dokploy deploys this image as ONE application and routes every domain to the

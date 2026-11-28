@@ -39,6 +39,14 @@ services:
     command: ["bash", "-c", "trap 'kill 0' SIGTERM SIGINT; PORT=6006 node cors.js & TUNNEL_PORT=6007 node tunnel.js & wait"]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:6006/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      # Same timing as the image's health check, which a compose healthcheck
+      # replaces wholesale. Without these keys Docker's defaults (30s interval,
+      # no start period) could hold the API out of Traefik's rotation for a
+      # minute or two after it is already answering.
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 5
     environment:
       DATA_DIR: /data
       PORT: "6006"
@@ -66,6 +74,14 @@ services:
     command: ["node", "server.js"]
     healthcheck:
       test: ["CMD", "node", "-e", "const net=require('net');const s=net.connect(6008,'127.0.0.1');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      # As above: the image's health check timing does not apply to a service that
+      # defines its own. A world that takes a while to load is covered by the
+      # start period, while the game port is noticed within a few seconds of
+      # opening instead of up to half a minute later.
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 5
     # Saving a large world on SIGTERM can take a few seconds; Docker's 10s
     # default used to force-kill it, and Dokploy then saw a stuck old instance.
     stop_grace_period: 30s
