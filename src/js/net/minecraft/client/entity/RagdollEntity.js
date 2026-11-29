@@ -36,6 +36,18 @@ const JOINT_DEFINITIONS = [
     {a: "body", anchorA: [-2, 12, 0], b: "rightLeg", anchorB: [0, 0, 0], limit: 1.3}
 ];
 
+// Contact solving runs for every corner of every bone against every nearby
+// block, several times a tick. These are reused so a pile of bodies does not
+// allocate thousands of throwaway vectors per tick.
+const contactPoint = new THREE.Vector3();
+const contactOffset = new THREE.Vector3();
+const contactNormal = new THREE.Vector3();
+const contactVelocity = new THREE.Vector3();
+const contactDirection = new THREE.Vector3();
+const contactImpulse = new THREE.Vector3();
+const contactAngular = new THREE.Vector3();
+const impulseTorque = new THREE.Vector3();
+
 // A single rigid body of the ragdoll: a box with a position, an orientation,
 // a velocity and an angular velocity.
 class RagdollBone {
@@ -131,7 +143,7 @@ class RagdollBone {
     applyImpulse(offset, impulse) {
         this.vel.addScaledVector(impulse, this.invMass);
         this.angVel.add(
-            new THREE.Vector3().crossVectors(offset, impulse).applyMatrix3(this.invInertiaWorld)
+            impulseTorque.crossVectors(offset, impulse).applyMatrix3(this.invInertiaWorld)
         );
     }
 
@@ -486,6 +498,12 @@ export default class RagdollEntity extends Entity {
     simulate() {
         const step = 1.0 / RagdollEntity.SUBSTEPS;
 
+        // Contacts are gathered once per tick. Asking the world for them again
+        // for every substep walked the same blocks three times, which is what
+        // made a pile of bodies crawl. The query is grown by how far a bone can
+        // travel this tick, so a falling body still finds the floor ahead of it.
+        const boxes = this.getNearbyCollisionBoxes(this.maxBoneSpeed());
+
         for (let substep = 0; substep < RagdollEntity.SUBSTEPS; substep++) {
             this.integrateVelocities(step);
 
@@ -494,8 +512,6 @@ export default class RagdollEntity extends Entity {
             }
 
             this.integratePositions(step);
-
-            const boxes = this.getNearbyCollisionBoxes();
 
             for (let iteration = 0; iteration < RagdollEntity.CONTACT_ITERATIONS; iteration++) {
                 this.solveContacts(boxes);
@@ -511,6 +527,18 @@ export default class RagdollEntity extends Entity {
 
             this.dampRestingContacts();
         }
+    }
+
+    // Fastest bone this tick, in blocks per tick. It is how far past its own
+    // bounds the body may move before the tick is over.
+    maxBoneSpeed() {
+        let speed = 0.0;
+
+        for (const bone of this.bones) {
+            speed = Math.max(speed, bone.vel.length());
+        }
+
+        return speed;
     }
 
     // Every kick lands a little differently: the shove is jittered around the
@@ -1127,21 +1155,22 @@ export default class RagdollEntity extends Entity {
         }
     }
 
+    // A single pass closes the gaps. simulate() runs it
+    // JOINT_POSITION_ITERATIONS times, so looping in here as well solved every
+    // joint sixteen times per substep without any extra accuracy.
     correctJointPositions(beta = RagdollEntity.JOINT_POSITION_BETA) {
-        for (let iteration = 0; iteration < RagdollEntity.JOINT_POSITION_ITERATIONS; iteration++) {
-            for (const joint of this.joints) {
-                const a = joint.a;
-                const b = joint.b;
+        for (const joint of this.joints) {
+            const a = joint.a;
+            const b = joint.b;
 
-                const anchorA = joint.anchorA.clone().applyQuaternion(a.quat).add(a.pos);
-                const anchorB = joint.anchorB.clone().applyQuaternion(b.quat).add(b.pos);
+            const anchorA = joint.anchorA.clone().applyQuaternion(a.quat).add(a.pos);
+            const anchorB = joint.anchorB.clone().applyQuaternion(b.quat).add(b.pos);
 
-                const total = a.invMass + b.invMass;
-                const correction = anchorA.sub(anchorB).multiplyScalar(beta / total);
+            const total = a.invMass + b.invMass;
+            const correction = anchorA.sub(anchorB).multiplyScalar(beta / total);
 
-                a.pos.addScaledVector(correction, -a.invMass);
-                b.pos.addScaledVector(correction, b.invMass);
-            }
+            a.pos.addScaledVector(correction, -a.invMass);
+            b.pos.addScaledVector(correction, b.invMass);
         }
     }
 
@@ -1276,12 +1305,15 @@ export default class RagdollEntity extends Entity {
             .add(new THREE.Vector3().crossVectors(angular, offset));
     }
 
-    getNearbyCollisionBoxes() {
+    getNearbyCollisionBoxes(travel = 0.0) {
         if (typeof this.world.getCollisionBoxes !== "function") {
             return [];
         }
 
-        const margin = RagdollEntity.CONTACT_MARGIN;
+        // A resting body only needs the usual margin; a moving one has to reach
+        // as far as it can travel before the tick is over.
+        const margin = RagdollEntity.CONTACT_MARGIN
+            + Math.min(1.0, Math.max(0.0, travel));
 
         // A limp body is always resting on or falling onto what is below it, so
         // ask for the downward shape. Blocks whose collision only exists from
@@ -1300,20 +1332,28 @@ export default class RagdollEntity extends Entity {
         }
 
         const radius = RagdollEntity.CONTACT_RADIUS;
+        const point = contactPoint;
+        const offset = contactOffset;
+        const normal = contactNormal;
 
         for (const bone of this.bones) {
             for (const corner of bone.corners) {
-                const point = corner.clone().applyQuaternion(bone.quat).add(bone.pos);
-                const offset = point.clone().sub(bone.pos);
+                point.copy(corner).applyQuaternion(bone.quat).add(bone.pos);
 
                 for (const box of boxes) {
-                    const closest = new THREE.Vector3(
-                        Math.max(box.minX, Math.min(point.x, box.maxX)),
-                        Math.max(box.minY, Math.min(point.y, box.maxY)),
-                        Math.max(box.minZ, Math.min(point.z, box.maxZ))
-                    );
+                    // Most blocks in the queried region are nowhere near this
+                    // corner, so cull them with a few comparisons first.
+                    if (point.x < box.minX - radius || point.x > box.maxX + radius
+                        || point.y < box.minY - radius || point.y > box.maxY + radius
+                        || point.z < box.minZ - radius || point.z > box.maxZ + radius) {
+                        continue;
+                    }
 
-                    let normal = point.clone().sub(closest);
+                    const closestX = Math.max(box.minX, Math.min(point.x, box.maxX));
+                    const closestY = Math.max(box.minY, Math.min(point.y, box.maxY));
+                    const closestZ = Math.max(box.minZ, Math.min(point.z, box.maxZ));
+
+                    normal.set(point.x - closestX, point.y - closestY, point.z - closestZ);
                     let distance = normal.length();
 
                     if (distance > radius) {
@@ -1326,7 +1366,7 @@ export default class RagdollEntity extends Entity {
                         // Inside the block: leave through the nearest face and
                         // count the depth as negative, so the corner ends up a
                         // full radius outside the face instead of still inside.
-                        normal = this.nearestFaceNormal(box, point);
+                        this.nearestFaceNormalInto(normal, box, point);
                         distance = -this.distanceToFace(box, point, normal);
                     }
 
@@ -1342,6 +1382,7 @@ export default class RagdollEntity extends Entity {
                     this.touching = true;
 
                     if (applyVelocities) {
+                        offset.copy(point).sub(bone.pos);
                         this.resolveContact(bone, offset, normal);
                     }
                 }
@@ -1358,7 +1399,7 @@ export default class RagdollEntity extends Entity {
         return box.maxZ - point.z;
     }
 
-    nearestFaceNormal(box, point) {
+    nearestFaceNormalInto(normal, box, point) {
         const distances = [
             point.x - box.minX,
             box.maxX - point.x,
@@ -1376,17 +1417,19 @@ export default class RagdollEntity extends Entity {
         }
 
         switch (nearest) {
-            case 0: return new THREE.Vector3(-1.0, 0.0, 0.0);
-            case 1: return new THREE.Vector3(1.0, 0.0, 0.0);
-            case 2: return new THREE.Vector3(0.0, -1.0, 0.0);
-            case 3: return new THREE.Vector3(0.0, 1.0, 0.0);
-            case 4: return new THREE.Vector3(0.0, 0.0, -1.0);
-            default: return new THREE.Vector3(0.0, 0.0, 1.0);
+            case 0: normal.set(-1.0, 0.0, 0.0); break;
+            case 1: normal.set(1.0, 0.0, 0.0); break;
+            case 2: normal.set(0.0, -1.0, 0.0); break;
+            case 3: normal.set(0.0, 1.0, 0.0); break;
+            case 4: normal.set(0.0, 0.0, -1.0); break;
+            default: normal.set(0.0, 0.0, 1.0);
         }
+
+        return normal;
     }
 
     resolveContact(bone, offset, normal) {
-        const velocity = bone.velocityAt(offset);
+        const velocity = contactVelocity.crossVectors(bone.angVel, offset).add(bone.vel);
         const normalSpeed = velocity.dot(normal);
 
         if (normalSpeed >= 0.0) {
@@ -1403,10 +1446,10 @@ export default class RagdollEntity extends Entity {
         }
 
         const bounce = -(1.0 + RagdollEntity.RESTITUTION) * normalSpeed / normalMass;
-        bone.applyImpulse(offset, normal.clone().multiplyScalar(bounce));
+        bone.applyImpulse(offset, contactImpulse.copy(normal).multiplyScalar(bounce));
 
         // Friction: stop the contact sliding along the surface it rests on.
-        const sliding = velocity.clone().addScaledVector(normal, -normalSpeed);
+        const sliding = contactDirection.copy(velocity).addScaledVector(normal, -normalSpeed);
         const speed = sliding.length();
 
         if (speed < 1e-6) {
@@ -1424,11 +1467,11 @@ export default class RagdollEntity extends Entity {
     // Extra effective mass a force along direction sees when applied offset
     // from the centre of mass: direction . ((I^-1 (offset x direction)) x offset).
     angularDenominator(bone, offset, direction) {
-        const angular = new THREE.Vector3()
+        const angular = contactAngular
             .crossVectors(offset, direction)
             .applyMatrix3(bone.invInertiaWorld);
 
-        return new THREE.Vector3().crossVectors(angular, offset).dot(direction);
+        return impulseTorque.crossVectors(angular, offset).dot(direction);
     }
 
     computeBoundingBox() {

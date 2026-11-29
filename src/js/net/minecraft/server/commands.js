@@ -6,7 +6,9 @@ import { getPlayers, isOp, isSuperOp, savePlayerData, loadPlayerData, normalizeI
 import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket } from './packets.js';
 import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describeBan } from './bans.js';
 import { reloadServerSideMods } from './ServerModLoader.js';
-import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition } from './world.js';
+import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
+import { listRagdolls, clearRagdolls, saveRagdolls } from './ragdolls.js';
+import { listContraptions, clearContraptions, saveContraptions } from './contraptions.js';
 import { setWeatherState } from './weather.js';
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from '../util/WeatherConstants.js';
 import { cleanupPlayerChunks } from './handlers.js';
@@ -102,6 +104,11 @@ function handleCommand(player, command) {
         return;
     }
 
+    if (cmd === 'cleanup') {
+        handleCleanup(player);
+        return;
+    }
+
     if (cmd === 'time' && (args[0] === 'set' || args[0] === 'add') && !requireOp(player)) {
         return;
     }
@@ -127,6 +134,43 @@ function handleCommand(player, command) {
     }
 
     syncCommandState(player, context);
+}
+
+// /cleanup deletes every loose ragdoll and contraption at once. Only a super
+// operator may run it, and every client is told about each removal, or a body
+// would keep being simulated on one screen after it was deleted on another.
+function handleCleanup(player) {
+    if (!requireSuperOp(player)) {
+        return;
+    }
+
+    const ragdolls = listRagdolls();
+    const contraptions = listContraptions();
+
+    for (const peer of getPlayers().values()) {
+        if (!peer.ws || peer.ws.readyState !== 1) {
+            continue;
+        }
+
+        for (const state of ragdolls) {
+            peer.ws.send(JSON.stringify({type: 'ragdoll:remove', id: state.id}));
+        }
+        for (const state of contraptions) {
+            peer.ws.send(JSON.stringify({type: 'contraption:remove', id: state.id}));
+        }
+    }
+
+    clearRagdolls();
+    clearContraptions();
+
+    // Write the emptied lists now, so a restart does not bring the bodies back.
+    const worldDir = getWorldDir(getCurrentWorldName());
+    saveRagdolls(worldDir);
+    saveContraptions(worldDir);
+
+    sendChatMessageToPlayer(player, `Removed ${ragdolls.length} `
+        + `ragdoll${ragdolls.length === 1 ? '' : 's'} and ${contraptions.length} `
+        + `contraption${contraptions.length === 1 ? '' : 's'}.`);
 }
 
 function handleWeatherCommand(player, args) {

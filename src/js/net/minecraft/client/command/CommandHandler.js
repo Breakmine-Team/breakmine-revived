@@ -9,6 +9,7 @@ import HealCommand from "./command/HealCommand.js"
 import GiveCommand from "./command/GiveCommand.js"
 import SummonCommand from "./command/SummonCommand.js"
 import RagdollCommand from "./command/RagdollCommand.js"
+import CleanupCommand from "./command/CleanupCommand.js"
 import VoiceChatStatusCommand from "./command/VoiceChatStatusCommand.js"
 import OffGridBlockRendererCommand from "./command/OffGridBlockRendererCommand.js";
 import StructureCommand from "./command/StructureCommand.js";
@@ -32,6 +33,7 @@ export default class CommandHandler {
         this.commands.push(new GiveCommand());
         this.commands.push(new SummonCommand());
         this.commands.push(new RagdollCommand());
+        this.commands.push(new CleanupCommand());
         this.commands.push(new VoiceChatStatusCommand());
         this.commands.push(new OffGridBlockRendererCommand());
         this.commands.push(new StructureCommand());

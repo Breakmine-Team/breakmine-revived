@@ -8,8 +8,8 @@ import { clearRadio } from './radios.js';
 import Logger from './logger.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
-import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll } from './ragdolls.js';
-import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits } from './contraptions.js';
+import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll, isRagdollReportSuppressed } from './ragdolls.js';
+import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
 import getServerWorld from './World.js';
 import config from './config.js';
@@ -71,6 +71,10 @@ function handleRagdollMessage(player, payload) {
         }
         return;
     }
+
+    // The list was just cleared: a report sent before its removal arrived must
+    // not put the deleted body back.
+    if (isRagdollReportSuppressed()) return;
 
     // Only the client that currently simulates a body may report its pose.
     if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
@@ -182,6 +186,10 @@ function handleContraptionMessage(player, payload) {
         }
         return;
     }
+
+    // The list was just cleared: a report sent before its removal arrived must
+    // not rebuild the deleted body.
+    if (isContraptionReportSuppressed()) return;
 
     const stored = getContraption(id);
 

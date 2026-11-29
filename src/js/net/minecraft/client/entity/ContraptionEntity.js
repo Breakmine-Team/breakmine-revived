@@ -5,6 +5,7 @@ import Block from "../world/block/Block.js";
 import BlockBoatCore from "../world/block/type/BlockBoatCore.js";
 import BlockBalancer from "../world/block/type/BlockBalancer.js";
 import BlockTire from "../world/block/type/BlockTire.js";
+import BlockPropeller from "../world/block/type/BlockPropeller.js";
 import BlockPosition from "../../util/BlockPosition.js";
 import { OFF_GRID_WORLD_HEIGHT } from "../../util/OffGridConstants.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
@@ -116,6 +117,7 @@ export default class ContraptionEntity extends Entity {
         this.boatCores = this.findBoatCores(this.cells);
         this.balancers = this.findBalancers(this.cells);
         this.tires = this.findTires(this.cells);
+        this.propellers = this.findPropellers(this.cells);
 
         // Centre of gravity in field local block coordinates. Heavy blocks pull
         // it towards themselves, which is what makes a lopsided contraption tip
@@ -280,6 +282,15 @@ export default class ContraptionEntity extends Entity {
         return cells.filter((cell) => {
             const block = Block.getById(cell.id);
             return block !== null && block.isTire === true;
+        });
+    }
+
+    // Cells that are propeller blades. A boat with one shows the water it is
+    // pushed through, and a Motor bolted to the prop turns it into a thruster.
+    findPropellers(cells) {
+        return cells.filter((cell) => {
+            const block = Block.getById(cell.id);
+            return block !== null && block.isPropeller === true;
         });
     }
 
@@ -474,6 +485,7 @@ export default class ContraptionEntity extends Entity {
         // running physics here would make every client drift apart.
         if (this.remote) {
             this.updateWheelSpin();
+            this.updatePropellerSpin();
             this.syncFieldPose();
             this.updateBoundingBox();
             return;
@@ -510,6 +522,7 @@ export default class ContraptionEntity extends Entity {
         }
 
         this.updateWheelSpin();
+        this.updatePropellerSpin();
         this.syncFieldPose();
         this.updateBoundingBox();
         this.carryRiders();
@@ -655,6 +668,10 @@ export default class ContraptionEntity extends Entity {
         } else if (this.body.vel.y < -ContraptionEntity.MAX_SINK_SPEED) {
             this.body.vel.y = -ContraptionEntity.MAX_SINK_SPEED;
         }
+
+        // A motor driven propeller is what actually moves a hull with no helm,
+        // so its push is added while the blades have water to bite.
+        this.drivePoweredPropellers();
 
         // A core anywhere on the hull makes the contraption a boat. The core
         // does not have to touch the water itself, so it can be built into the
@@ -994,6 +1011,119 @@ export default class ContraptionEntity extends Entity {
                 : -local.x / BlockTire.RADIUS;
 
             this.field.advanceWheelAngle(cell.x, cell.y, cell.z, rolled * ContraptionEntity.RAD_TO_DEG);
+        }
+    }
+
+    // The propeller turns with the water the hull pushes through it. Read in the
+    // body's frame, a boat moving along the axle of a prop blows water through
+    // the blades, and the angle they sweep is that distance over the blade
+    // radius. A Motor on the same shaft wins: a driven propeller turns at the
+    // shaft's speed and direction, not at whatever the hull happens to be doing.
+    updatePropellerSpin() {
+        if (this.field === null || this.propellers.length === 0) {
+            return;
+        }
+
+        const tick = this.world !== null && this.world !== undefined ? this.world.ticks : 0;
+        const local = this.body.vel.clone().applyQuaternion(this.body.quat.clone().invert());
+
+        for (const cell of this.propellers) {
+            const axis = (cell.data || 0) & 3;
+            const flow = axis === 1 ? local.x : axis === 2 ? local.z : local.y;
+
+            const block = Block.getById(cell.id);
+
+            let rpm = 0.0;
+            let direction = 1.0;
+
+            if (block !== null && typeof block.getShaftRpm === "function") {
+                rpm = block.getShaftRpm(this.field, cell.x, cell.y, cell.z, tick);
+                direction = block.getShaftDirection(this.field, cell.x, cell.y, cell.z, tick) < 0
+                    ? -1.0
+                    : 1.0;
+            }
+
+            // One revolution a minute is a full turn over the twelve hundred
+            // ticks in a minute.
+            const degrees = rpm > 0.0
+                ? rpm * 360.0 / 1200.0 * direction
+                : -flow / BlockPropeller.RADIUS * ContraptionEntity.RAD_TO_DEG;
+
+            this.field.advanceWheelAngle(cell.x, cell.y, cell.z, degrees);
+        }
+    }
+
+    // A propeller whose shaft a Motor turns does more than spin: it shoves the
+    // water behind it and pulls the hull the other way. Every driven prop adds a
+    // push along its axle, scaled by the shaft speed, and the water drag already
+    // acting on the body turns that into a steady top speed. The push follows
+    // the shaft direction, so reversing the motor backs the boat up. A prop that
+    // is only freewheeling is left out: it is being turned by the hull, not
+    // driving it.
+    drivePoweredPropellers() {
+        if (this.field === null || this.propellers.length === 0) {
+            return;
+        }
+
+        const tick = this.world !== null && this.world !== undefined ? this.world.ticks : 0;
+
+        let pushX = 0.0;
+        let pushY = 0.0;
+        let pushZ = 0.0;
+        let powered = 0;
+
+        for (const cell of this.propellers) {
+            const block = Block.getById(cell.id);
+            if (block === null || typeof block.getShaftRpm !== "function") {
+                continue;
+            }
+
+            const rpm = block.getShaftRpm(this.field, cell.x, cell.y, cell.z, tick);
+            if (!(rpm > 0.0)) {
+                continue;
+            }
+
+            // A shaft turning one way spins the blades the way the hull's own
+            // travel spins them, so the water is thrown back along -axis and the
+            // hull pushed along +axis. The other way the motor pulls it
+            // backwards.
+            const direction = block.getShaftDirection(this.field, cell.x, cell.y, cell.z, tick) < 0
+                ? -1.0
+                : 1.0;
+            const thrust = rpm * BlockPropeller.THRUST_PER_RPM * direction;
+            const axis = (cell.data || 0) & 3;
+
+            if (axis === 1) {
+                pushX += thrust;
+            } else if (axis === 2) {
+                pushZ += thrust;
+            } else {
+                pushY += thrust;
+            }
+
+            powered++;
+        }
+
+        if (powered === 0) {
+            return;
+        }
+
+        // Props on one hull share the work instead of stacking their forces, so
+        // adding more of them spreads the drive rather than multiplying it.
+        const push = new THREE.Vector3(pushX, pushY, pushZ).multiplyScalar(1.0 / powered);
+        if (push.lengthSq() < 1e-12) {
+            return;
+        }
+
+        const heading = push.clone().normalize();
+        this.body.vel.add(push);
+
+        // The blades can only push the hull so fast; past that they just churn
+        // the water, so a fast motor does not turn the boat into a projectile.
+        const along = this.body.vel.dot(heading);
+        const limit = BlockPropeller.MAX_DRIVE_SPEED;
+        if (Math.abs(along) > limit) {
+            this.body.vel.addScaledVector(heading, Math.sign(along) * limit - along);
         }
     }
 
@@ -1449,6 +1579,7 @@ export default class ContraptionEntity extends Entity {
         this.boatCores = this.findBoatCores(cells);
         this.balancers = this.findBalancers(cells);
         this.tires = this.findTires(cells);
+        this.propellers = this.findPropellers(cells);
         this.body = body;
         this.width = Math.max(0.5, body.size.x);
         this.height = Math.max(0.5, body.size.y);

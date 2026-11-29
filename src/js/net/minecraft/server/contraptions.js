@@ -11,6 +11,12 @@ const SAVE_FILE = 'contraptions.json';
 
 const contraptions = new Map();
 
+// A body deleted a moment ago can still have a report in flight. Storing that
+// report would rebuild it as a ghost nobody simulates, so reports are ignored
+// briefly after the whole list is cleared.
+const REPORT_GRACE_MS = 1000;
+let ignoreReportsUntil = 0;
+
 function isFiniteNumber(value) {
     return typeof value === 'number' && Number.isFinite(value);
 }
@@ -298,6 +304,11 @@ function removeContraption(id) {
 
 function clearContraptions() {
     contraptions.clear();
+    ignoreReportsUntil = Date.now() + REPORT_GRACE_MS;
+}
+
+function isContraptionReportSuppressed() {
+    return Date.now() < ignoreReportsUntil;
 }
 
 function getContraptionFile(worldDir) {
@@ -358,6 +369,7 @@ export {
     listContraptions,
     removeContraption,
     clearContraptions,
+    isContraptionReportSuppressed,
     loadContraptions,
     saveContraptions
 };

@@ -273,12 +273,19 @@ export default class ContraptionBody {
         const substeps = ContraptionBody.SUBSTEPS;
         const step = 1.0 / substeps;
 
+        // Contacts are gathered once per tick instead of once per substep. The
+        // body only moves a fraction of its tick travel per substep, so the
+        // query is grown by that travel instead of walking the world again and
+        // again; a fleet of machines used to scan the same blocks three times
+        // each tick.
+        const travel = Math.min(1.0, this.vel.length() + this.angVel.length());
+        const reach = CELL_HALF + travel;
+        const region = this.computeBounds().grow(reach, reach, reach);
+        const boxes = queryCollisionBoxes(region);
+
         for (let substep = 0; substep < substeps; substep++) {
             this.integrateVelocities(step);
             this.integratePositions(step);
-
-            const region = this.computeBounds().grow(CELL_HALF, CELL_HALF, CELL_HALF);
-            const boxes = queryCollisionBoxes(region);
             this.solveContacts(boxes);
         }
     }

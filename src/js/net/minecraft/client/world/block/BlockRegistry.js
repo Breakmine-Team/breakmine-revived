@@ -77,6 +77,7 @@ import BlockCounterOven from "./type/BlockCounterOven.js";
 import BlockTrafficCone from "./type/BlockTrafficCone.js";
 import BlockTrafficBarrier from "./type/BlockTrafficBarrier.js";
 import BlockTire from "./type/BlockTire.js";
+import BlockPropeller from "./type/BlockPropeller.js";
 import BlockTrafficLight from "./type/BlockTrafficLight.js";
 import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
@@ -833,6 +834,7 @@ export class BlockRegistry {
         BlockRegistry.BOAT_CORE = new BlockBoatCore(524, 0);
         BlockRegistry.BALANCER = new BlockBalancer(526, 0);
         BlockRegistry.TIRE = new BlockTire(527, 0);
+        BlockRegistry.PROPELLER = new BlockPropeller(532, 0);
         BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
         BlockRegistry.ITEM_PAINT_BRUSH = new ItemPaintBrush(529);
 

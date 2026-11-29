@@ -11,6 +11,12 @@ const SAVE_FILE = 'ragdolls.json';
 
 const ragdolls = new Map();
 
+// A body deleted a moment ago can still have a pose report in flight. Storing
+// that report would bring the body back as a ghost nobody simulates, so reports
+// are ignored briefly after the whole list is cleared.
+const REPORT_GRACE_MS = 1000;
+let ignoreReportsUntil = 0;
+
 function sanitizeBones(value) {
     if (!Array.isArray(value) || value.length === 0 || value.length > MAX_RAGDOLL_BONES) {
         return null;
@@ -129,6 +135,11 @@ function setRagdollOwner(id, owner) {
 
 function clearRagdolls() {
     ragdolls.clear();
+    ignoreReportsUntil = Date.now() + REPORT_GRACE_MS;
+}
+
+function isRagdollReportSuppressed() {
+    return Date.now() < ignoreReportsUntil;
 }
 
 function getRagdollFile(worldDir) {
@@ -179,6 +190,7 @@ export {
     removeRagdoll,
     setRagdollOwner,
     clearRagdolls,
+    isRagdollReportSuppressed,
     loadRagdolls,
     saveRagdolls
 };
