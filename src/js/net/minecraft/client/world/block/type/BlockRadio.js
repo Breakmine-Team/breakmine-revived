@@ -2,6 +2,8 @@ import Block from "../Block.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import GuiRadio from "../../../gui/screens/GuiRadio.js";
+import ClientRadioStatePacket from "../../../network/packet/play/client/ClientRadioStatePacket.js";
+import { RADIO_SOURCE_BLOCK } from "../../../../util/RadioConstants.js";
 
 const BASE_URL = "https://livestreammusic.breakmine.com";
 const DEFAULT_STATION = "main";
@@ -19,6 +21,13 @@ const DRIFT_CHECK_MS = 1000;
 
 // The radio fades out completely at this many blocks from the player.
 const HEARING_RANGE = 24;
+
+// A portable radio is carried rather than placed: it is meant for the person
+// holding it, so it fades out after a few steps and plays quietly.
+const PORTABLE_HEARING_RANGE = 3;
+const PORTABLE_GAIN = 0.4;
+const PORTABLE_KEY = "portable";
+const REMOTE_PORTABLE_PREFIX = "remote:";
 
 // How often the volume and the playback position are recalculated.
 const VOLUME_UPDATE_MS = 200;
@@ -38,6 +47,30 @@ let gestureRetryBound = false;
 
 function radioKey(x, y, z) {
     return `${x},${y},${z}`;
+}
+
+// A source is either a placed radio at a fixed position or a portable radio
+// carried by a player, whose position moves with them.
+function radioDistance(player, radio) {
+    if (radio.player) {
+        const dx = player.x - radio.player.x;
+        const dy = player.y - radio.player.y;
+        const dz = player.z - radio.player.z;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    const dx = player.x - (radio.x + 0.5);
+    const dy = player.y - (radio.y + 0.5);
+    const dz = player.z - (radio.z + 0.5);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+function radioLoudness(player, radio) {
+    const range = radio.range || HEARING_RANGE;
+    const gain = radio.gain === undefined ? 1 : radio.gain;
+    const distance = radioDistance(player, radio);
+    const falloff = distance >= range ? 0 : 1 - distance / range;
+    return falloff * falloff * gain;
 }
 
 function clamp01(value) {
@@ -329,6 +362,7 @@ function getStream(world, station) {
     stream = {
         station,
         audio,
+        worldType: world.worldType,
         radios: new Map(),
         blocked: false,
         track: null,
@@ -370,13 +404,12 @@ function startRadio(world, x, y, z, station) {
     syncStream(stream, true);
 }
 
-function stopRadio(world, x, y, z) {
+function stopSource(world, key) {
     const byStation = streams.get(world);
     if (!byStation) {
         return;
     }
 
-    const key = radioKey(x, y, z);
     for (const [station, stream] of Array.from(byStation)) {
         if (!stream.radios.delete(key)) {
             continue;
@@ -394,6 +427,134 @@ function stopRadio(world, x, y, z) {
     closeTimer();
 }
 
+function stopRadio(world, x, y, z) {
+    stopSource(world, radioKey(x, y, z));
+}
+
+// Tuning a portable radio follows the player instead of a block, and it shares
+// the station's stream so a block radio on the same station does not double up.
+function startPortableRadio(world, player, station) {
+    if (!world || !player || !hasAudio()) {
+        return;
+    }
+
+    station = station || DEFAULT_STATION;
+
+    stopPortableRadio(world);
+
+    const stream = getStream(world, station);
+    stream.radios.set(PORTABLE_KEY, {
+        player,
+        local: true,
+        range: PORTABLE_HEARING_RANGE,
+        gain: PORTABLE_GAIN
+    });
+
+    syncStream(stream, true);
+}
+
+function stopPortableRadio(world) {
+    stopSource(world, PORTABLE_KEY);
+}
+
+function portableStation(world) {
+    const byStation = streams.get(world);
+    if (!byStation) {
+        return null;
+    }
+
+    for (const [station, stream] of byStation) {
+        if (stream.radios.has(PORTABLE_KEY)) {
+            return station;
+        }
+    }
+
+    return null;
+}
+
+// A portable radio another player is carrying. It is the same quiet, 3-block
+// source as the local one, but its position comes from that player's entity and
+// the server decides when it starts and stops.
+function setRemotePortableRadio(world, player, station) {
+    if (!world || !player || player.id === undefined) {
+        return;
+    }
+
+    const key = `${REMOTE_PORTABLE_PREFIX}${player.id}`;
+    const current = streams.get(world);
+    const existing = station ? current?.get(station) : null;
+    if (existing && existing.radios.has(key)) {
+        existing.radios.get(key).player = player;
+        return;
+    }
+
+    // Switching stations must drop the old stream before joining the new one.
+    stopSource(world, key);
+
+    if (!station || !hasAudio()) {
+        return;
+    }
+
+    const stream = getStream(world, station);
+    stream.radios.set(key, {
+        player,
+        range: PORTABLE_HEARING_RANGE,
+        gain: PORTABLE_GAIN
+    });
+
+    syncStream(stream, true);
+}
+
+// A placed radio's station comes from the server. The entry uses the block
+// position as its key, the same as a locally tuned radio, so every client
+// describes the block the same way no matter who tuned it.
+function setBlockRadioSource(world, x, y, z, station) {
+    if (!world) {
+        return;
+    }
+
+    const key = radioKey(x, y, z);
+
+    if (!station) {
+        stopSource(world, key);
+        refreshBlock(world, x, y, z);
+        return;
+    }
+
+    const current = streams.get(world)?.get(station);
+    if (current && current.radios.has(key)) {
+        return;
+    }
+
+    // Switch stations by dropping the old source before joining the new one.
+    stopSource(world, key);
+
+    if (hasAudio()) {
+        const stream = getStream(world, station);
+        stream.radios.set(key, { x, y, z });
+        syncStream(stream, true);
+    }
+
+    // Everyone sees the lit side texture and the dial readout, not just the
+    // player who tuned the block.
+    refreshBlock(world, x, y, z);
+}
+
+// A placed radio tells the server which station it is on, so the tuning is
+// shared with everyone nearby instead of staying on the tuner's client.
+function sendBlockRadioState(world, x, y, z, station) {
+    const networkHandler = world?.minecraft?.playerController?.getNetworkHandler?.();
+    if (!networkHandler || typeof networkHandler.sendPacket !== "function") {
+        return;
+    }
+
+    networkHandler.sendPacket(new ClientRadioStatePacket(
+        RADIO_SOURCE_BLOCK,
+        station || "",
+        { x, y, z }
+    ));
+}
+
 function updateStreams() {
     for (const [world, byStation] of Array.from(streams)) {
         const minecraft = world ? world.minecraft : null;
@@ -409,8 +570,36 @@ function updateStreams() {
         }
 
         for (const [station, stream] of Array.from(byStation)) {
+            // A portable radio follows its carrier, so it stops with them.
+            for (const [key, radio] of Array.from(stream.radios)) {
+                if (!radio.player) continue;
+
+                if (radio.local) {
+                    if (radio.player !== player || radio.player.world !== world) {
+                        stream.radios.delete(key);
+                    }
+                    continue;
+                }
+
+                // A carried radio on another player ends when that body does.
+                if (radio.player.world !== world
+                    || typeof world.getEntityById !== "function"
+                    || world.getEntityById(radio.player.id) !== radio.player) {
+                    stream.radios.delete(key);
+                }
+            }
+
             // Losing the last radio on a station stops that station's audio.
             if (stream.radios.size === 0) {
+                closeStream(stream);
+                byStation.delete(station);
+                continue;
+            }
+
+            // Dimension travel keeps the same world object but changes its
+            // type. Radios in the old dimension are gone, and the server drops
+            // their tuning too.
+            if (stream.worldType !== world.worldType) {
                 closeStream(stream);
                 byStation.delete(station);
                 continue;
@@ -425,24 +614,19 @@ function updateStreams() {
                 correctDrift(stream);
             }
 
-            let nearest = Infinity;
+            // The loudest source on the station sets the volume. A portable
+            // radio scales its own loudness down so it stays quiet.
+            let loudest = 0;
             for (const radio of stream.radios.values()) {
-                const dx = player.x - (radio.x + 0.5);
-                const dy = player.y - (radio.y + 0.5);
-                const dz = player.z - (radio.z + 0.5);
-                const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                if (distance < nearest) {
-                    nearest = distance;
-                }
+                loudest = Math.max(loudest, radioLoudness(player, radio));
             }
 
-            const falloff = nearest >= HEARING_RANGE ? 0 : 1 - nearest / HEARING_RANGE;
             const soundManager = minecraft.soundManager;
             const masterVolume = soundManager && typeof soundManager.getVolume === "function"
                 ? soundManager.getVolume("block.radio")
                 : 1;
 
-            stream.audio.volume = clamp01(falloff * falloff * masterVolume);
+            stream.audio.volume = clamp01(loudest * masterVolume);
         }
 
         if (byStation.size === 0) {
@@ -566,8 +750,11 @@ export default class BlockRadio extends Block {
         if (!world) {
             return;
         }
-        startRadio(world, x, y, z, station || DEFAULT_STATION);
+
+        const tuned = station || DEFAULT_STATION;
+        startRadio(world, x, y, z, tuned);
         refreshBlock(world, x, y, z);
+        sendBlockRadioState(world, x, y, z, tuned);
     }
 
     static turnOff(world, x, y, z) {
@@ -575,6 +762,61 @@ export default class BlockRadio extends Block {
             return;
         }
         stopRadio(world, x, y, z);
+        refreshBlock(world, x, y, z);
+        sendBlockRadioState(world, x, y, z, "");
+    }
+
+    static startPortable(world, player, station) {
+        startPortableRadio(world, player, station);
+    }
+
+    static stopPortable(world) {
+        stopPortableRadio(world);
+    }
+
+    static getPortableStation(world) {
+        return portableStation(world);
+    }
+
+    static isPortableTunedIn(world) {
+        return portableStation(world) !== null;
+    }
+
+    static setRemotePortable(world, player, station) {
+        setRemotePortableRadio(world, player, station);
+    }
+
+    static setRemoteBlock(world, x, y, z, station) {
+        setBlockRadioSource(world, x, y, z, station);
+    }
+
+    // A block change can destroy or replace a tuned radio without the radio
+    // packet knowing (explosions, contraptions). The block itself is the
+    // authority, so drop the source when it stops being a radio.
+    static blockSourceInvalidated(world, x, y, z, typeId) {
+        const byStation = streams.get(world);
+        if (!byStation) {
+            return;
+        }
+
+        const key = radioKey(x, y, z);
+        let tuned = false;
+        for (const stream of byStation.values()) {
+            if (stream.radios.has(key)) {
+                tuned = true;
+                break;
+            }
+        }
+        if (!tuned) {
+            return;
+        }
+
+        const block = Block.getById(typeId);
+        if (block && block.name === "radio") {
+            return;
+        }
+
+        stopSource(world, key);
         refreshBlock(world, x, y, z);
     }
 

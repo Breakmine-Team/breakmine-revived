@@ -4,6 +4,7 @@ import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry
 import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
+import { clearRadio } from './radios.js';
 import Logger from './logger.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
@@ -615,6 +616,7 @@ export function onConnection(ws, req) {
         if (player.eid !== null) {
             removeRagdollsFor(player);
             removeContraptionsFor(player);
+            clearRadio(player);
             removePlayer(player);
             cleanupPlayerChunks(player.eid);
         }

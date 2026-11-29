@@ -58,6 +58,9 @@ import ClientOffGridRequestPacket from "./packet/play/client/ClientOffGridReques
 import ClientOffGridCellPacket from "./packet/play/client/ClientOffGridCellPacket.js";
 import ClientOffGridBearingPacket from "./packet/play/client/ClientOffGridBearingPacket.js";
 import ClientOffGridBearingCellPacket from "./packet/play/client/ClientOffGridBearingCellPacket.js";
+import ClientRadioStatePacket from "./packet/play/client/ClientRadioStatePacket.js";
+import ServerRadioStatePacket from "./packet/play/server/ServerRadioStatePacket.js";
+import { RADIO_STATE_PACKET_ID, RADIO_UPDATE_PACKET_ID } from "../../util/RadioConstants.js";
 import {
     OFF_GRID_BEARING_CELL_PACKET_ID,
     OFF_GRID_BEARING_PACKET_ID
@@ -117,6 +120,7 @@ export default class PacketRegistry {
         this.registerServer(ProtocolState.PLAY, 0x47, ServerPlayerListDataPacket);
         this.registerServer(ProtocolState.PLAY, 0x48, ServerResetWorldPacket);
         this.registerServer(ProtocolState.PLAY, 0x49, ServerUpdateSignTextPacket);
+        this.registerServer(ProtocolState.PLAY, RADIO_STATE_PACKET_ID, ServerRadioStatePacket);
         this.registerServer(ProtocolState.PLAY, OFF_GRID_STATE_PACKET_ID, ServerOffGridStatePacket);
         this.registerServer(ProtocolState.PLAY, OFF_GRID_UPDATE_PACKET_ID, ServerOffGridUpdatePacket);
 
@@ -135,6 +139,7 @@ export default class PacketRegistry {
         this.registerClient(ProtocolState.PLAY, 0x0E, ClientUpdateSignTextPacket);
         this.registerClient(ProtocolState.PLAY, 0x0D, ClientPickupItemPacket);
         this.registerClient(ProtocolState.PLAY, 0x1F, ClientModListPacket);
+        this.registerClient(ProtocolState.PLAY, RADIO_UPDATE_PACKET_ID, ClientRadioStatePacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_REQUEST_PACKET_ID, ClientOffGridRequestPacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_CELL_PACKET_ID, ClientOffGridCellPacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_BEARING_PACKET_ID, ClientOffGridBearingPacket);

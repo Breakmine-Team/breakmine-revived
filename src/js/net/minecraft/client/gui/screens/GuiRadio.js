@@ -4,14 +4,16 @@ import BlockRadio from "../../world/block/type/BlockRadio.js";
 
 const PAGE_SIZE = 5;
 
-// Station picker for a radio block. Tuning is a client-local action, so the
-// screen talks straight to BlockRadio instead of sending a packet.
+// Station picker for a radio. Tuning is a client-local action, so the screen
+// talks straight to the radio instead of sending a packet. Pass a controller
+// (getStation/setStation/turnOff) for radios that do not live at a block.
 export default class GuiRadio extends GuiScreen {
 
-    constructor(player, blockPosition) {
+    constructor(player, blockPosition = null, controller = null) {
         super();
         this.player = player;
         this.blockPosition = blockPosition;
+        this.controller = controller;
         this.page = 0;
         this.stations = BlockRadio.getStations();
         this.loading = !BlockRadio.areStationsLoaded();
@@ -33,8 +35,34 @@ export default class GuiRadio extends GuiScreen {
     }
 
     currentStation() {
+        if (this.controller) {
+            return this.controller.getStation();
+        }
+
         const world = this.player ? this.player.world : null;
         return BlockRadio.getStation(world, this.blockPosition.x, this.blockPosition.y, this.blockPosition.z);
+    }
+
+    tuneTo(station) {
+        if (this.controller) {
+            this.controller.setStation(station);
+            return;
+        }
+
+        const world = this.player ? this.player.world : null;
+        const position = this.blockPosition;
+        BlockRadio.setStation(world, position.x, position.y, position.z, station);
+    }
+
+    switchOff() {
+        if (this.controller) {
+            this.controller.turnOff();
+            return;
+        }
+
+        const world = this.player ? this.player.world : null;
+        const position = this.blockPosition;
+        BlockRadio.turnOff(world, position.x, position.y, position.z);
     }
 
     rebuild() {
@@ -45,8 +73,6 @@ export default class GuiRadio extends GuiScreen {
         }
 
         const centerX = this.width / 2;
-        const world = this.player ? this.player.world : null;
-        const position = this.blockPosition;
 
         const pageCount = Math.max(1, Math.ceil(this.stations.length / PAGE_SIZE));
         if (this.page >= pageCount) {
@@ -71,7 +97,7 @@ export default class GuiRadio extends GuiScreen {
                 220,
                 20,
                 () => {
-                    BlockRadio.setStation(world, position.x, position.y, position.z, station.id);
+                    this.tuneTo(station.id);
                     this.rebuild();
                 }
             ));
@@ -123,7 +149,7 @@ export default class GuiRadio extends GuiScreen {
         }
 
         const turnOff = new GuiButton(this.minecraft, "Turn off", centerX - 110, buttonY, 220, 20, () => {
-            BlockRadio.turnOff(world, position.x, position.y, position.z);
+            this.switchOff();
             this.rebuild();
         });
         turnOff.enabled = current !== null;
@@ -141,7 +167,8 @@ export default class GuiRadio extends GuiScreen {
         this.drawDefaultBackground(stack);
 
         const centerX = this.width / 2;
-        this.drawCenteredString(stack, "Radio", centerX, this.height / 2 - 84);
+        const title = this.controller && this.controller.title ? this.controller.title : "Radio";
+        this.drawCenteredString(stack, title, centerX, this.height / 2 - 84);
 
         const current = this.currentStation();
         const status = current === null

@@ -42,6 +42,8 @@ import getServerWorld, { setBlockActionEmitter } from './World.js';
 import { getBlockAt as getServerBlockAt } from './world.js';
 import { getWeatherState } from './weather.js';
 import { emitBlockAction } from './ServerModLoader.js';
+import { setRadio, clearRadio, setBlockRadio, clearBlockRadio, sendRadioStates } from './radios.js';
+import { RADIO_SOURCE_BLOCK, RADIO_UPDATE_PACKET_ID } from '../util/RadioConstants.js';
 import Block from '../client/world/block/Block.js';
 import { NO_MODULES } from '../util/environment.js';
 import {
@@ -281,6 +283,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
                 existingPlayer.ws.close();
             }
             if (existingPlayer.eid !== null) {
+                clearRadio(existingPlayer);
                 removePlayer(existingPlayer);
                 cleanupPlayerChunks(existingPlayer.eid);
                 existingPlayer.eid = null;
@@ -436,6 +439,8 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             }
         }
 
+        sendRadioStates(player);
+
         const allItems = getAllItemEntities();
         for (const item of allItems) {
             player.ws.send(createSpawnObjectPacket(item));
@@ -558,6 +563,38 @@ function handlePlayPacket(player, packetId, buffer, offset) {
 
         case 0x0E: { 
             handleUpdateSignText(player, buffer, offset);
+            break;
+        }
+
+        case RADIO_UPDATE_PACKET_ID: {
+            ensureReadable(buffer, offset, 1);
+            const kind = buffer.readUInt8(offset);
+            offset += 1;
+
+            if (kind === RADIO_SOURCE_BLOCK) {
+                ensureReadable(buffer, offset, 4);
+                const x = buffer.readInt32BE(offset);
+                offset += 4;
+
+                let y;
+                let bytes;
+                [y, bytes] = readVarInt(buffer, offset);
+                y = y >>> 0;
+                offset += bytes;
+
+                ensureReadable(buffer, offset, 4);
+                const z = buffer.readInt32BE(offset);
+                offset += 4;
+
+                const [station] = readString(buffer, offset);
+                if (isRadioBlockAt(x, y, z, player.dimension ?? 0)) {
+                    setBlockRadio(player, x, y, z, station);
+                }
+                break;
+            }
+
+            const [station] = readString(buffer, offset);
+            setRadio(player, station);
             break;
         }
 
@@ -752,6 +789,12 @@ function isInteractiveBlock(block) {
         block.onMouseButton !== Block.prototype.onMouseButton;
 }
 
+// Clients may only announce tuning for the radio block they actually clicked.
+function isRadioBlockAt(x, y, z, dimension) {
+    const block = Block.getById(getBlockAt(x, y, z, dimension) || 0);
+    return !!block && block.name === 'radio';
+}
+
 function emitServerBlockAction(action, player, x, y, z, options = {}) {
     const world = getServerWorld();
     const targetBlockId = getBlockAt(x, y, z) || 0;
@@ -805,6 +848,7 @@ function handlePlayerDigging(player, buffer, offset) {
         }
 
         addWorldChange(x, y, z, blockId);
+        clearBlockRadio(player.dimension ?? 0, x, y, z);
 
         deleteBlockInventory(`${x},${y},${z}`);
 
@@ -1038,6 +1082,7 @@ function handleBlockPlacement(player, buffer, offset) {
         }
 
         addWorldChange(placeX, placeY, placeZ, blockId, metadata);
+        clearBlockRadio(player.dimension ?? 0, placeX, placeY, placeZ);
 
         const placedBlock = Block.getById(blockId);
         const doorTopId = placedBlock && placedBlock.id === placedBlock.doorBottomId
@@ -1315,6 +1360,9 @@ function checkPortalTravel(player) {
 function travelToDimension(player, targetDimension) {
     if ((player.dimension ?? 0) === targetDimension) return;
 
+    // Radios are per dimension: the local stream ends when the world changes.
+    clearRadio(player);
+
     const fromDimension = player.dimension ?? 0;
     const scale = targetDimension === NETHER_DIMENSION ? 1 / 8
         : fromDimension === NETHER_DIMENSION ? 8 : 1;
@@ -1382,6 +1430,11 @@ function travelToDimension(player, targetDimension) {
     checkAndSendChunks(player);
     sendSpawnPosition(player);
     sendPlayerPositionLook(player);
+
+    // The client drops every radio source when the dimension changes, so hand
+    // it the radios that are already tuned here.
+    sendRadioStates(player);
+
     broadcast(createEntityTeleportPacket(player), getPlayers());
 }
 

@@ -205,7 +205,7 @@ export const atlasItemTextures = [
     "carrot.png", "potato.png", "beetroot.png", "beetroot_seeds.png",
     "cabbage.png", "tomato.png", "tomato_seeds.png",
     "pumpkin_seeds.png", "melon_seeds.png", "pumpkin_slice.png", "melon_slice.png",
-    "pumpkin_pie.png", "pumpkin_soup.png", "chorus_fruit.png",
+    "pumpkin_pie.png", "pumpkin_soup.png", "chorus_fruit.png", "portable_radio.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];

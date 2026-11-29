@@ -6,6 +6,7 @@ import { generateFlatChunkColumn, getWorldType, getSpawnPosition, getDimensionTy
 import { getWorldSeedText, getFlatBlockId } from './WorldGen.js';
 import config from './config.js';
 import { readServerMods } from './serverMods.js';
+import { RADIO_SOURCE_BLOCK, RADIO_STATE_PACKET_ID } from '../util/RadioConstants.js';
 import {
     OFF_GRID_PROTOCOL_VERSION,
     OFF_GRID_STATE_PACKET_ID,
@@ -326,6 +327,29 @@ function sendSignTextUpdate(ws, x, y, z, text) {
     offset += writeString(data, text, offset);
 
     ws.send(makePacket(0x49, data.subarray(0, offset)));
+}
+
+// Which station a radio is tuned to (empty = off). A portable radio is
+// identified by the player carrying it, a placed one by its block position.
+function createRadioStatePacket(source) {
+    const kind = source && source.kind === RADIO_SOURCE_BLOCK ? RADIO_SOURCE_BLOCK : 0;
+    const str = String((source && source.station) || '');
+    const data = Buffer.alloc(1 + 4 + 5 + 4 + 5 + Buffer.byteLength(str));
+    let offset = 0;
+
+    data.writeUInt8(kind, offset); offset += 1;
+
+    if (kind === RADIO_SOURCE_BLOCK) {
+        data.writeInt32BE((source.x | 0), offset); offset += 4;
+        offset += writeVarInt(data, (source.y | 0) >>> 0, offset);
+        data.writeInt32BE((source.z | 0), offset); offset += 4;
+    } else {
+        offset += writeVarInt(data, (source.eid | 0) >>> 0, offset);
+    }
+
+    offset += writeString(data, str, offset);
+
+    return makePacket(RADIO_STATE_PACKET_ID, data.subarray(0, offset));
 }
 
 function sendChatMessage(text) {
@@ -704,6 +728,7 @@ export {
     BLOCK_EFFECT_BREAK,
     BLOCK_EFFECT_PLACE,
     sendSignTextUpdate,
+    createRadioStatePacket,
     sendChatMessage,
     createSpawnPlayerPacket,
     createEntityTeleportPacket,

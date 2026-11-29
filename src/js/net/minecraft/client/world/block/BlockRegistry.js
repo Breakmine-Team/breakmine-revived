@@ -82,6 +82,7 @@ import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
 import BlockConcreteBarrier from "./type/BlockConcreteBarrier.js";
 import BlockRadio from "./type/BlockRadio.js";
+import ItemPortableRadio from "./type/ItemPortableRadio.js";
 import BlockPavementSlope from "./type/BlockPavementSlope.js";
 import BlockScaffolding from "./type/BlockScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
@@ -549,6 +550,7 @@ export class BlockRegistry {
 
         BlockRegistry.CONCRETE_BARRIER = new BlockConcreteBarrier(528, 0);
         BlockRegistry.RADIO = new BlockRadio(530, 0);
+        BlockRegistry.ITEM_PORTABLE_RADIO = new ItemPortableRadio(531, "portable_radio", "Portable Radio");
 
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");
         BlockRegistry.TERRACOTTA = new BlockTerracotta(139, 0, "terracotta", "Terracotta");

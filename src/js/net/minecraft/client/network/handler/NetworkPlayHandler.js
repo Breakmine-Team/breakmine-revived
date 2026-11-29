@@ -13,6 +13,8 @@ import { applyOffGridState, applyOffGridUpdate } from "../../render/OffGridClien
 import ItemEntity from "../../entity/ItemEntity.js";
 import ItemStack from "../../item/ItemStack.js";
 import Block from "../../world/block/Block.js";
+import BlockRadio from "../../world/block/type/BlockRadio.js";
+import { RADIO_SOURCE_BLOCK } from "../../../util/RadioConstants.js";
 
 export default class NetworkPlayHandler extends PacketHandler {
 
@@ -427,6 +429,10 @@ export default class NetworkPlayHandler extends PacketHandler {
         let typeId = blockState >> 4;
         let blockData = blockState & 0xF;
 
+        // A tuned radio whose block was changed by something other than the
+        // radio packet stops being a source.
+        BlockRadio.blockSourceInvalidated(this.minecraft.world, position.getX(), position.getY(), position.getZ(), typeId);
+
         // A cell carried by an off-grid field owns that position; writing the
         // server's copy into the world would leave a hidden block behind that
         // still culls the faces of its neighbours.
@@ -555,6 +561,37 @@ export default class NetworkPlayHandler extends PacketHandler {
                 );
             }
         }
+    }
+
+    // Another player tuned a radio: play that station from the source until it
+    // is turned off or, for a portable radio, the carrier leaves.
+    handleRadioState(packet) {
+        const world = this.minecraft.world;
+        if (!world) {
+            return;
+        }
+
+        if (packet.getKind() === RADIO_SOURCE_BLOCK) {
+            const position = packet.getPosition();
+            if (!position) {
+                return;
+            }
+
+            BlockRadio.setRemoteBlock(world, position.x, position.y, position.z, packet.getStation());
+            return;
+        }
+
+        const player = this.minecraft.player;
+        if (!player) {
+            return;
+        }
+
+        const entity = world.getEntityById(packet.getEntityId());
+        if (!entity || entity === player) {
+            return;
+        }
+
+        BlockRadio.setRemotePortable(world, entity, packet.getStation());
     }
 
     handleServerOffGridState(packet) {
