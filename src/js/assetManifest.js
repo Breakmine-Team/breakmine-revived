@@ -184,7 +184,8 @@ export const atlasBlockTextures = [
     "shaft_enterance.png", "clock.png", "clockface.png", "ragdoll_icon.png",
     "gearshift_on.png", "gearshift_off.png", "clutch_on.png", "clutch_off.png",
     "blank_white.png",
-    "end_stone.png", "chorus_plant.png", "chorus_flower.png"
+    "end_stone.png", "chorus_plant.png", "chorus_flower.png",
+    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png"
 ];
 
 const toolMaterials = ['wooden', 'stone', 'iron', 'diamond', 'golden'];
@@ -200,7 +201,7 @@ export const atlasItemTextures = [
     "light_gray_dye.png", "cyan_dye.png", "purple_dye.png", "blue_dye.png",
     "brown_dye.png", "green_dye.png", "red_dye.png", "black_dye.png",
     "flint.png", "flint_and_steel.png", "slime_ball.png",
-    "seeds_wheat.png", "wheat.png", "physics_staff.png",
+    "seeds_wheat.png", "wheat.png", "physics_staff.png", "paint_brush.png",
     "carrot.png", "potato.png", "beetroot.png", "beetroot_seeds.png",
     "cabbage.png", "tomato.png", "tomato_seeds.png",
     "pumpkin_seeds.png", "melon_seeds.png", "pumpkin_slice.png", "melon_slice.png",

@@ -37,6 +37,7 @@ import BlockAssembler from "./type/BlockAssembler.js";
 import BlockBoatCore from "./type/BlockBoatCore.js";
 import BlockBalancer from "./type/BlockBalancer.js";
 import ItemPhysicsWand from "./type/ItemPhysicsWand.js";
+import ItemPaintBrush from "./type/ItemPaintBrush.js";
 import BlockChest from "./type/BlockChest.js";
 import BlockMissing from "./type/BlockMissing.js";
 import BlockBrick from "./type/BlockBrick.js";
@@ -79,6 +80,8 @@ import BlockTire from "./type/BlockTire.js";
 import BlockTrafficLight from "./type/BlockTrafficLight.js";
 import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
+import BlockConcreteBarrier from "./type/BlockConcreteBarrier.js";
+import BlockRadio from "./type/BlockRadio.js";
 import BlockPavementSlope from "./type/BlockPavementSlope.js";
 import BlockScaffolding from "./type/BlockScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
@@ -544,6 +547,9 @@ export class BlockRegistry {
         BlockRegistry.PAVEMENT_BLACK_SLOPE = new BlockPavementSlope(323, 0, "pavement_black", "Black Pavement Slope");
         BlockRegistry.PAVEMENT_WHITE_SLOPE = new BlockPavementSlope(325, 0, "pavement_light", "White Pavement Slope");
 
+        BlockRegistry.CONCRETE_BARRIER = new BlockConcreteBarrier(528, 0);
+        BlockRegistry.RADIO = new BlockRadio(530, 0);
+
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");
         BlockRegistry.TERRACOTTA = new BlockTerracotta(139, 0, "terracotta", "Terracotta");
 
@@ -826,6 +832,7 @@ export class BlockRegistry {
         BlockRegistry.BALANCER = new BlockBalancer(526, 0);
         BlockRegistry.TIRE = new BlockTire(527, 0);
         BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
+        BlockRegistry.ITEM_PAINT_BRUSH = new ItemPaintBrush(529);
 
         // Natural world terrain stays in the world when an Assembler frees a
         // machine, so a contraption standing on the ground cannot be assembled
