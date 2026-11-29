@@ -64,6 +64,8 @@ export default class Block {
         this.hasBlockEntityFlag = false;
 
         this.rotationType = Block.ROTATION_NONE;
+
+        this.hasBlockLabel = false;
     }
 
     hasBlockEntity() {
@@ -187,6 +189,12 @@ export default class Block {
 
     getTextureForFace(face, data, x, y, z, world) {
         return 'missing';
+    }
+
+    // Text drawn on a face of this block by the sign text renderer. Blocks that
+    // return null here never get a label mesh.
+    getBlockLabel(world, x, y, z) {
+        return null;
     }
 
     getRotationForFace(face, data, x, y, z, world) {

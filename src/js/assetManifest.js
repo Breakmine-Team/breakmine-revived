@@ -185,7 +185,7 @@ export const atlasBlockTextures = [
     "gearshift_on.png", "gearshift_off.png", "clutch_on.png", "clutch_off.png",
     "blank_white.png",
     "end_stone.png", "chorus_plant.png", "chorus_flower.png",
-    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png"
+    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png"
 ];
 
 const toolMaterials = ['wooden', 'stone', 'iron', 'diamond', 'golden'];
