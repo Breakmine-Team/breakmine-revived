@@ -5,6 +5,10 @@ import ItemEntity from "../../entity/ItemEntity.js";
 import ItemRenderer from "./entity/ItemRenderer.js";
 import CreeperEntity from "../../entity/CreeperEntity.js";
 import CreeperRenderer from "./entity/CreeperRenderer.js";
+import PigEntity from "../../entity/PigEntity.js";
+import PigRenderer from "./entity/PigRenderer.js";
+import CowEntity from "../../entity/CowEntity.js";
+import CowRenderer from "./entity/CowRenderer.js";
 import RagdollEntity from "../../entity/RagdollEntity.js";
 import RagdollRenderer from "./entity/RagdollRenderer.js";
 import ContraptionEntity from "../../entity/ContraptionEntity.js";
@@ -20,6 +24,8 @@ export default class EntityRenderManager {
         this.push(PlayerEntityMultiplayer, PlayerRenderer);
         this.push(ItemEntity, ItemRenderer);
         this.push(CreeperEntity, CreeperRenderer);
+        this.push(PigEntity, PigRenderer);
+        this.push(CowEntity, CowRenderer);
         this.push(RagdollEntity, RagdollRenderer);
         this.push(ContraptionEntity, ContraptionRenderer);
     }

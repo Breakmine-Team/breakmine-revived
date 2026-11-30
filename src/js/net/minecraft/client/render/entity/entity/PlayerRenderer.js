@@ -3,6 +3,7 @@ import { createCapeGeometry } from "../../CapeGeometry.js";
 import EntityRenderer from "../EntityRenderer.js";
 import Block from "../../../world/block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
+import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Tessellator from "../../Tessellator.js";
 import * as AuthLib from "../../../network/AuthLib.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
@@ -224,6 +225,15 @@ export default class PlayerRenderer extends EntityRenderer {
                         this.heldItemTextureName = block.getRenderType() === BlockRenderType.ITEM
                             ? this.worldRenderer.blockRenderer.getHeldItemTextureName(block, entity)
                             : null;
+
+                        // Sprites are drawn white, so a tinted item (a spawn
+                        // egg, grass) needs the block's tint here as well.
+                        if (this.heldItemTextureName !== null) {
+                            const tint = block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                            if (tint !== 0xffffff) {
+                                itemMesh.material.color?.setHex(tint);
+                            }
+                        }
                     }
                 }
             }

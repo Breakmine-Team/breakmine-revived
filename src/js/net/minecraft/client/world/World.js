@@ -10,6 +10,8 @@ import Vector4 from "../../util/Vector4.js";
 import MetadataChunkBlock from "../../util/MetadataChunkBlock.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 import ContainerFurnace from "../inventory/container/ContainerFurnace.js";
+import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
+import ThawManager from "../freezing/ThawManager.js";
 import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
@@ -171,15 +173,21 @@ export default class World {
 
         if (this.blockInventories) {
             for (const [key, inv] of this.blockInventories) {
-                if (key.startsWith("furnace:")) {
+                if (key.startsWith("furnace:") || key.startsWith("freezer:")) {
                     const parts = key.split(":");
                     if (parts.length === 4) {
                         const pos = { x: parseInt(parts[1]), y: parseInt(parts[2]), z: parseInt(parts[3]) };
-                        ContainerFurnace.tickFurnace(inv, pos, this);
+                        if (key.startsWith("furnace:")) {
+                            ContainerFurnace.tickFurnace(inv, pos, this);
+                        } else {
+                            ContainerFreezer.tickFreezer(inv, pos, this, this.minecraft?.player);
+                        }
                     }
                 }
             }
         }
+
+        ThawManager.tick(this);
 
         let lightLevel = this.calculateSkylightSubtracted(1.0);
         if (lightLevel !== this.skylightSubtracted) {

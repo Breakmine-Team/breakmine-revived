@@ -957,18 +957,34 @@ export default class BlockRenderer {
         const tileMinU = minU;
         const tileMinV = minV;
 
-        minU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.minZ : boundingBox.minX);
-        maxU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.maxZ : boundingBox.maxX);
+        // A block may name the exact part of its tile a face draws. A joined
+        // chest needs that: its halves are wider than the block box, and the
+        // box-based mapping below would sample the transparent tile frame.
+        const faceUV = typeof block.getFaceUV === 'function'
+            ? block.getFaceUV(face, blockData, x, y, z, world)
+            : null;
 
-        if (face.isYAxis()) {
+        if (faceUV) {
+            minU = tileMinU + uSpan * faceUV.minU;
+            maxU = tileMinU + uSpan * faceUV.maxU;
+            minV = tileMinV + vSpan * faceUV.minV;
+            maxV = tileMinV + vSpan * faceUV.maxV;
+        } else if (face.isYAxis()) {
+            minU = tileMinU + uSpan * boundingBox.minX;
+            maxU = tileMinU + uSpan * boundingBox.maxX;
             minV = tileMinV + vSpan * boundingBox.minZ;
             maxV = tileMinV + vSpan * boundingBox.maxZ;
-        } else if (block?.topAlign === true) {
-            minV = tileMinV;
-            maxV = tileMinV + (vSpan * height);
         } else {
-            minV = tileMinV + vSpan * (1 - boundingBox.maxY);
-            maxV = tileMinV + vSpan * (1 - boundingBox.minY);
+            minU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.minZ : boundingBox.minX);
+            maxU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.maxZ : boundingBox.maxX);
+
+            if (block?.topAlign === true) {
+                minV = tileMinV;
+                maxV = tileMinV + (vSpan * height);
+            } else {
+                minV = tileMinV + vSpan * (1 - boundingBox.maxY);
+                maxV = tileMinV + vSpan * (1 - boundingBox.minY);
+            }
         }
 
         const wrapsU = minU < tileMinU - FACE_UV_EPSILON

@@ -356,6 +356,27 @@ async function handleMessage(msg) {
                 break;
             }
 
+            case 'saveEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const dir = serverWorld.getWorldDir(serverName);
+                if (!fs.existsSync(dir)) {
+                    fs.mkdirSync(dir, { recursive: true });
+                }
+                fs.writeFileSync(path.join(dir, 'entities.bin'), new Uint8Array(msg.data));
+                post({ type: 'ack', reqId: msg.reqId });
+                break;
+            }
+
+            case 'loadEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const file = path.join(serverWorld.getWorldDir(serverName), 'entities.bin');
+                const result = fs.existsSync(file)
+                    ? new Uint8Array(fs.readFileSync(file))
+                    : null;
+                post({ type: 'result', reqId: msg.reqId, result });
+                break;
+            }
+
             case 'socket-connect': {
                 if (!accepting) {
                     post({ type: 'socket-close', socketId: msg.socketId, code: 1006, reason: 'server not running' });

@@ -15,6 +15,8 @@ export const uiTextures = [
     "terrain/moon.png",
     "char.png",
     "creeper.png",
+    "terrain/pack/minecraft/textures/entity/pig/pig.png",
+    "terrain/pack/minecraft/textures/entity/cow/cow.png",
     "tinytoollogo.png",
     "gui/title/minecraft.png",
     "gui/title/logo_hd.png",
@@ -41,7 +43,9 @@ export const uiTextures = [
     "gui/container/crafting_table.png",
     "gui/container/inventory.png",
     "gui/container/chest.png",
+    "gui/container/chest_double.png",
     "gui/container/furnace.png",
+    "gui/container/freezer.png",
     "gui/container/burn_progress.png",
     "gui/container/lit_progress.png",
     "gui/RecipeBook/RecipeBook.png",
@@ -89,8 +93,11 @@ export const atlasBlockTextures = [
     "iron_ore.png", "diamond_ore.png", "emerald_ore.png", "gold_ore.png",
     "iron_block.png", "gold_block.png", "diamond_block.png", "emerald_block.png",
     "coal_block.png", "crafting_table_top.png", "crafting_table_side.png",
-    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "glowstone.png", "chest_bottom.png", "chest_side.png",
-    "chest_front.png", "missing.png", "brick.png", "furnace_front.png",
+    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "glowstone.png",     "chest_bottom.png", "chest_side.png",
+    "chest_front.png", "chest_front_left.png", "chest_front_right.png",
+    "chest_side_left.png", "chest_side_right.png",
+    "chest_top_x_min.png", "chest_top_x_max.png", "chest_top_z_min.png", "chest_top_z_max.png",
+    "missing.png", "brick.png", "furnace_front.png",
     "furnace_front_on.png", "furnace_side.png", "furnace_top.png", "bush.png",
     "assembler_top.png", "assembler_bottom.png", "assembler_side.png",
     "assembler_back.png", "assembler_front_off.png", "assembler_front_on.png",
@@ -185,7 +192,8 @@ export const atlasBlockTextures = [
     "gearshift_on.png", "gearshift_off.png", "clutch_on.png", "clutch_off.png",
     "blank_white.png",
     "end_stone.png", "chorus_plant.png", "chorus_flower.png",
-    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png"
+    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png",
+    "freezer.png"
 ];
 
 const toolMaterials = ['wooden', 'stone', 'iron', 'diamond', 'golden'];
@@ -206,6 +214,9 @@ export const atlasItemTextures = [
     "cabbage.png", "tomato.png", "tomato_seeds.png",
     "pumpkin_seeds.png", "melon_seeds.png", "pumpkin_slice.png", "melon_slice.png",
     "pumpkin_pie.png", "pumpkin_soup.png", "chorus_fruit.png", "portable_radio.png",
+    "porkchop.png", "cooked_porkchop.png", "beef.png", "cooked_beef.png", "spawn_egg.png",
+    "frozen_beef.png", "frozen_cooked_beef.png", "frozen_porkchop.png", "frozen_cooked_porkchop.png",
+    "frozen_bread.png", "rotten_flesh.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];

@@ -42,8 +42,11 @@ import BlockChest from "./type/BlockChest.js";
 import BlockMissing from "./type/BlockMissing.js";
 import BlockBrick from "./type/BlockBrick.js";
 import BlockFurnace from "./type/BlockFurnace.js";
+import BlockFreezer from "./type/BlockFreezer.js";
 import ItemApple from "./type/ItemApple.js";
 import ItemBread from "./type/ItemBread.js";
+import ItemPigSpawnEgg from "./type/ItemPigSpawnEgg.js";
+import ItemCowSpawnEgg from "./type/ItemCowSpawnEgg.js";
 import ItemBurger from "./type/ItemBurger.js";
 import ItemStick from "./type/ItemStick.js";
 import ItemGeneric from "./type/ItemGeneric.js";
@@ -398,6 +401,18 @@ export class BlockRegistry {
         BlockRegistry.ITEM_MELON_SLICE = new ItemFood(281, "melon_slice", "Melon Slice", 2);
         BlockRegistry.ITEM_PUMPKIN_PIE = new ItemFood(282, "pumpkin_pie", "Pumpkin Pie", 8);
         BlockRegistry.ITEM_PUMPKIN_SOUP = new ItemFood(283, "pumpkin_soup", "Pumpkin Soup", 10);
+        BlockRegistry.ITEM_PORKCHOP = new ItemFood(533, "porkchop", "Porkchop", 3);
+        BlockRegistry.ITEM_COOKED_PORKCHOP = new ItemFood(534, "cooked_porkchop", "Cooked Porkchop", 8);
+        BlockRegistry.ITEM_PIG_SPAWN_EGG = new ItemPigSpawnEgg(535);
+        BlockRegistry.ITEM_COW_SPAWN_EGG = new ItemCowSpawnEgg(536);
+        BlockRegistry.ITEM_BEEF = new ItemFood(538, "beef", "Raw Beef", 3);
+        BlockRegistry.ITEM_COOKED_BEEF = new ItemFood(539, "cooked_beef", "Cooked Beef", 8);
+        BlockRegistry.ITEM_FROZEN_BEEF = new ItemFood(540, "frozen_beef", "Frozen Beef", 3);
+        BlockRegistry.ITEM_FROZEN_COOKED_BEEF = new ItemFood(541, "frozen_cooked_beef", "Frozen Cooked Beef", 8);
+        BlockRegistry.ITEM_FROZEN_PORKCHOP = new ItemFood(542, "frozen_porkchop", "Frozen Porkchop", 3);
+        BlockRegistry.ITEM_FROZEN_COOKED_PORKCHOP = new ItemFood(543, "frozen_cooked_porkchop", "Frozen Cooked Porkchop", 8);
+        BlockRegistry.ITEM_FROZEN_BREAD = new ItemFood(544, "frozen_bread", "Frozen Bread", 4);
+        BlockRegistry.ITEM_ROTTEN_FLESH = new ItemFood(545, "rotten_flesh", "Rotten Flesh", 1);
 
         BlockRegistry.LOG = new BlockLog(17, 4, "oak", "Oak Log");
         BlockRegistry.LOG_BARK = new BlockLogBark(238, 4, "oak", "Oak Bark");
@@ -526,6 +541,7 @@ export class BlockRegistry {
         BlockRegistry.RAGDOLL = new BlockRagdoll(505, 0, "ragdoll_icon", "Ragdoll");
         BlockRegistry.CHEST = new BlockChest(32, 0);
         BlockRegistry.FURNACE = new BlockFurnace(34, 0);
+        BlockRegistry.FREEZER = new BlockFreezer(537, 0);
         BlockRegistry.BUSH = new BlockBush(35, 0);
         BlockRegistry.WOOD_PANEL = new BlockWoodPanel(37, 0);
         BlockRegistry.BEANS = new BlockBeans(78, 0);

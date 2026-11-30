@@ -6,6 +6,9 @@ import MissingPackets from "../../util/MissingPackets.js";
 import InventoryBasic from "../inventory/inventory/InventoryBasic.js";
 import IsomorphicWebSocket from "../../util/IsomorphicWebSocket.js";
 import CreeperEntity from "../entity/CreeperEntity.js";
+import PigEntity from "../entity/PigEntity.js";
+import CowEntity from "../entity/CowEntity.js";
+import { canAcceptAnimalSpawn } from "../world/AnimalPopulation.js";
 import RagdollEntity from "../entity/RagdollEntity.js";
 import ContraptionEntity from "../entity/ContraptionEntity.js";
 import JsonMultiplayer from "./JsonMultiplayer.js";
@@ -421,6 +424,22 @@ export default class NetworkManager {
                 let entity = null;
                 if (entityType === 'Creeper' || entityType === 'creeper') {
                     entity = new CreeperEntity(this.minecraft, world, -2, x, y, z);
+                } else if (entityType === 'Pig' || entityType === 'pig') {
+                    entity = new PigEntity(this.minecraft, world, -2, x, y, z);
+                } else if (entityType === 'Cow' || entityType === 'cow') {
+                    entity = new CowEntity(this.minecraft, world, -2, x, y, z);
+                }
+                if (entity !== null) {
+                    // Natural herds are the server's decision, but a client that
+                    // already holds a full one (restored from entities.bin, or
+                    // bred with eggs) declines the extra body.
+                    if (payload.natural === true
+                        && (entityType === 'Cow' || entityType === 'cow'
+                            || entityType === 'Pig' || entityType === 'pig')
+                        && !canAcceptAnimalSpawn(world, x, z)) {
+                        return;
+                    }
+
                     if (payload.yaw) entity.rotationYaw = payload.yaw;
                     if (payload.pitch) entity.rotationPitch = payload.pitch;
                     world.addEntity(entity);

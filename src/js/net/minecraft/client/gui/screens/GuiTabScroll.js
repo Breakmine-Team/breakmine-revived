@@ -234,7 +234,7 @@ export default class GuiTabScroll {
     }
 
     _getEntityNames() {
-        return ["creeper", "player"];
+        return ["creeper", "pig", "cow", "player"];
     }
 
     moveUp() {

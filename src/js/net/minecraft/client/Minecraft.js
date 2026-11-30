@@ -42,7 +42,7 @@ import NetworkLoginHandler from "./network/handler/NetworkLoginHandler.js";
 import HandshakePacket from "./network/packet/handshake/client/HandshakePacket.js";
 import ProtocolState from "./network/ProtocolState.js";
 import LoginStartPacket from "./network/packet/login/client/LoginStartPacket.js";
-import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon } from "./integrated/IntegratedServer.js";
+import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon, saveWorldEntities, loadWorldEntities as fetchWorldEntities } from "./integrated/IntegratedServer.js";
 import ChunkProviderGenerateWorker from "./world/provider/ChunkProviderGenerateWorker.js";
 import FileSystem from "./fs/Filesystem.js";
 import Chunk from "./world/Chunk.js";
@@ -56,11 +56,14 @@ import BlockPosition from "../util/BlockPosition.js";
 import GuiPlayerInventory from "./gui/screens/container/GuiPlayerInventory.js";
 import CraftingRegistry from "./crafting/CraftingRegistry.js";
 import SmeltingRegistry from "./smelting/SmeltingRegistry.js";
+import FreezingRegistry from "./freezing/FreezingRegistry.js";
+import ThawManager from "./freezing/ThawManager.js";
 import GuiPrelaunch from "./gui/screens/GuiPrelaunch.js";
 import GuiFunctions from "./gui/screens/GuiFunctions.js";
 import ItemEntity from "./entity/ItemEntity.js";
 import PlayerEntity from "./entity/PlayerEntity.js";
 import RagdollEntity from "./entity/RagdollEntity.js";
+import { encodeEntityFile, decodeEntityFile } from "./entity/EntitySaveFile.js";
 import ContraptionEntity from "./entity/ContraptionEntity.js";
 import { Version } from "../../../../resources/version.js";
 import { getDisplayVersion } from "./BetaVersion.js";
@@ -93,6 +96,7 @@ export default class Minecraft {
         this.player = null;
         this.currentWorldKey = null;
         this.currentWorldSeed = null;
+        this.savedEntitiesWorldKey = null;
         this.isConnectedToIntegratedServer = false;
         this.playerController = null;
         this.serverRules = { allowTNT: true, allowLiquidFlow: true };
@@ -145,6 +149,8 @@ export default class Minecraft {
         BiomeRegistry.create();
         CraftingRegistry.reset();
         SmeltingRegistry.reset();
+        FreezingRegistry.reset();
+        ThawManager.reset();
 
         this.blockList = BlockRegistry.getAllBlocks();
         this.roadBuilder = new RoadBuilder(this);
@@ -436,8 +442,11 @@ export default class Minecraft {
 
             this.modLoader?.unloadServerMods?.();
             this.worldLoadPromise = Promise.resolve();
-            if (this.world !== null && this.isSingleplayer()) {
-                await this.saveWorld();
+            if (this.world !== null) {
+                if (this.isSingleplayer()) {
+                    await this.saveWorld();
+                }
+                await this.saveEntities();
             }
 
             this.isConnectedToIntegratedServer = false;
@@ -572,6 +581,10 @@ export default class Minecraft {
         world.spawn.y = world.getHeightAt(world.spawn.x, world.spawn.z) + 1;
         this.player.respawn();
 
+        if (this.isConnectedToIntegratedServer) {
+            await this.loadSavedEntities(world, this.currentWorldKey);
+        }
+
         if (this.worldRenderer.signTextRenderer) {
             this.worldRenderer.signTextRenderer.updateAllSigns(world);
         }
@@ -582,6 +595,40 @@ export default class Minecraft {
         }
 
         this.musicManager.playMusic('game');
+    }
+
+    // Animals live only on this client, so the world folder keeps its own
+    // record of them next to world_data.bin. Integrated worlds save their
+    // blocks on the server, so nothing else writes this file.
+    async saveEntities() {
+        if (!this.world || !this.currentWorldKey || !this.isConnectedToIntegratedServer) return;
+        if (this.currentWorldKey !== this.savedEntitiesWorldKey) return;
+
+        try {
+            await saveWorldEntities(this.currentWorldKey, encodeEntityFile(this.world.entities));
+        } catch (err) {
+            console.error('Failed to save world entities:', err);
+        }
+    }
+
+    async loadSavedEntities(world, worldKey) {
+        if (!worldKey) return;
+
+        try {
+            const bytes = await fetchWorldEntities(worldKey);
+            if (bytes && bytes.length > 0) {
+                for (const entity of await decodeEntityFile(bytes, this, world)) {
+                    world.addEntity(entity);
+                }
+            }
+
+            // Only a world whose entity file has been read may write one back;
+            // a save during loading (or after a failed read) would otherwise
+            // blank out the stored animals.
+            this.savedEntitiesWorldKey = worldKey;
+        } catch (err) {
+            console.error('Failed to load saved entities:', err);
+        }
     }
 
     _getWorldDB() {
@@ -1608,10 +1655,13 @@ export default class Minecraft {
             }
         }
 
-        if (this.isInGame() && this.isSingleplayer() && this.loadingScreen === null) {
+        if (this.isInGame() && this.isLocalSession() && this.loadingScreen === null) {
             if (Date.now() - this.lastSaveTime > this.saveInterval) {
                 this.lastSaveTime = Date.now();
-                this.saveWorld();
+                if (this.isSingleplayer()) {
+                    this.saveWorld();
+                }
+                this.saveEntities();
             }
         }
     }
@@ -1683,6 +1733,16 @@ export default class Minecraft {
         let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
         if (!isLeftClickHeld || hitResult === null) {
+            this.miningTimer = 0;
+            this.lastBlockPos = null;
+            return;
+        }
+
+        // A creature between the player and the block stops the pickaxe, so a
+        // mob standing against a wall cannot be mined through.
+        const entityHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+        if (entityHit !== null && this.isClickableEntity(entityHit.entity)
+            && this.isEntityInFrontOfBlock(entityHit, hitResult, this.timer.partialTicks)) {
             this.miningTimer = 0;
             this.lastBlockPos = null;
             return;
@@ -2014,26 +2074,18 @@ export default class Minecraft {
             let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
             if (button === 0) {
-                let entity = this.rayTraceEntity(5, this.timer.partialTicks);
+                const entityHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+                const entity = entityHit !== null ? entityHit.entity : null;
                 if (entity instanceof RagdollEntity) {
                     this.hitRagdoll(entity);
                     return;
                 }
-                if (entity && entity !== this.player && entity instanceof PlayerEntity && !entity.creative && !entity.spectator) {
-                    if (this.player.attackCooldown > 0) {
-                        return;
-                    }
-                    if (entity.renderer) {
-                        entity.renderer.hurtTimestamp = performance.now();
-                    }
-                    let damage = this.getAttackDamage();
-                    entity.damageEntity(damage, this.player.username);
-                    this.player.attackCooldown = 8; // 400ms at 20 ticks per second
-                    if (!this.isSingleplayer()) {
-                        const nm = this.playerController.getNetworkHandler().getNetworkManager();
-                        if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username });
-                    }
-                    this.player.swingArm();
+
+                // A creature in front of the clicked block takes the click and
+                // stops it from reaching the block behind it.
+                if (this.isClickableEntity(entity)
+                    && this.isEntityInFrontOfBlock(entityHit, hitResult, this.timer.partialTicks)) {
+                    this.attackEntity(entity);
                     return;
                 }
 
@@ -2883,6 +2935,13 @@ export default class Minecraft {
     }
 
     rayTraceEntity(reach, partialTicks) {
+        const hit = this.rayTraceEntityHit(reach, partialTicks);
+        return hit !== null ? hit.entity : null;
+    }
+
+    // The nearest entity under the crosshair, together with the point that was
+    // hit, so block mining can tell whether the entity is in front of the block.
+    rayTraceEntityHit(reach, partialTicks) {
         let from = this.player.getPositionEyes(partialTicks);
         let look = this.player.getLook(partialTicks);
         let to = new Vector3(
@@ -2909,7 +2968,53 @@ export default class Minecraft {
             }
         }
 
-        return closest;
+        return closest !== null ? {entity: closest, distance: closestDist} : null;
+    }
+
+    // True when the entity sits nearer than the block the player is looking at,
+    // so a click or a pickaxe stops at the mob instead of passing through it.
+    isEntityInFrontOfBlock(entityHit, blockHit, partialTicks) {
+        if (!blockHit || !blockHit.vector) {
+            return true;
+        }
+        const eyes = this.player.getPositionEyes(partialTicks);
+        return entityHit.distance < eyes.distanceTo(blockHit.vector);
+    }
+
+    // Anything that can lose health and is not the player themself. Players in
+    // creative or spectator mode cannot be punched.
+    isClickableEntity(entity) {
+        if (!entity || entity === this.player || entity.isDead) {
+            return false;
+        }
+        if (typeof entity.damageEntity !== 'function') {
+            return false;
+        }
+        if (entity instanceof PlayerEntity && (entity.creative || entity.spectator)) {
+            return false;
+        }
+        return true;
+    }
+
+    attackEntity(entity) {
+        if (!this.isClickableEntity(entity) || this.player.attackCooldown > 0) {
+            return;
+        }
+
+        this.player.attackCooldown = 8; // 400ms at 20 ticks per second
+
+        if (entity.renderer) {
+            entity.renderer.hurtTimestamp = performance.now();
+        }
+
+        let damage = this.getAttackDamage();
+        entity.damageEntity(damage, this.player.username);
+        this.player.swingArm();
+
+        if (!this.isSingleplayer()) {
+            const nm = this.playerController.getNetworkHandler().getNetworkManager();
+            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username });
+        }
     }
 
     intersectRayAABB(from, to, bb) {

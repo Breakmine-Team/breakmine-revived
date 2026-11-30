@@ -40,6 +40,8 @@ export default class SmeltingRegistry {
         this.registerRecipe(new SmeltingRecipe(BlockRegistry.RAW_URANIUM.id, BlockRegistry.ITEM_URANIUM.id, 9));
         this.registerRecipe(new SmeltingRecipe(BlockRegistry.CLAY.id, BlockRegistry.TERRACOTTA.id));
         this.registerRecipe(new SmeltingRecipe(BlockRegistry.TORCH.id, BlockRegistry.BURNT_TORCH.id));
+        this.registerRecipe(new SmeltingRecipe(BlockRegistry.ITEM_PORKCHOP.id, BlockRegistry.ITEM_COOKED_PORKCHOP.id));
+        this.registerRecipe(new SmeltingRecipe(BlockRegistry.ITEM_BEEF.id, BlockRegistry.ITEM_COOKED_BEEF.id));
     }
 
     static registerAllFuels() {

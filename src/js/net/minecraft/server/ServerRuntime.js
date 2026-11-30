@@ -3,6 +3,7 @@ import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
 import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
+import { tickMobSpawning } from './mobs.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
 import { clearRadio } from './radios.js';
 import Logger from './logger.js';
@@ -403,6 +404,7 @@ export function initServer() {
             serverWorld.onTick();
             tickWorldTime();
             tickWeather();
+            tickMobSpawning();
 
             if (getWeatherVersion() !== lastWeatherVersion) {
                 lastWeatherVersion = getWeatherVersion();
