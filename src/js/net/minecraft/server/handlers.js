@@ -31,6 +31,7 @@ import {
     createBlockEffectPacket,
     BLOCK_EFFECT_BREAK,
     BLOCK_EFFECT_PLACE,
+    BLOCK_EFFECT_INTERACT,
     sendSignTextUpdate,
     createEntityMetadataPacket,
     createAnimationPacket
@@ -83,6 +84,26 @@ function sanitizeText(text) {
 const FLUID_IDS = new Set([8, 9, 10, 11]);
 function isSolidBlock(blockId) {
     return blockId !== 0 && !FLUID_IDS.has(blockId);
+}
+
+function isLiquidBlockId(blockId) {
+    if (blockId === 0) return false;
+    const block = Block.getById(blockId);
+    return !!block && typeof block.isLiquid === 'function' && block.isLiquid();
+}
+
+// A saved position may only be reused when the player actually fits there: both
+// cells of the body have to be empty and the ground below them solid. A save
+// made while falling, standing in lava, or above a floor that has since been
+// removed would otherwise drop the player straight into the lava sea.
+function isSafeStandingPosition(x, y, z, dimension) {
+    if (y <= 0 || y + 1 >= 256) return false;
+
+    if (getBlockAt(x, y, z, dimension) !== 0) return false;
+    if (getBlockAt(x, y + 1, z, dimension) !== 0) return false;
+
+    const below = getBlockAt(x, y - 1, z, dimension);
+    return isSolidBlock(below) && !isLiquidBlockId(below);
 }
 
 let log = Logger;
@@ -322,7 +343,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             const px = Math.floor(player.x);
             const py = Math.floor(player.y);
             const pz = Math.floor(player.z);
-            if (isSolidBlock(getBlockAt(px, py, pz, player.dimension)) && isSolidBlock(getBlockAt(px, py + 1, pz, player.dimension))) {
+            if (!isSafeStandingPosition(px, py, pz, player.dimension ?? 0)) {
                 player.x = spawn.x;
                 player.y = spawn.y;
                 player.z = spawn.z;
@@ -1001,7 +1022,14 @@ function handleBlockPlacement(player, buffer, offset) {
             }
 
             try {
-                targetBlock.onMouseButton(serverWorld, x, y, z, 2, heldItemId, player);
+                const interacted = targetBlock.onMouseButton(serverWorld, x, y, z, 2, heldItemId, player);
+
+                // The door plays its sound for the player who clicked it; nearby
+                // players only saw the block change. Replay the sound for them.
+                if (interacted === true && typeof targetBlock.getInteractSound === 'function'
+                    && targetBlock.getInteractSound(serverWorld, x, y, z)) {
+                    broadcastBlockEffect(player, x, y, z, targetId, BLOCK_EFFECT_INTERACT);
+                }
             } catch (e) {
                 log.error('Server', `onMouseButton error at ${x},${y},${z}: ${e.message}`);
             }
@@ -1049,6 +1077,28 @@ function handleBlockPlacement(player, buffer, offset) {
         const blockId = heldItemId;
 
         const serverWorld = getServerWorld();
+
+        // Placement packets carry their own coordinates, so the server cannot
+        // rely on the client having aimed at an empty cell. Overwriting a solid
+        // block or flooding one liquid into another would let a packet rewrite
+        // terrain it never clicked (a water bucket dropped onto a floor, water
+        // poured into a lava pool).
+        const existingId = getBlockAt(placeX, placeY, placeZ);
+        if (existingId !== 0) {
+            const existingBlock = Block.getById(existingId);
+            const newBlock = heldItemId > 0 ? Block.getById(heldItemId) : null;
+            const replaceable = !!existingBlock && typeof existingBlock.isReplaceable === 'function'
+                && existingBlock.isReplaceable(serverWorld, placeX, placeY, placeZ);
+            const liquidInto = isLiquidBlockId(existingId)
+                && !!newBlock && typeof newBlock.isLiquid === 'function' && newBlock.isLiquid();
+
+            if (!replaceable || liquidInto) {
+                sendBlockChange(player.ws, placeX, placeY, placeZ,
+                    (existingId << 4) | (getBlockMetadata(placeX, placeY, placeZ) & 0xF));
+                return;
+            }
+        }
+
         if (typeof heldBlock.canPlaceAt === 'function' &&
             !heldBlock.canPlaceAt(serverWorld, placeX, placeY, placeZ, direction)) {
             const currentBlockState = (getBlockAt(placeX, placeY, placeZ) << 4) |

@@ -197,6 +197,13 @@
     <img src="loading.gif" alt="Loading..." class="loading-gif">
 </div>
 
+<script>
+  window.addEventListener("beforeunload", (event) => {
+    event.preventDefault();
+    event.returnValue = true;
+  });
+</script>
+
 <div id="content">
     <div id="canvas-container" class="fullscreen"></div>
 </div>

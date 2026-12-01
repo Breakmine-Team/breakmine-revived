@@ -21,6 +21,7 @@ const RECORD_SIZE = 21;
 const TYPE_LOADERS = new Map([
     [1, () => import('./CowEntity.js')],
     [2, () => import('./PigEntity.js')],
+    [3, () => import('./ChickenEntity.js')],
 ]);
 
 const loadedTypes = new Map();

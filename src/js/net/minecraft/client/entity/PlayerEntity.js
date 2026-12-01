@@ -272,6 +272,22 @@ export default class PlayerEntity extends EntityLiving {
         }
         this.cameraYaw += (speedXZ - this.cameraYaw) * 0.4;
         this.cameraPitch += (speedY - this.cameraPitch) * 0.8;
+
+        this.updateLavaDamage();
+    }
+
+    // Lava burns whoever swims in it, every ten ticks. This cannot live in
+    // travel(): a player in lava moves through travelInLava instead, so the
+    // check there never ran and lava dealt no damage at all.
+    updateLavaDamage() {
+        if (this !== this.minecraft.player || this.creative || this.spectator
+            || this.isDead || this.hurtTime !== 0 || !this.isInLava()) {
+            return;
+        }
+
+        this.damageEntitySimple(2);
+        this.minecraft.soundManager.playSoundMono('random.fire_hurt', 1.0, 1.0);
+        this.typeOfDeath = 'tried to swim in lava';
     }
 
     // A helm lasts until the pilot lets go: right clicking the core again,
@@ -581,12 +597,6 @@ export default class PlayerEntity extends EntityLiving {
                     this.fallDistance = 0;
                 }
                 this.wasOnGround = this.onGround;
-            }
-
-            if (!this.creative && !this.spectator && this.isInLava() && this.hurtTime === 0 && !this.isDead) {
-                this.damageEntitySimple(2);
-                this.minecraft.soundManager.playSoundMono('random.fire_hurt', 1.0, 1.0);
-                this.typeOfDeath = 'tried to swim in lava';
             }
 
             if (this.health <= 0 && !this.isDead) {

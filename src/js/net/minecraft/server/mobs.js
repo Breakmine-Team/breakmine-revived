@@ -144,7 +144,8 @@ export function tickMobSpawning() {
             const spot = findSpawnSpot(player, worldType);
             if (spot === null) continue;
 
-            const type = Math.random() < 0.5 ? 'Cow' : 'Pig';
+            const roll = Math.random();
+            const type = roll < 0.34 ? 'Chicken' : roll < 0.67 ? 'Cow' : 'Pig';
             spawnedAnimals.push({x: spot.x, z: spot.z, tick: ticks});
             broadcastAnimalSpawn(type, spot.x, spot.y, spot.z, Math.random() * 360);
             break;

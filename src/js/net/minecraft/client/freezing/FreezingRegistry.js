@@ -49,9 +49,12 @@ export default class FreezingRegistry {
         this.registerRecipe(BlockRegistry.ITEM_PORKCHOP.id, BlockRegistry.ITEM_FROZEN_PORKCHOP.id);
         this.registerRecipe(BlockRegistry.ITEM_COOKED_PORKCHOP.id, BlockRegistry.ITEM_FROZEN_COOKED_PORKCHOP.id);
         this.registerRecipe(BlockRegistry.ITEM_BREAD.id, BlockRegistry.ITEM_FROZEN_BREAD.id);
+        this.registerRecipe(BlockRegistry.ITEM_CHICKEN.id, BlockRegistry.ITEM_FROZEN_CHICKEN.id);
+        this.registerRecipe(BlockRegistry.ITEM_COOKED_CHICKEN.id, BlockRegistry.ITEM_FROZEN_COOKED_CHICKEN.id);
 
         this.registerSpoilRecipe(BlockRegistry.ITEM_BEEF.id, BlockRegistry.ITEM_ROTTEN_FLESH.id);
         this.registerSpoilRecipe(BlockRegistry.ITEM_PORKCHOP.id, BlockRegistry.ITEM_ROTTEN_FLESH.id);
+        this.registerSpoilRecipe(BlockRegistry.ITEM_CHICKEN.id, BlockRegistry.ITEM_ROTTEN_FLESH.id);
     }
 
     static getFrozenResult(inputTypeId) {

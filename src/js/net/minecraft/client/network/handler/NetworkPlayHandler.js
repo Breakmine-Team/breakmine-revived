@@ -358,6 +358,18 @@ export default class NetworkPlayHandler extends PacketHandler {
                 sound.getBreakSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()
             );
             this.minecraft.particleRenderer.spawnBlockBreakParticle(world, x, y, z, null, block);
+        } else if (action === ServerBlockEffectPacket.INTERACT) {
+            // A door (or any block with a world sound) was used by someone
+            // else. The block change already arrived, so the sound can be read
+            // from the state the block ended up in.
+            if (typeof block.getInteractSound === "function") {
+                const interactSound = block.getInteractSound(world, x, y, z);
+                if (interactSound) {
+                    this.minecraft.soundManager.playSound(
+                        interactSound, x + 0.5, y + 0.5, z + 0.5, 1.0, 1.0
+                    );
+                }
+            }
         } else {
             this.minecraft.soundManager.playSound(
                 sound.getStepSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()

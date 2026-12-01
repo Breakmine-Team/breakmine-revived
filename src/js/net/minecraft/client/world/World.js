@@ -1002,12 +1002,23 @@ export default class World {
         }
 
         let prevTypeId = this.getBlockAt(x, y, z);
-        if (prevTypeId === type && this.getBlockDataAt(x, y, z) === data) {
+        let prevData = this.getBlockDataAt(x, y, z);
+        if (prevTypeId === type && prevData === data) {
             return;
         }
 
         let section = chunk.getSection(y >> 4);
         section.setBlockAt(x & 15, y & 15, z & 15, type, data);
+
+        // A data-only update (a block flipping its own on/off state, sent by the
+        // server) is not a new block, so onBlockAdded never runs for it. Blocks
+        // that react to their state, like the speaker, get told here instead.
+        if (type !== 0 && type === prevTypeId && prevData !== data) {
+            const changedBlock = Block.getById(type);
+            if (changedBlock && typeof changedBlock.onBlockDataChanged === "function") {
+                changedBlock.onBlockDataChanged(this, x, y, z, data);
+            }
+        }
 
         if (prevTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
@@ -1024,6 +1035,8 @@ export default class World {
                 }
             }
         }
+
+        chunk.updateHeightForBlockChange(x & 15, y, z & 15, type);
 
         this.updateLight(EnumSkyBlock.SKY, x, y, z, x, y, z);
         this.updateLight(EnumSkyBlock.BLOCK, x, y, z, x, y, z);

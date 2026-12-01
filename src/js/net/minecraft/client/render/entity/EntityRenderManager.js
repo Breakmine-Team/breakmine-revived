@@ -9,6 +9,8 @@ import PigEntity from "../../entity/PigEntity.js";
 import PigRenderer from "./entity/PigRenderer.js";
 import CowEntity from "../../entity/CowEntity.js";
 import CowRenderer from "./entity/CowRenderer.js";
+import ChickenEntity from "../../entity/ChickenEntity.js";
+import ChickenRenderer from "./entity/ChickenRenderer.js";
 import RagdollEntity from "../../entity/RagdollEntity.js";
 import RagdollRenderer from "./entity/RagdollRenderer.js";
 import ContraptionEntity from "../../entity/ContraptionEntity.js";
@@ -26,6 +28,7 @@ export default class EntityRenderManager {
         this.push(CreeperEntity, CreeperRenderer);
         this.push(PigEntity, PigRenderer);
         this.push(CowEntity, CowRenderer);
+        this.push(ChickenEntity, ChickenRenderer);
         this.push(RagdollEntity, RagdollRenderer);
         this.push(ContraptionEntity, ContraptionRenderer);
     }

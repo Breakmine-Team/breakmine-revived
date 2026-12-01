@@ -181,6 +181,13 @@ export default class BlockTire extends BlockShaftPart {
         return true;
     }
 
+    // A wheel only fills part of its cell, so it must not hide the faces of
+    // the blocks beside it: a shaft, gear or clutch mounted against a tire
+    // used to lose the side of its casing that touches the wheel.
+    occludesNeighborFaces() {
+        return false;
+    }
+
     canCastAmbientOcclusion() {
         return false;
     }

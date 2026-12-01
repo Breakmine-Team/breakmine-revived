@@ -17,7 +17,7 @@ export default class ItemPortableRadio extends Item {
         this.tex = textureSlotId;
         this.description = description;
         this.shiftDescription = "Right-click to pick a station";
-        this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
+        this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
     }
 
     getTextureForFace(face) {

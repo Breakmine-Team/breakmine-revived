@@ -224,6 +224,13 @@ export default class BlockDoor extends Block {
         }
     }
 
+    // Read from the state the door ended up in, so an opened door reports the
+    // opening sound and a closed one the closing sound.
+    getInteractSound(world, x, y, z) {
+        const data = world ? world.getBlockDataAt(x, y, z) : 0;
+        return (data & 8) !== 0 ? 'random.door_open' : 'random.door_close';
+    }
+
     onMouseButton(world, x, y, z, button) {
         if (button === 2) {
             let bottomY = y;

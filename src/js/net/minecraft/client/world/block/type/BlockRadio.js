@@ -684,6 +684,9 @@ function loadStations() {
 export default class BlockRadio extends Block {
 
     static TEXTURE_TOP = 'radio_top';
+    // A two-frame strip of radio_top and radio_top_2; the atlas flips between
+    // them while the radio is tuned in, so the dial looks alive while it plays.
+    static TEXTURE_TOP_ON = 'radio_top_anim';
     static TEXTURE_SIDE_ON = 'radio_side_on';
     static TEXTURE_SIDE_OFF = 'radio_side_off';
     static TEXTURE_BOTTOM = 'radio_bottom';
@@ -698,7 +701,7 @@ export default class BlockRadio extends Block {
         this.shiftDescription = "Right-click to pick a station";
         this.hardness = 0.8;
         this.sound = Block.sounds.stone;
-        this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
+        this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.rotationType = Block.ROTATION_HORIZONTAL;
         this.hasBlockLabel = true;
     }
@@ -827,7 +830,9 @@ export default class BlockRadio extends Block {
 
     getTextureForFace(face, data, x, y, z, world) {
         if (face === EnumBlockFace.TOP) {
-            return BlockRadio.TEXTURE_TOP;
+            return BlockRadio.isTunedIn(world, x, y, z)
+                ? BlockRadio.TEXTURE_TOP_ON
+                : BlockRadio.TEXTURE_TOP;
         }
         if (face === EnumBlockFace.BOTTOM) {
             return BlockRadio.TEXTURE_BOTTOM;

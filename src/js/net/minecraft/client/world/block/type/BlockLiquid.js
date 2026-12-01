@@ -59,8 +59,7 @@ export default class BlockLiquid extends Block {
             return false;
         }
         if (world.getBlockAt(x, y - 1, z) === oppositeId) {
-            world.setBlockAt(x, y - 1, z, cobbleId);
-            return true;
+            return this.solidifyAt(world, x, y - 1, z, cobbleId);
         }
         const directions = [
             { x: 1, z: 0 },
@@ -70,11 +69,22 @@ export default class BlockLiquid extends Block {
         ];
         for (const dir of directions) {
             if (world.getBlockAt(x + dir.x, y, z + dir.z) === oppositeId) {
-                world.setBlockAt(x + dir.x, y, z + dir.z, cobbleId);
-                return true;
+                return this.solidifyAt(world, x + dir.x, y, z + dir.z, cobbleId);
             }
         }
         return false;
+    }
+
+    // Turning lava into stone is a block change like any other, so it has to
+    // pass the same guards as a spreading cell. Otherwise liquid that cannot
+    // flow onto a protected plot could still eat the blocks underneath it.
+    solidifyAt(world, x, y, z, blockId) {
+        if (!this.canSpreadTo(world, x, y, z, null)) {
+            return false;
+        }
+
+        world.setBlockAt(x, y, z, blockId);
+        return true;
     }
 
     isReplaceable(world, x, y, z) {

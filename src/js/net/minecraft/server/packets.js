@@ -293,6 +293,7 @@ function sendBlockChange(ws, x, y, z, blockState) {
 const BLOCK_EFFECT_PACKET_ID = 0x24;
 const BLOCK_EFFECT_BREAK = 0;
 const BLOCK_EFFECT_PLACE = 1;
+const BLOCK_EFFECT_INTERACT = 2;
 
 // Another player's break/place, so nearby clients can replay its particles and
 // block sound (the block change itself carries no effects).
@@ -727,6 +728,7 @@ export {
     createBlockEffectPacket,
     BLOCK_EFFECT_BREAK,
     BLOCK_EFFECT_PLACE,
+    BLOCK_EFFECT_INTERACT,
     sendSignTextUpdate,
     createRadioStatePacket,
     sendChatMessage,

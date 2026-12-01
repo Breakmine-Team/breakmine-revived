@@ -47,6 +47,7 @@ import ItemApple from "./type/ItemApple.js";
 import ItemBread from "./type/ItemBread.js";
 import ItemPigSpawnEgg from "./type/ItemPigSpawnEgg.js";
 import ItemCowSpawnEgg from "./type/ItemCowSpawnEgg.js";
+import ItemChickenSpawnEgg from "./type/ItemChickenSpawnEgg.js";
 import ItemBurger from "./type/ItemBurger.js";
 import ItemStick from "./type/ItemStick.js";
 import ItemGeneric from "./type/ItemGeneric.js";
@@ -86,7 +87,9 @@ import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
 import BlockConcreteBarrier from "./type/BlockConcreteBarrier.js";
 import BlockRadio from "./type/BlockRadio.js";
+import BlockSpeaker from "./type/BlockSpeaker.js";
 import ItemPortableRadio from "./type/ItemPortableRadio.js";
+import ItemDataWire from "./type/ItemDataWire.js";
 import BlockPavementSlope from "./type/BlockPavementSlope.js";
 import BlockScaffolding from "./type/BlockScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
@@ -106,6 +109,12 @@ import BlockBed from "./type/BlockBed.js";
 import ItemDoorPlacer from "./type/ItemDoorPlacer.js";
 import BlockLadder from "./type/BlockLadder.js";
 import BlockBluestoneDust from "./type/BlockBluestoneDust.js";
+import BlockPurplestoneDust from "./type/BlockPurplestoneDust.js";
+import BlockPressurePlate from "./type/BlockPressurePlate.js";
+import BlockDataWire from "./type/BlockDataWire.js";
+import BlockCircuitBoard from "./type/BlockCircuitBoard.js";
+import BlockBluestoneDataConverter from "./type/BlockBluestoneDataConverter.js";
+import BlockPixel from "./type/BlockPixel.js";
 import BlockBluestoneLamp from "./type/BlockBluestoneLamp.js";
 import BlockBluestoneBlock from "./type/BlockBlustoneBlock.js";
 import BlockBluestonePusher from "./type/BlockBluestonePusher.js";
@@ -128,6 +137,7 @@ import BlockBluestoneLever from "./type/BlockBluestoneLever.js";
 import BlockBluestoneLeverDust from "./type/BlockBluestoneLeverDust.js";
 import ItemBluestoneLeverPlacer from "./type/ItemBluestoneLeverPlacer.js";
 import ItemBluestoneDustPlacer from "./type/ItemBluestoneDustPlacer.js";
+import ItemPurplestoneDustPlacer from "./type/ItemPurplestoneDustPlacer.js";
 import BlockSnow from "./type/BlockSnow.js";
 import BlockIce from "./type/BlockIce.js";
 import BlockCheese from "./type/BlockCheese.js";
@@ -413,6 +423,11 @@ export class BlockRegistry {
         BlockRegistry.ITEM_FROZEN_COOKED_PORKCHOP = new ItemFood(543, "frozen_cooked_porkchop", "Frozen Cooked Porkchop", 8);
         BlockRegistry.ITEM_FROZEN_BREAD = new ItemFood(544, "frozen_bread", "Frozen Bread", 4);
         BlockRegistry.ITEM_ROTTEN_FLESH = new ItemFood(545, "rotten_flesh", "Rotten Flesh", 1);
+        BlockRegistry.ITEM_CHICKEN = new ItemFood(546, "chicken", "Raw Chicken", 2);
+        BlockRegistry.ITEM_COOKED_CHICKEN = new ItemFood(547, "cooked_chicken", "Cooked Chicken", 6);
+        BlockRegistry.ITEM_FROZEN_CHICKEN = new ItemFood(548, "frozen_chicken", "Frozen Chicken", 2);
+        BlockRegistry.ITEM_FROZEN_COOKED_CHICKEN = new ItemFood(549, "frozen_cooked_chicken", "Frozen Cooked Chicken", 6);
+        BlockRegistry.ITEM_CHICKEN_SPAWN_EGG = new ItemChickenSpawnEgg(550);
 
         BlockRegistry.LOG = new BlockLog(17, 4, "oak", "Oak Log");
         BlockRegistry.LOG_BARK = new BlockLogBark(238, 4, "oak", "Oak Bark");
@@ -567,6 +582,7 @@ export class BlockRegistry {
 
         BlockRegistry.CONCRETE_BARRIER = new BlockConcreteBarrier(528, 0);
         BlockRegistry.RADIO = new BlockRadio(530, 0);
+        BlockRegistry.SPEAKER = new BlockSpeaker(551, 0);
         BlockRegistry.ITEM_PORTABLE_RADIO = new ItemPortableRadio(531, "portable_radio", "Portable Radio");
 
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");
@@ -772,6 +788,21 @@ export class BlockRegistry {
 
         BlockRegistry.BLUESTONE_DUST = new BlockBluestoneDust(163, 0, "bluestone_dust", "Bluestone Dust");
         BlockRegistry.ITEM_BLUESTONE_DUST_PLACER = new ItemBluestoneDustPlacer(181, 0, "Bluestone Dust");
+        // Same wire, without the per-hop signal loss.
+        BlockRegistry.PURPLESTONE_DUST = new BlockPurplestoneDust(552, 0);
+        BlockRegistry.ITEM_PURPLESTONE_DUST_PLACER = new ItemPurplestoneDustPlacer(553, 0, "Purplestone Dust");
+        // Flat plates that power their neighbours while something stands on them.
+        BlockRegistry.WOODEN_PRESSURE_PLATE = new BlockPressurePlate(554, 0, "oak_planks", "Wooden Pressure Plate", Block.sounds.wood, { hardness: 0.5, tool: 'axe' });
+        BlockRegistry.STONE_PRESSURE_PLATE = new BlockPressurePlate(555, 0, "stone", "Stone Pressure Plate", Block.sounds.stone, { hardness: 0.5, tool: 'pickaxe' });
+        // A grey wire with no signal on it yet.
+        BlockRegistry.DATA_WIRE = new BlockDataWire(556, 0);
+        BlockRegistry.ITEM_DATA_WIRE_PLACER = new ItemDataWire(557, 0, "Data Wire");
+        // A flat board that data wires plug into.
+        BlockRegistry.CIRCUIT_BOARD = new BlockCircuitBoard(558, 0);
+        // Reads data at its bottom port, drives bluestone from its left port.
+        BlockRegistry.BLUESTONE_DATA_CONVERTER = new BlockBluestoneDataConverter(559, 0);
+        // A pixel with no drawn detail: white while powered, black while not.
+        BlockRegistry.PIXEL = new BlockPixel(560, 0);
         BlockRegistry.BLUESTONE_LAMP = new BlockBluestoneLamp(164, 0, "bluestone_lamp", "Bluestone Lamp");
         BlockRegistry.BLUESTONE_ADJUSTING_LAMP = new BlockBluestoneAdjustingLamp(172, 0, "bluestone_adjusting_lamp", "Adjustable Bluestone Lamp");
         BlockRegistry.BLUESTONE_BULB = new BlockBluestoneBulb(173, 0, "bluestone_bulb", "Bluestone Bulb");

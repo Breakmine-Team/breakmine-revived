@@ -8,6 +8,7 @@ import IsomorphicWebSocket from "../../util/IsomorphicWebSocket.js";
 import CreeperEntity from "../entity/CreeperEntity.js";
 import PigEntity from "../entity/PigEntity.js";
 import CowEntity from "../entity/CowEntity.js";
+import ChickenEntity from "../entity/ChickenEntity.js";
 import { canAcceptAnimalSpawn } from "../world/AnimalPopulation.js";
 import RagdollEntity from "../entity/RagdollEntity.js";
 import ContraptionEntity from "../entity/ContraptionEntity.js";
@@ -428,6 +429,8 @@ export default class NetworkManager {
                     entity = new PigEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Cow' || entityType === 'cow') {
                     entity = new CowEntity(this.minecraft, world, -2, x, y, z);
+                } else if (entityType === 'Chicken' || entityType === 'chicken') {
+                    entity = new ChickenEntity(this.minecraft, world, -2, x, y, z);
                 }
                 if (entity !== null) {
                     // Natural herds are the server's decision, but a client that
@@ -435,7 +438,8 @@ export default class NetworkManager {
                     // bred with eggs) declines the extra body.
                     if (payload.natural === true
                         && (entityType === 'Cow' || entityType === 'cow'
-                            || entityType === 'Pig' || entityType === 'pig')
+                            || entityType === 'Pig' || entityType === 'pig'
+                            || entityType === 'Chicken' || entityType === 'chicken')
                         && !canAcceptAnimalSpawn(world, x, z)) {
                         return;
                     }

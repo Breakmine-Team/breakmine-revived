@@ -603,6 +603,25 @@ export default class CraftingRegistry {
 
         this.registerShapedRecipe(ROD, 4, 1, 2, [DUST, DUST]);
 
+        // Pressure plates: two planks or two stone side by side.
+        this.registerShapedRecipe(BlockRegistry.WOODEN_PRESSURE_PLATE.id, 1, 2, 1, [
+            BlockRegistry.WOOD.id,
+            BlockRegistry.WOOD.id
+        ]);
+        this.registerShapedRecipe(BlockRegistry.STONE_PRESSURE_PLATE.id, 1, 2, 1, [
+            BlockRegistry.STONE.id,
+            BlockRegistry.STONE.id
+        ]);
+
+        // Sapphire-tinted wire: one gem colours four dust.
+        this.registerShapelessRecipe(BlockRegistry.ITEM_PURPLESTONE_DUST_PLACER.id, 4, [
+            BlockRegistry.ITEM_SAPPHIRE.id,
+            BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.id,
+            BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.id,
+            BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.id,
+            BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.id
+        ]);
+
         this.registerShapedRecipe(PUSHER, 1, 3, 3, [
             WOOD, WOOD, WOOD,
             COBBLE, DUST, COBBLE,

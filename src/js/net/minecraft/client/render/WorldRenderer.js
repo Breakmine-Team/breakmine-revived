@@ -2016,6 +2016,10 @@ export default class WorldRenderer {
 
         if (!this.minecraft.settings.showPreview) return;
 
+        // F1 hides the HUD, and the ghost of the block about to be placed is
+        // part of it.
+        if (GuiFunctions.isGuiHidden()) return;
+
         let player = this.minecraft.player;
         if (!player || player.spectator) return;
 

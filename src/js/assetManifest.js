@@ -17,6 +17,7 @@ export const uiTextures = [
     "creeper.png",
     "terrain/pack/minecraft/textures/entity/pig/pig.png",
     "terrain/pack/minecraft/textures/entity/cow/cow.png",
+    "terrain/pack/minecraft/textures/entity/chicken.png",
     "tinytoollogo.png",
     "gui/title/minecraft.png",
     "gui/title/logo_hd.png",
@@ -153,7 +154,9 @@ export const atlasBlockTextures = [
     "bluestoneDust0101.png", "bluestoneDust0110.png", "bluestoneDust0111.png",
     "bluestoneDust1000.png", "bluestoneDust1001.png", "bluestoneDust1010.png",
     "bluestoneDust1011.png", "bluestoneDust1100.png", "bluestoneDust1101.png",
-    "bluestoneDust1110.png", "bluestoneDust1111.png", "bluestoneLampOff.png",
+        "bluestoneDust1110.png", "bluestoneDust1111.png", "bluestoneLampOff.png",
+    ...Array.from({length: 16}, (_, i) => `purplestoneDust${i.toString(2).padStart(4, "0")}.png`),
+    ...Array.from({length: 16}, (_, i) => `dataWire${i.toString(2).padStart(4, "0")}.png`),
     "bluestoneLampOn.png", "bluestoneBulbOff.png", "bluestoneBulbOn.png",
     "bluestonePusherOn.png", "bluestonePusherOff.png", "bluestoneStickyPusherOff.png",
     "obsidian.png",
@@ -164,6 +167,7 @@ export const atlasBlockTextures = [
     "bluestoneObserverFront.png", "bluestoneObserverBackOn.png",
     "bluestoneObserverBackOff.png", "oak_planks_sticky.png",
     "bluestoneRepeaterTopOff.png", "bluestoneRepeaterTopOn.png", "lever.png",
+    "circuit_board.png", "converter.png", "pixel_white.png", "pixel_black.png",
     "bluestoneClockOff.png", "bluestoneClockOn.png",
     "cobblestone_lever_base.png", "snow.png", "grass_block_snow.png",
     "tnt_side.png", "tnt_bottom.png", "tnt_top.png", "bluestoneMemoryTopOn.png", 
@@ -192,7 +196,8 @@ export const atlasBlockTextures = [
     "gearshift_on.png", "gearshift_off.png", "clutch_on.png", "clutch_off.png",
     "blank_white.png",
     "end_stone.png", "chorus_plant.png", "chorus_flower.png",
-    "radio_top.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png",
+    "radio_top.png", "radio_top_anim.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png",
+    "speaker_side_on.png", "speaker_side_off.png",
     "freezer.png"
 ];
 
@@ -203,7 +208,7 @@ export const atlasItemTextures = [
     "apple.png", "bread.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
     "diamond.png", "emerald.png", "sapphire.png", "gold_ingot.png", "uranium_ingot.png", "bucket.png",
     "water_bucket.png", "lava_bucket.png", "oak_sign.png", "oak_door.png", "glass_door.png",
-    "clay_ball.png", "bluestone.png",
+    "clay_ball.png", "bluestone.png", "purplestone.png", "datawire.png",
     "white_dye.png", "orange_dye.png", "magenta_dye.png", "light_blue_dye.png",
     "yellow_dye.png", "lime_dye.png", "pink_dye.png", "gray_dye.png",
     "light_gray_dye.png", "cyan_dye.png", "purple_dye.png", "blue_dye.png",
@@ -217,6 +222,7 @@ export const atlasItemTextures = [
     "porkchop.png", "cooked_porkchop.png", "beef.png", "cooked_beef.png", "spawn_egg.png",
     "frozen_beef.png", "frozen_cooked_beef.png", "frozen_porkchop.png", "frozen_cooked_porkchop.png",
     "frozen_bread.png", "rotten_flesh.png",
+    "chicken.png", "cooked_chicken.png", "frozen_chicken.png", "frozen_cooked_chicken.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];

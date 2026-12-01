@@ -491,6 +491,15 @@ export default class ContraptionEntity extends Entity {
             return;
         }
 
+        // A sleeping body does not step, so it cannot notice that what it went
+        // to sleep on has moved away: another machine it was parked on, or a
+        // hull somebody carried off with the physics wand. Check every few
+        // ticks that it still has something under it and wake it when it does
+        // not, or it would hang in the air forever.
+        if (this.asleep && this.ticksExisted % 5 === 0 && !this.hasSupportBelow()) {
+            this.wake();
+        }
+
         this.body.prevPos.copy(this.body.pos);
         this.body.prevQuat.copy(this.body.quat);
 
@@ -1521,6 +1530,49 @@ export default class ContraptionEntity extends Entity {
         this.asleep = false;
         this.quietTicks = 0;
         this.body.wake();
+    }
+
+    // Whether anything solid still touches the underside of a resting body.
+    // Only boxes whose top is at the body's feet count as support, so a wall
+    // beside the hull is not mistaken for a floor.
+    hasSupportBelow() {
+        const world = this.world;
+        const box = this.boundingBox;
+
+        if (!world || typeof world.getCollisionBoxes !== "function" || !box) {
+            return true;
+        }
+
+        const probe = {
+            minX: box.minX - 0.05,
+            minY: box.minY - 0.2,
+            minZ: box.minZ - 0.05,
+            maxX: box.maxX + 0.05,
+            maxY: box.minY + 0.05,
+            maxZ: box.maxZ + 0.05
+        };
+
+        const boxes = world.getCollisionBoxes(probe, true, {
+            downward: true,
+            sneaking: false,
+            ignoreOffGridField: this.field
+        });
+
+        for (const other of boxes) {
+            if (other.maxY < box.minY - 0.15 || other.maxY > box.minY + 0.05) {
+                continue;
+            }
+            if (other.maxX <= probe.minX || other.minX >= probe.maxX) {
+                continue;
+            }
+            if (other.maxZ <= probe.minZ || other.minZ >= probe.maxZ) {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     // A placed or broken cell changes the mass, the inertia and where the centre

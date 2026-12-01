@@ -62,6 +62,19 @@ class ServerWorld {
         return getBlockMetadata(x, y, z);
     }
 
+    // Blocks that react to bodies (pressure plates) ask the world for its
+    // entities. Server players live in their own store rather than in a world
+    // list, so they are handed out here in the same shape.
+    getEntities() {
+        const dimension = getActiveDimension();
+        const entities = [];
+        for (const player of getPlayers().values()) {
+            if ((player.dimension ?? 0) !== dimension) continue;
+            entities.push(player);
+        }
+        return entities;
+    }
+
     isSolidBlockAt(x, y, z) {
         const typeId = this.getBlockAt(x, y, z);
         if (typeId === 0) {

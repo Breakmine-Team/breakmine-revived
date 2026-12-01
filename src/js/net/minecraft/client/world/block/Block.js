@@ -252,6 +252,13 @@ export default class Block {
         return block === null || !block.occludesNeighborFaces();
     }
 
+    // Sound nearby players should hear when this block is used, or null when
+    // using it is silent. The player who clicked hears it locally; the server
+    // broadcasts the same sound to everyone else.
+    getInteractSound(world, x, y, z) {
+        return null;
+    }
+
     getColor(world, x, y, z, face) {
         return 0xffffff;
     }
