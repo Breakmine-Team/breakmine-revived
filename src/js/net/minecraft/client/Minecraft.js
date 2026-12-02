@@ -2442,6 +2442,19 @@ export default class Minecraft {
             return;
         }
 
+        // A held paint brush turns the wheel into its color picker instead of
+        // scrolling the hotbar, so the color can change without putting the
+        // brush away.
+        const heldItem = this.player.inventory.getItemInSelectedSlot();
+        const heldBlock = heldItem && !heldItem.isEmpty() ? Block.getById(heldItem.getType()) : null;
+        if (heldBlock && heldBlock.isPaintBrush === true) {
+            const color = heldBlock.cycleColor(delta);
+            if (color !== null) {
+                this.addMessageToChat(`§aPaint color: §f${color.name}`);
+            }
+            return;
+        }
+
         this.player.inventory.shiftSelectedSlot(delta);
     }
 

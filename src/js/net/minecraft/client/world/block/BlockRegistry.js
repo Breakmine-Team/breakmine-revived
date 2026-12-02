@@ -539,6 +539,10 @@ export class BlockRegistry {
         BlockRegistry.URANIUM_ORE = new BlockStoneLike(500, 0, "uranium_ore", "Uranium Ore", 3.5, [501, 1], 'iron');
         BlockRegistry.RAW_URANIUM = new BlockRawUranium(501, 0);
         BlockRegistry.POLISHED_URANIUM = new BlockStoneLike(502, 0, "polished_uranium", "Polished Uranium", 3.0, [502, 1], 'iron');
+        // The same polished block with the radiation cooked out of it, for
+        // builders who want the look without the glow or the poisoning. It is
+        // deliberately given neither isUranium nor radioactivity.
+        BlockRegistry.POLISHED_URANIUM_SAFE = new BlockStoneLike(561, 0, "polished_uranium", "Non-Radioactive Polished Uranium", 3.0, [561, 1], 'iron');
 
         BlockRegistry.URANIUM_ORE.isUranium = true;
         BlockRegistry.URANIUM_ORE.radioactivity = 0.5;

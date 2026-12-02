@@ -1,6 +1,7 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
 import Block from "../world/block/Block.js";
 import World from "../world/World.js";
+import PaintPalette from "../world/block/PaintPalette.js";
 import { BlockRegistry } from "../world/block/BlockRegistry.js";
 import BoundingBox from "../../util/BoundingBox.js";
 import PosedCollisionBox from "../../util/PosedCollisionBox.js";
@@ -242,7 +243,10 @@ export default class OffGridBlockField {
             if (existing && existing.typeId === typeId && existing.data === nextData) {
                 return false;
             }
-            this.cells.set(key, { x, y, z, typeId, data: nextData });
+            // A block swapped out of a cell starts unpainted; a cell that only
+            // changes its data keeps the paint it had.
+            const paint = existing && existing.typeId === typeId ? (existing.paint || 0) : 0;
+            this.cells.set(key, { x, y, z, typeId, data: nextData, paint: paint });
             this.addToRegionIndex(x, y, z);
         }
 
@@ -338,7 +342,11 @@ export default class OffGridBlockField {
             if (!Block.getById(typeId) && !BlockRegistry.get(typeId)) continue;
 
             const data = Number.isInteger(cell.data) ? (cell.data & 0xF) : 0;
-            this.cells.set(x + "," + y + "," + z, { x, y, z, typeId, data });
+            const paint = Math.trunc(Number(cell.paint) || 0);
+            this.cells.set(x + "," + y + "," + z, {
+                x, y, z, typeId, data,
+                paint: paint > 0 && paint < PaintPalette.size ? paint : 0
+            });
             this.addToRegionIndex(x, y, z);
         }
 
@@ -452,7 +460,35 @@ export default class OffGridBlockField {
             : world.getBlockAt(w.x, w.y, w.z);
     }
 
-    
+    // The color a cell is drawn with. Paint is stored on the cell, so it moves
+    // with a contraption instead of staying where it was painted in the world.
+    getCellTint(x, y, z) {
+        const cell = this.cells.get(x + "," + y + "," + z);
+        return cell && cell.paint ? PaintPalette.getColor(cell.paint) : 0xffffff;
+    }
+
+    setCellTint(xRaw, yRaw, zRaw, index) {
+        const x = Math.floor(xRaw);
+        const y = Math.floor(yRaw);
+        const z = Math.floor(zRaw);
+        const cell = this.cells.get(x + "," + y + "," + z);
+        if (cell === undefined) {
+            return false;
+        }
+
+        const paint = index === undefined || index === null || PaintPalette.isUndyed(index)
+            ? 0
+            : PaintPalette.normalize(index);
+        if ((cell.paint || 0) === paint) {
+            return false;
+        }
+
+        cell.paint = paint;
+        this.rebuildAround(x, y, z);
+        return true;
+    }
+
+
     setLocalBlock(xRaw, yRaw, zRaw, type, data = 0, events = true) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -1868,6 +1904,12 @@ export default class OffGridBlockField {
                         return isTranslucentLocal;
                     case "getBlockDataAt":
                         return readLocalData;
+                    case "getBlockTint":
+                        return (x, y, z) => field.getCellTint(x, y, z);
+                    case "setBlockTint":
+                        return (x, y, z, index) => field.setCellTint(x, y, z, index);
+                    case "clearBlockTint":
+                        return (x, y, z) => field.setCellTint(x, y, z, 0);
                     case "getTotalLightAt":
                         return readLocalLight;
                     case "isSolidBlockAt":

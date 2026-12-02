@@ -3,6 +3,7 @@ import MathHelper from "../../util/MathHelper.js";
 import BoundingBox from "../../util/BoundingBox.js";
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import PaintPalette from "./block/PaintPalette.js";
 import BearingDrive from "./block/BearingDrive.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import Vector3 from "../../util/Vector3.js";
@@ -65,6 +66,12 @@ export default class World {
         this.processingNeighborUpdates = false;
 
         this.blockEntities = new Map();
+
+        // Painted blocks, keyed by dimension and position. The color is applied
+        // by the block renderer, so every block can be tinted without painted
+        // copies of its texture.
+        this.paintTints = new Map();
+        this.dimension = 0;
 
         this.offGridField = null;
         this.extraOffGridFields = [];
@@ -945,6 +952,7 @@ export default class World {
 
         if (oldTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
 
         if (oldBlock && oldBlock.onBlockRemoved && (type === 0 || oldTypeId !== type)) {
@@ -1022,6 +1030,7 @@ export default class World {
 
         if (prevTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
         if (type !== 0 && type !== prevTypeId) {
             let newBlock = Block.getById(type);
@@ -1298,6 +1307,54 @@ export default class World {
 
     getBlockAtFace(x, y, z, face) {
         return this.getBlockAt(x + face.x, y + face.y, z + face.z);
+    }
+
+    static paintTintKey(dimension, x, y, z) {
+        return `${dimension},${x},${y},${z}`;
+    }
+
+    // The palette index a cell was painted with, or 0 when it is unpainted. A
+    // contraption carries this with each of its cells when it is assembled.
+    getBlockTintIndex(x, y, z, dimension = this.dimension) {
+        const index = this.paintTints.get(World.paintTintKey(dimension, x, y, z));
+        return index === undefined ? 0 : index;
+    }
+
+    // The color a painted block is multiplied by, or white when it is unpainted.
+    // Only the dimension the player is in is drawn, so the Nether keeps its own
+    // colors at the same coordinates.
+    getBlockTint(x, y, z) {
+        if (this.paintTints.size === 0) {
+            return 0xffffff;
+        }
+        const index = this.paintTints.get(World.paintTintKey(this.dimension, x, y, z));
+        return index === undefined ? 0xffffff : PaintPalette.getColor(index);
+    }
+
+    setBlockTint(x, y, z, index, dimension = this.dimension) {
+        if (index === undefined || index === null || PaintPalette.isUndyed(index)) {
+            this.clearBlockTint(x, y, z, dimension);
+            return;
+        }
+
+        const key = World.paintTintKey(dimension, x, y, z);
+        if (this.paintTints.get(key) === index) {
+            return;
+        }
+
+        this.paintTints.set(key, index);
+        // A color for another dimension is only remembered; it starts showing
+        // when the player travels there.
+        if (dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
+    }
+
+    clearBlockTint(x, y, z, dimension = this.dimension) {
+        if (this.paintTints.delete(World.paintTintKey(dimension, x, y, z))
+            && dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
     }
 
     getChunkSectionAt(chunkX, layerY, chunkZ) {

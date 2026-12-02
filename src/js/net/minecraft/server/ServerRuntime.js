@@ -12,6 +12,7 @@ import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
 import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll, isRagdollReportSuppressed } from './ragdolls.js';
 import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
+import { setPaintTint, listPaintTints } from './paintTints.js';
 import getServerWorld from './World.js';
 import config from './config.js';
 import * as protocol from './protocol.js';
@@ -26,6 +27,42 @@ let started = false;
 let lastWeatherVersion = -1;
 
 const MAX_CAPE_DATA_URL_LENGTH = 512 * 1024;
+
+// Paint is stored by the server so it survives a restart and every player sees
+// the same colors. The client that painted already shows the color, so the
+// echo also corrects it if the two disagreed.
+function broadcastPaint(entry) {
+    const message = JSON.stringify({
+        type: 'paint',
+        dimension: entry.dimension,
+        x: entry.x,
+        y: entry.y,
+        z: entry.z,
+        color: entry.color
+    });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function sendPaintTints(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    target.ws.send(JSON.stringify({ type: 'paintTints', tints: listPaintTints() }));
+}
+
+function handlePaintMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    // The server decides which dimension the painter is in; a client cannot
+    // paint a cell of another dimension by sending its own number.
+    const dimension = player.dimension ?? 0;
+    const entry = setPaintTint(payload.x, payload.y, payload.z, payload.color, dimension);
+    if (entry === null) return;
+
+    broadcastPaint(entry);
+}
 
 // Ragdolls are simulated by one client and reported to the server, which keeps
 // the latest pose, hands it to players who join later and stores it with the
@@ -575,6 +612,10 @@ export function onConnection(ws, req) {
                     setBlockInventory(blockKey, payload.inventory);
                     saveWorld();
                 }
+            } else if (payload && payload.type === 'paint') {
+                handlePaintMessage(player, payload);
+            } else if (payload && payload.type === 'paint:request') {
+                sendPaintTints(player);
             } else if (payload && payload.type === 'death' && player) {
                 const deathMsg = `§e${payload.username} ${payload.message}`;
                 sendChatMessage(deathMsg);

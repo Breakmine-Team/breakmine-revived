@@ -57,6 +57,11 @@ export default class BlockRenderer {
         );
         this.modelPassActive = false;
 
+        // Multiply color of the painted block being drawn, white when it is
+        // unpainted. Painting is a render-time tint, so it reaches every face a
+        // block draws, including the parts of a multipart block.
+        this.paintTint = 0xffffff;
+
         this.rotatingTessellator = new Tessellator();
         this.suppressRotation = false;
 
@@ -235,7 +240,18 @@ export default class BlockRenderer {
         return mesh;
     }
 
+    getPaintTint(world, x, y, z) {
+        if (!world || typeof world.getBlockTint !== 'function') {
+            return 0xffffff;
+        }
+
+        return world.getBlockTint(x, y, z);
+    }
+
     renderBlock(world, block, ambientOcclusion, x, y, z, knownRotation = undefined) {
+        const previousTint = this.paintTint;
+        this.paintTint = this.getPaintTint(world, x, y, z);
+
         this.tessellator.setBlockLight(this.getBlockLightLevel(world, x, y, z));
         this.aoCells.fill(undefined);
         this.aoBlockX = x;
@@ -293,6 +309,7 @@ export default class BlockRenderer {
             this.clearBlockRotation();
         }
 
+        this.paintTint = previousTint;
         this.aoBlockX = NaN;
     }
 
@@ -553,6 +570,18 @@ export default class BlockRenderer {
     }
 
     renderParts(world, parts, x, y, z, respectFaces = false, cullHidden = false, multipartBlock = null, ambientOcclusion = false) {
+        // Parts are drawn on behalf of the cell they belong to, so the cell's
+        // paint covers all of them.
+        const previousTint = this.paintTint;
+        this.paintTint = this.getPaintTint(world, x, y, z);
+        try {
+            this.renderPartsTinted(world, parts, x, y, z, respectFaces, cullHidden, multipartBlock, ambientOcclusion);
+        } finally {
+            this.paintTint = previousTint;
+        }
+    }
+
+    renderPartsTinted(world, parts, x, y, z, respectFaces = false, cullHidden = false, multipartBlock = null, ambientOcclusion = false) {
         let resolvedParts = this.resolveParts(parts);
         const blockData = this.getBlockDataAt(world, x, y, z);
 
@@ -829,6 +858,12 @@ export default class BlockRenderer {
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
 
         const lightLevel = world === null ? 15 : this.getEffectiveLightLevel(world, x, y + 0.9, z);
         const brightness = 0.9 / 15.0 * lightLevel + 0.1;
@@ -1065,6 +1100,12 @@ export default class BlockRenderer {
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
 
         if (!ambientOcclusion) {
             let level;
@@ -1119,6 +1160,12 @@ export default class BlockRenderer {
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
 
         if (world === null) {
             this.tessellator.setColor(red, green, blue);

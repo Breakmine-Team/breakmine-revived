@@ -1,5 +1,6 @@
 import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
+import PaintPalette from '../client/world/block/PaintPalette.js';
 
 // Contraptions are simulated by the clients and only reported to the server.
 // The server keeps the latest reported cells and pose, hands them out to players
@@ -35,6 +36,7 @@ function sanitizeCells(value) {
         const z = Math.trunc(cell.z);
         const id = Math.trunc(cell.id);
         const rawData = Math.trunc(Number(cell.data));
+        const rawPaint = Math.trunc(Number(cell.paint));
 
         if (![x, y, z, id].every((value) => Number.isInteger(value))) return null;
         if (id <= 0 || id > 4096) return null;
@@ -48,7 +50,11 @@ function sanitizeCells(value) {
             y: y,
             z: z,
             id: id,
-            data: Number.isInteger(rawData) ? Math.max(0, Math.min(15, rawData)) : 0
+            data: Number.isInteger(rawData) ? Math.max(0, Math.min(15, rawData)) : 0,
+            // The palette index the cell was painted with; 0 is unpainted.
+            paint: Number.isInteger(rawPaint) && rawPaint > 0 && rawPaint < PaintPalette.size
+                ? rawPaint
+                : 0
         });
     }
 
@@ -246,7 +252,8 @@ function applyCellEdits(id, add, remove) {
             continue;
         }
 
-        if (state.cells[index].id !== cell.id || state.cells[index].data !== cell.data) {
+        if (state.cells[index].id !== cell.id || state.cells[index].data !== cell.data
+            || (state.cells[index].paint || 0) !== cell.paint) {
             state.cells[index] = cell;
             added.push(cell);
         }

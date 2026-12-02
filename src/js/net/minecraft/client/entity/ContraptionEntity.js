@@ -2,6 +2,7 @@ import Entity from "./Entity.js";
 import ContraptionBody from "../physics/ContraptionBody.js";
 import OffGridBlockField from "../render/OffGridBlockField.js";
 import Block from "../world/block/Block.js";
+import PaintPalette from "../world/block/PaintPalette.js";
 import BlockBoatCore from "../world/block/type/BlockBoatCore.js";
 import BlockBalancer from "../world/block/type/BlockBalancer.js";
 import BlockTire from "../world/block/type/BlockTire.js";
@@ -112,7 +113,8 @@ export default class ContraptionEntity extends Entity {
             y: block.y,
             z: block.z,
             id: block.id,
-            data: block.data || 0
+            data: block.data || 0,
+            paint: ContraptionEntity.normalizeCellPaint(block.paint)
         }));
         this.boatCores = this.findBoatCores(this.cells);
         this.balancers = this.findBalancers(this.cells);
@@ -226,6 +228,13 @@ export default class ContraptionEntity extends Entity {
         return { x: x / mass, y: y / mass, z: z / mass };
     }
 
+    // The paint a cell carries, as a palette index. 0 is an unpainted cell,
+    // which is also how the world stores a stripped one.
+    static normalizeCellPaint(value) {
+        const index = Math.trunc(Number(value) || 0);
+        return index > 0 && index < PaintPalette.size && !PaintPalette.isUndyed(index) ? index : 0;
+    }
+
     // Build a contraption from a reported state. A body restored from a save is
     // simulated on this client, a live one from another client is only replayed.
     static fromNetworkState(minecraft, world, state, remote = true) {
@@ -249,7 +258,14 @@ export default class ContraptionEntity extends Entity {
                 return null;
             }
 
-            cells.push({x: x, y: y, z: z, id: id, data: Math.max(0, Math.min(15, data))});
+            cells.push({
+                x: x,
+                y: y,
+                z: z,
+                id: id,
+                data: Math.max(0, Math.min(15, data)),
+                paint: ContraptionEntity.normalizeCellPaint(cell.paint)
+            });
         }
 
         if (!ContraptionEntity.isFiniteVector(state.center) || !ContraptionEntity.isFiniteVector(state.pos)) {
@@ -363,7 +379,8 @@ export default class ContraptionEntity extends Entity {
                 y: cell.y,
                 z: cell.z,
                 typeId: cell.id,
-                data: cell.data
+                data: cell.data,
+                paint: cell.paint || 0
             })),
             { x: 0, y: 0, z: 0 },
             { x: 0, y: 0, z: 0 },
@@ -1594,7 +1611,8 @@ export default class ContraptionEntity extends Entity {
             y: cell.y,
             z: cell.z,
             id: cell.typeId,
-            data: cell.data || 0
+            data: cell.data || 0,
+            paint: cell.paint || 0
         }));
 
         if (cells.length === 0) {
@@ -1658,8 +1676,16 @@ export default class ContraptionEntity extends Entity {
         const add = [];
         for (const cell of after) {
             const old = beforeAt.get(keyOf(cell));
-            if (old === undefined || old.id !== cell.id || (old.data || 0) !== (cell.data || 0)) {
-                add.push({x: cell.x, y: cell.y, z: cell.z, id: cell.id, data: cell.data || 0});
+            if (old === undefined || old.id !== cell.id || (old.data || 0) !== (cell.data || 0)
+                || (old.paint || 0) !== (cell.paint || 0)) {
+                add.push({
+                    x: cell.x,
+                    y: cell.y,
+                    z: cell.z,
+                    id: cell.id,
+                    data: cell.data || 0,
+                    paint: cell.paint || 0
+                });
             }
         }
 
@@ -1724,8 +1750,51 @@ export default class ContraptionEntity extends Entity {
 
                 const data = Math.max(0, Math.min(15, Math.trunc(Number(cell.data) || 0)));
                 this.field.applyWrite(x, y, z, id, data, true);
+
+                // A cell that already existed keeps its own color, so the
+                // reported one is written over it; 0 strips the paint.
+                const paint = ContraptionEntity.normalizeCellPaint(cell.paint);
+                this.field.setCellTint(x, y, z, paint);
+
+                const known = this.cells.find((entry) =>
+                    entry.x === x && entry.y === y && entry.z === z);
+                if (known !== undefined) {
+                    known.paint = paint;
+                }
             }
         }
+    }
+
+    // The brush painted one cell of this hull. The field already draws it; the
+    // cell list and the server's copy of it carry the color, so it survives a
+    // reload and shows up for everybody else. A body this client only replays
+    // does not report anything, because the server follows the simulator.
+    cellPainted(x, y, z) {
+        if (this.field === null || this.remote) {
+            return;
+        }
+
+        const cell = this.cells.find((entry) => entry.x === x && entry.y === y && entry.z === z);
+        if (cell === undefined) {
+            return;
+        }
+
+        const fieldCell = this.field.cells.get(x + "," + y + "," + z);
+        cell.paint = fieldCell ? (fieldCell.paint || 0) : 0;
+
+        this.sendToServer({
+            type: "contraption:cell",
+            id: this.syncId,
+            add: [{
+                x: x,
+                y: y,
+                z: z,
+                id: cell.id,
+                data: cell.data || 0,
+                paint: cell.paint
+            }],
+            remove: []
+        });
     }
 
     // Puts the machine back on the block grid and removes the body. The cells
@@ -1777,7 +1846,8 @@ export default class ContraptionEntity extends Entity {
                 y: cell.y + shift.y,
                 z: cell.z + shift.z,
                 id: cell.id,
-                data: data
+                data: data,
+                paint: cell.paint || 0
             };
         });
 
@@ -1794,6 +1864,20 @@ export default class ContraptionEntity extends Entity {
                 world.setBlockDataAt(block.x, block.y, block.z, block.data);
             }
             this.sendBlockPlacement(block.x, block.y, block.z, block.id, block.data);
+
+            // The paint comes off the hull with the block. Setting the block
+            // cleared whatever color stood at that spot, so the cell's color is
+            // put back and reported again, where the server keeps it.
+            if (block.paint) {
+                world.setBlockTint(block.x, block.y, block.z, block.paint);
+                this.sendToServer({
+                    type: "paint",
+                    x: block.x,
+                    y: block.y,
+                    z: block.z,
+                    color: block.paint
+                });
+            }
         }
 
         world.removeEntityById(this.id);
@@ -1934,7 +2018,8 @@ export default class ContraptionEntity extends Entity {
                 y: cell.y,
                 z: cell.z,
                 id: cell.id,
-                data: cell.data || 0
+                data: cell.data || 0,
+                paint: cell.paint || 0
             })),
             center: {
                 x: round(this.center.x),

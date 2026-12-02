@@ -119,14 +119,22 @@ export default class BlockAssembler extends Block {
             ? world.getBlockDataAt(x, y, z)
             : 0) | BlockAssembler.RUNNING_BIT) & 0xF;
 
+        // Paint belongs to the block that was painted, so the color each block
+        // had in the world goes into the machine with it.
+        const paintAt = (blockX, blockY, blockZ) =>
+            typeof world.getBlockTintIndex === "function"
+                ? world.getBlockTintIndex(blockX, blockY, blockZ)
+                : 0;
+
         const cells = [
-            { x: x, y: y, z: z, id: this.id, data: assemblerData },
+            { x: x, y: y, z: z, id: this.id, data: assemblerData, paint: paintAt(x, y, z) },
             ...blocks.map((block) => ({
                 x: block.x,
                 y: block.y,
                 z: block.z,
                 id: block.id,
-                data: block.data
+                data: block.data,
+                paint: paintAt(block.x, block.y, block.z)
             }))
         ];
 

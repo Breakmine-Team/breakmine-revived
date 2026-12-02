@@ -38,6 +38,7 @@ export default class NetworkPlayHandler extends PacketHandler {
         this.minecraft.serverEntityId = packet.entityId;
         let world = new WorldClient(this.minecraft);
         world.setWorldType(packet.worldType);
+        world.dimension = packet.dimension ?? 0;
         this.minecraft.worldLoadPromise = this.minecraft.loadWorld(world);
         this.minecraft.ingameOverlay.chatOverlay.clearChat();
 
@@ -50,6 +51,7 @@ export default class NetworkPlayHandler extends PacketHandler {
             if (this.networkManager.isConnected()) {
                 this.networkManager.sendJson({type: 'ragdoll:request'});
                 this.networkManager.sendJson({type: 'contraption:request'});
+                this.networkManager.sendJson({type: 'paint:request'});
             }
         });
 

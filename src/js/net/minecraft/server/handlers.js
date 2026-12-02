@@ -1092,7 +1092,12 @@ function handleBlockPlacement(player, buffer, offset) {
             const liquidInto = isLiquidBlockId(existingId)
                 && !!newBlock && typeof newBlock.isLiquid === 'function' && newBlock.isLiquid();
 
-            if (!replaceable || liquidInto) {
+            // The Road Builder builds a road by replacing the ground it crosses,
+            // so pavement is allowed to overwrite an occupied cell. Rejecting it
+            // like any other block undid every road block the client predicted.
+            const laysPavement = heldBlock.isPavement === true || heldBlock.isPavementSlope === true;
+
+            if ((!replaceable || liquidInto) && !laysPavement) {
                 sendBlockChange(player.ws, placeX, placeY, placeZ,
                     (existingId << 4) | (getBlockMetadata(placeX, placeY, placeZ) & 0xF));
                 return;

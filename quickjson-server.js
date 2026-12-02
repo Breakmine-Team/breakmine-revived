@@ -2,11 +2,11 @@
 /*
  * QuickJSON server - a deliberately tiny JsonMultiplayer server.
  *
- * Supports only: breaking and placing blocks, chat, and seeing other players.
- * It keeps no world file, no accounts and no inventory. The flat world is
- * described with the QuickJSON "terrain" message so the client generates
- * chunks locally instead of downloading them; block edits live in memory until
- * the process stops.
+ * Supports only: breaking and placing blocks, painting, chat, and seeing other
+ * players. It keeps no world file, no accounts and no inventory. The flat world
+ * is described with the QuickJSON "terrain" message so the client generates
+ * chunks locally instead of downloading them; block edits and paint live in
+ * memory until the process stops.
  *
  *   node quickjson-server.js [port]     (default 25565)
  *
@@ -26,6 +26,10 @@ const TERRAIN_LAYERS = [                     // applied top to bottom by baseBlo
     { from: 9, to: 9, block: 2 }             // grass
 ];
 const SPAWN = { x: 0.5, y: 10, z: 0.5 };     // standing on the grass at y = 9
+
+// Pavement ids laid by the Road Builder (black/white, flat/slope). The tool
+// replaces the ground it crosses, so these may overwrite an occupied cell.
+const PAVEMENT_BLOCKS = new Set([318, 320, 323, 325]);
 const JOIN_TIME = 6000;
 const KEEP_ALIVE_MS = 15000;
 
@@ -39,8 +43,11 @@ const FACES = [
     [1, 0, 0]    // 5 east
 ];
 
+const MAX_PALETTE_INDEX = 18; // 16 hues + black + grey; 0 is white and strips paint
+
 const players = new Map();   // ws -> player
 const edits = new Map();     // "x,y,z" -> block state (id << 4 | metadata)
+const paints = new Map();    // "x,y,z" -> palette color index
 let nextEid = 2;
 let nextKeepAlive = 1;
 
@@ -50,6 +57,15 @@ function baseBlockId(y) {
         if (y >= layer.from && y <= layer.to) return layer.block;
     }
     return 0;                // air
+}
+
+function paintTints() {
+    const tints = [];
+    for (const [key, color] of paints) {
+        const [x, y, z] = key.split(",");
+        tints.push({ dimension: 0, x: Number(x), y: Number(y), z: Number(z), color: color });
+    }
+    return tints;
 }
 
 function blockStateAt(x, y, z) {
@@ -119,6 +135,7 @@ function join(player) {
     });
     send(player.ws, { type: "spawnPosition", x: 0, y: SPAWN.y, z: 0 });
     send(player.ws, { type: "time", time: JOIN_TIME });
+    send(player.ws, { type: "paintTints", tints: paintTints() });
     send(player.ws, {
         type: "position",
         x: SPAWN.x,
@@ -217,6 +234,7 @@ function handleMessage(player, raw) {
             if (blockStateAt(x, y, z) === 0) return;
 
             edits.set(x + "," + y + "," + z, 0);
+            paints.delete(x + "," + y + "," + z);
             broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: 0 });
             return;
         }
@@ -251,7 +269,7 @@ function handleMessage(player, raw) {
             }
 
             const existing = blockStateAt(x, y, z);
-            if (existing !== 0) {
+            if (existing !== 0 && !PAVEMENT_BLOCKS.has(blockId)) {
                 // Occupied: tell the client what is really there.
                 send(player.ws, { type: "blockChange", x: x, y: y, z: z, blockState: existing });
                 return;
@@ -259,7 +277,37 @@ function handleMessage(player, raw) {
 
             const state = (blockId << 4) | metadata;
             edits.set(x + "," + y + "," + z, state);
+            paints.delete(x + "," + y + "," + z);
             broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: state });
+            return;
+        }
+
+        case "paint": {
+            if (!player.alive) return;
+
+            const x = Math.floor(Number(message.x));
+            const y = Math.floor(Number(message.y));
+            const z = Math.floor(Number(message.z));
+            const color = Math.floor(Number(message.color));
+
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+            if (y < 0 || y > MAX_BUILD_Y) return;
+            if (blockStateAt(x, y, z) === 0) return;
+            if (!Number.isFinite(color) || color < 0 || color > MAX_PALETTE_INDEX) return;
+
+            const key = x + "," + y + "," + z;
+            if (color === 0) {
+                paints.delete(key);
+            } else {
+                paints.set(key, color);
+            }
+            broadcast({ type: "paint", dimension: 0, x: x, y: y, z: z, color: color });
+            return;
+        }
+
+        case "paint:request": {
+            if (!player.alive) return;
+            send(player.ws, { type: "paintTints", tints: paintTints() });
             return;
         }
 

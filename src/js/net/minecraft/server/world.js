@@ -7,6 +7,7 @@ import * as worldGen from './WorldGen.js';
 import { SubChunkStore, SECTION_DATA_BYTES } from './SubChunkStore.js';
 import { loadRagdolls, saveRagdolls } from './ragdolls.js';
 import { loadContraptions, saveContraptions } from './contraptions.js';
+import { loadPaintTints, savePaintTints, clearPaintTint, hasPaintTints } from './paintTints.js';
 
 const log = Logger;
 
@@ -433,6 +434,7 @@ function initWorld(worldName = 'main') {
     // the binary world file, so the format did not have to change.
     loadRagdolls(worldDir);
     loadContraptions(worldDir);
+    loadPaintTints(worldDir);
 
     const worldFile = getWorldFile(worldName);
 
@@ -492,6 +494,7 @@ function saveWorld() {
 
     saveRagdolls(worldDir);
     saveContraptions(worldDir);
+    savePaintTints(worldDir);
 
     saveDimensionFile(netherChunks, path.join(worldDir, 'world_nether.bin'), netherTime);
     saveDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin'), bobTime);
@@ -573,6 +576,13 @@ function addWorldChange(x, y, z, blockId, metadata = 0, dimension = activeDimens
     const clampedX = Math.max(-2147483648, Math.min(2147483647, x));
     const clampedZ = Math.max(-2147483648, Math.min(2147483647, z));
     const blockState = (blockId << 4) | (metadata & 0xF);
+    // Paint belongs to the block that was there, so a different block in the
+    // cell goes back to its own colors. A block that only changes its state
+    // keeps the paint, the same way the client keeps it.
+    if (hasPaintTints()
+        && (blockId === 0 || blockId !== getBlockAt(clampedX, clampedY, clampedZ, dimension))) {
+        clearPaintTint(clampedX, clampedY, clampedZ, dimension);
+    }
     return getDimensionStore(dimension).writeBlockState(clampedX, clampedY, clampedZ, blockState);
 }
 

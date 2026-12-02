@@ -157,8 +157,9 @@ Face values and the offset they add to the clicked block:
 | `5` | east | `(1, 0, 0)` |
 
 The server decides whether the placement is legal, applies it, and broadcasts
-`blockChange` (section 5.8). The example server places only into air, rejects
-`blockId` outside `1`–`255`, and caps metadata at `15`.
+`blockChange` (section 5.8). The example server places only into air (except
+for the pavement blocks the Road Builder lays over the ground it crosses),
+rejects `blockId` outside `1`–`255`, and caps metadata at `15`.
 
 ### 4.7 `dig`
 
@@ -433,6 +434,8 @@ want the matching feature.
 | server → client | `inventory` | `{ inventory }` |
 | server → client | `blockInventories` | `{ inventories: [{ key, state }] }` |
 | server → client | `blockInventory` | `{ key, inventory }` |
+| server → client | `paintTints` | `{ tints: [{ dimension, x, y, z, color }] }`; answer to `paint:request` |
+| server → client | `paint` | `{ dimension, x, y, z, color }`; one painted cell (`color` is a palette index, `0` strips it) |
 | server → client | `dimension` | `{ dimension, worldType }` |
 | server → client | `cape:state` | `{ username, cape }` (cape as data URL or `null`) |
 | server → client | `cctv:state` | `{ camera }` (`{ x, y, z }` or `null`) |
@@ -441,6 +444,8 @@ want the matching feature.
 | server → client | `voice` | Voice chat relay |
 | client → server | `inventory` | `{ inventory }` |
 | client → server | `blockInventory` | `{ key, inventory }` |
+| client → server | `paint` | `{ x, y, z, color }` |
+| client → server | `paint:request` | Ask for every painted cell in the world |
 | client → server | `health` | `{ health }` |
 | client → server | `gamemode` | `{ gamemode, flying }` |
 | client → server | `death` | Death message for the chat feed |

@@ -303,6 +303,9 @@ export default class NetworkManager {
                 const world = this.minecraft?.world;
                 const previousType = world ? world.worldType : null;
                 if (world) {
+                    // Paint is stored per dimension, so the meshes that are about
+                    // to be rebuilt read the colors of the dimension entered.
+                    world.dimension = payload.dimension ?? 0;
                     world.clearChunks();
 
                     const provider = typeof world.getChunkProvider === 'function' ? world.getChunkProvider() : null;
@@ -374,6 +377,17 @@ export default class NetworkManager {
                     inventory.applyNetworkState(payload.inventory);
                     world.blockInventories.set(payload.key, inventory);
                 }
+            } else if (payload.type === 'paintTints' && this.minecraft?.world) {
+                const world = this.minecraft.world;
+                for (const entry of Array.isArray(payload.tints) ? payload.tints : []) {
+                    if (!entry || typeof entry !== 'object') {
+                        continue;
+                    }
+                    world.setBlockTint(entry.x, entry.y, entry.z, entry.color, entry.dimension ?? 0);
+                }
+            } else if (payload.type === 'paint' && this.minecraft?.world) {
+                this.minecraft.world.setBlockTint(payload.x, payload.y, payload.z, payload.color,
+                    payload.dimension ?? 0);
             } else if (payload.type === 'health') {
                 const player = this.minecraft?.player;
                 if (player) {
