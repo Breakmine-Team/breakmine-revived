@@ -172,6 +172,7 @@ import BlockTurntable from "./type/BlockTurntable.js";
 import BlockCctvCamera from "./type/BlockCctvCamera.js";
 import ItemCctvViewer from "./type/ItemCctvViewer.js";
 import ItemCompass from "./type/ItemCompass.js";
+import ItemRope from "./type/ItemRope.js";
 
 export class BlockRegistry {
 
@@ -880,6 +881,7 @@ export class BlockRegistry {
         BlockRegistry.ITEM_CCTV_VIEWER = new ItemCctvViewer(407, 'spyglass', 'CCTV Viewer');
         BlockRegistry.ITEM_COMPASS = new ItemCompass(499);
         BlockRegistry.PUSH_BLOCK = new BlockPushBlock(422, 0);
+        BlockRegistry.ROPE = new ItemRope(562, 0, "Rope");
 
         BlockRegistry.ASSEMBLER = new BlockAssembler(523, 0);
         BlockRegistry.BOAT_CORE = new BlockBoatCore(524, 0);

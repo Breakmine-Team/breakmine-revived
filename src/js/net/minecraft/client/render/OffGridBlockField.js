@@ -1024,7 +1024,10 @@ export default class OffGridBlockField {
             region.meshes = [];
             region.rotatingMeshes = [];
         } else {
-            region = { group: new THREE.Object3D(), meshes: [], rotatingMeshes: [] };
+            region = {
+                group: new THREE.Object3D(), meshes: [], rotatingMeshes: [],
+                rx, ry, rz
+            };
             this.regions.set(regionKey, region);
             this.group.add(region.group);
         }
@@ -1206,6 +1209,42 @@ export default class OffGridBlockField {
         this.group.updateMatrixWorld(true);
     }
 
+    // Hide the parts of the field whose chunk is no longer drawn. A contraption
+    // can sit outside the camera's chunk range, and drawing its baked meshes
+    // there costs the same as drawing a chunk that was already culled.
+    updateVisibility(worldRenderer) {
+        if (!worldRenderer || typeof worldRenderer.isChunkVisibleAt !== "function") {
+            return;
+        }
+
+        for (const region of this.regions.values()) {
+            region.group.visible = this.regionInVisibleChunk(region, worldRenderer);
+        }
+    }
+
+    regionInVisibleChunk(region, worldRenderer) {
+        const rx = Number.isFinite(region.rx) ? region.rx : 0;
+        const ry = Number.isFinite(region.ry) ? region.ry : 0;
+        const rz = Number.isFinite(region.rz) ? region.rz : 0;
+
+        // A turned or moving field no longer lines up with the world grid, so
+        // check where its eight corners actually ended up instead of assuming
+        // the local region origin is still its world position.
+        for (let corner = 0; corner < 8; corner++) {
+            const point = this.localToWorld({
+                x: rx + ((corner & 1) ? 16 : 0),
+                y: ry + ((corner & 2) ? 16 : 0),
+                z: rz + ((corner & 4) ? 16 : 0)
+            });
+
+            if (worldRenderer.isChunkVisibleAt(point.x, point.z)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Re-bake every region from its cells. Sky light is baked into the vertex
     // colours, so a field whose blocks stand out in the world has to be rebuilt
     // like a chunk section when the time of day changes the light.
@@ -1240,6 +1279,12 @@ export default class OffGridBlockField {
         const radians = Math.PI / 180;
 
         for (const region of this.regions.values()) {
+            // A hidden region is outside the visible chunks, so its spinning
+            // parts would never be drawn either.
+            if (region.group.visible === false) {
+                continue;
+            }
+
             for (const mesh of region.rotatingMeshes || []) {
                 const info = mesh.userData.rotatingBlock;
                 if (!info) continue;

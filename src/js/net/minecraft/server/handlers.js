@@ -3,6 +3,7 @@ import { readLongBE } from './binary.js';
 import { readVarInt, readString, broadcast, ensureReadable, MalformedPacketError } from './protocol.js';
 import { addPlayer, removePlayer, getPlayers, updatePosition, loadPlayerData, findPlayerByUsername, normalizeInventoryState, savePlayerData, isSpectator, isSuperOp } from './players.js';
 import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { removeRopesAt } from './ropes.js';
 import { addItemEntity, removeItemEntity, getItemEntity, getAllItemEntities } from './entities.js';
 import { handleCommand } from './commands.js';
 import {
@@ -871,6 +872,20 @@ function handlePlayerDigging(player, buffer, offset) {
         addWorldChange(x, y, z, blockId);
         clearBlockRadio(player.dimension ?? 0, x, y, z);
 
+        // A rope tied to the broken block has nothing left to hold it up.
+        const removedRopes = removeRopesAt(player.dimension ?? 0, x, y, z);
+        if (removedRopes.length > 0) {
+            const ropePlayers = getPlayers();
+            for (const rope of removedRopes) {
+                const message = JSON.stringify({ type: 'rope:remove', id: rope.id });
+                for (const p of ropePlayers.values()) {
+                    if (p.ws.readyState === 1) {
+                        p.ws.send(message);
+                    }
+                }
+            }
+        }
+
         deleteBlockInventory(`${x},${y},${z}`);
 
         const prevBlock = Block.getById(prevBlockId);
@@ -1637,6 +1652,7 @@ export {
     handlePushBlock,
     cleanupPlayerChunks,
     respawnPlayer,
+    safeSaveWorld,
     flushSaveWorld,
     broadcastPlayerEquipment,
     lightPortal

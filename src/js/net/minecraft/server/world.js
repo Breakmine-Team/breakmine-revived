@@ -8,6 +8,7 @@ import { SubChunkStore, SECTION_DATA_BYTES } from './SubChunkStore.js';
 import { loadRagdolls, saveRagdolls } from './ragdolls.js';
 import { loadContraptions, saveContraptions } from './contraptions.js';
 import { loadPaintTints, savePaintTints, clearPaintTint, hasPaintTints } from './paintTints.js';
+import { loadRopes, saveRopes } from './ropes.js';
 
 const log = Logger;
 
@@ -435,6 +436,7 @@ function initWorld(worldName = 'main') {
     loadRagdolls(worldDir);
     loadContraptions(worldDir);
     loadPaintTints(worldDir);
+    loadRopes(worldDir);
 
     const worldFile = getWorldFile(worldName);
 
@@ -495,6 +497,7 @@ function saveWorld() {
     saveRagdolls(worldDir);
     saveContraptions(worldDir);
     savePaintTints(worldDir);
+    saveRopes(worldDir);
 
     saveDimensionFile(netherChunks, path.join(worldDir, 'world_nether.bin'), netherTime);
     saveDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin'), bobTime);

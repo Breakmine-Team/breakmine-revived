@@ -1,7 +1,7 @@
 import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
 import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
-import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
+import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
 import { tickMobSpawning } from './mobs.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
@@ -13,6 +13,8 @@ import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll,
 import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
 import { setPaintTint, listPaintTints } from './paintTints.js';
+import Rope from '../util/Rope.js';
+import { addRope, getRope, removeRope, listRopes } from './ropes.js';
 import getServerWorld from './World.js';
 import config from './config.js';
 import * as protocol from './protocol.js';
@@ -62,6 +64,85 @@ function handlePaintMessage(player, payload) {
     if (entry === null) return;
 
     broadcastPaint(entry);
+}
+
+// Ropes are world data, not blocks. The server validates both endpoints and
+// broadcasts the canonical connection so every client draws the same line.
+function broadcastRope(rope) {
+    const message = JSON.stringify({ type: 'rope:add', rope });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function broadcastRopeRemoved(id) {
+    const message = JSON.stringify({ type: 'rope:remove', id });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function sendRopes(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    target.ws.send(JSON.stringify({ type: 'ropes', ropes: listRopes() }));
+}
+
+function isWithinRopeReach(player, x, y, z) {
+    if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) || !Number.isFinite(player.z)) {
+        return false;
+    }
+
+    const dx = x + 0.5 - player.x;
+    const dy = y + 0.5 - player.y;
+    const dz = z + 0.5 - player.z;
+    return dx * dx + dy * dy + dz * dz <= 64;
+}
+
+function handleRopeAddMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const dimension = player.dimension ?? 0;
+    const source = payload && typeof payload.rope === 'object' ? payload.rope : payload;
+    const rope = Rope.normalize({ ...source, dimension });
+    if (rope === null) return;
+
+    if (getBlockAt(rope.x1, rope.y1, rope.z1, dimension) === 0
+        || getBlockAt(rope.x2, rope.y2, rope.z2, dimension) === 0) {
+        return;
+    }
+
+    if (!isWithinRopeReach(player, rope.x1, rope.y1, rope.z1)
+        || !isWithinRopeReach(player, rope.x2, rope.y2, rope.z2)) {
+        return;
+    }
+
+    const added = addRope(rope);
+    if (added === null) return;
+
+    safeSaveWorld();
+    broadcastRope(added);
+}
+
+function handleRopeRemoveMessage(player, payload) {
+    if (!player || !payload || payload.id === undefined) return;
+
+    const rope = getRope(payload.id);
+    if (rope === null) return;
+
+    // Cutting only needs the player at one end; the other end can be far away.
+    if (!isWithinRopeReach(player, rope.x1, rope.y1, rope.z1)
+        && !isWithinRopeReach(player, rope.x2, rope.y2, rope.z2)) {
+        return;
+    }
+
+    if (!removeRope(rope.id)) return;
+
+    safeSaveWorld();
+    broadcastRopeRemoved(rope.id);
 }
 
 // Ragdolls are simulated by one client and reported to the server, which keeps
@@ -612,6 +693,12 @@ export function onConnection(ws, req) {
                     setBlockInventory(blockKey, payload.inventory);
                     saveWorld();
                 }
+            } else if (payload && payload.type === 'rope:add') {
+                handleRopeAddMessage(player, payload);
+            } else if (payload && payload.type === 'rope:remove') {
+                handleRopeRemoveMessage(player, payload);
+            } else if (payload && payload.type === 'rope:request') {
+                sendRopes(player);
             } else if (payload && payload.type === 'paint') {
                 handlePaintMessage(player, payload);
             } else if (payload && payload.type === 'paint:request') {

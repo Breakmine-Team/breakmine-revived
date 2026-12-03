@@ -17,6 +17,7 @@ import GuiFunctions from "../gui/screens/GuiFunctions.js";
 import SignTextRenderer from "./SignTextRenderer.js";
 import WeatherRenderer from "./WeatherRenderer.js";
 import BlockAnimationRenderer from "./BlockAnimationRenderer.js";
+import RopeRenderer from "./RopeRenderer.js";
 
 
 
@@ -284,6 +285,9 @@ export default class WorldRenderer {
         this.weatherRenderer = new WeatherRenderer(minecraft);
         this.scene.add(this.weatherRenderer.mesh);
 
+        this.ropeRenderer = new RopeRenderer(this);
+        this.scene.add(this.ropeRenderer.group);
+
         this.equippedProgress = 0;
         this.prevEquippedProgress = 0;
         this.itemToRender = new ItemStack(0, 0);
@@ -513,6 +517,8 @@ export default class WorldRenderer {
         this.updateChunkMeshing();
         const offGridFields = this.interpolateOffGridFields(partialTicks);
         this.renderChunks(cameraChunkX, cameraChunkZ);
+        this.updateOffGridVisibility();
+        this.ropeRenderer.update(this.minecraft.world);
         this.updateChunkBoundaryLines(cameraChunkX, cameraChunkZ);
 
         this.emitRenderHook('renderSky', { partialTicks });
@@ -635,6 +641,12 @@ export default class WorldRenderer {
         const world = this.minecraft.world;
         for (const field of world ? world.getOffGridFields() : []) {
             for (const region of field.regions.values()) {
+                // Regions outside the visible chunks are hidden before this
+                // pass, so their translucent meshes are not batched either.
+                if (region.group.visible === false) {
+                    continue;
+                }
+
                 for (const child of region.group.children) {
                     if (child.isMesh && child.userData.isTranslucent) {
                         this.translucentBatcher.addMesh(child);
@@ -1413,6 +1425,50 @@ export default class WorldRenderer {
                 if (chunk.loaded) {
                     chunk.unload();
                 }
+            }
+        }
+    }
+
+    // A chunk is visible when the chunk pass inside the render distance has
+    // turned it on. Off-grid geometry asks this instead of drawing everything
+    // it owns, which kept contraptions and inspector ghosts alive far outside
+    // the loaded world.
+    isChunkVisibleAt(x, z) {
+        const world = this.minecraft.world;
+        if (!world || typeof world.getChunkProvider !== "function") {
+            return false;
+        }
+
+        const chunkX = Math.floor(x) >> 4;
+        const chunkZ = Math.floor(z) >> 4;
+        if (typeof world.chunkExists === "function" && !world.chunkExists(chunkX, chunkZ)) {
+            return false;
+        }
+
+        const provider = world.getChunkProvider();
+        if (!provider || typeof provider.getChunkAt !== "function") {
+            return false;
+        }
+
+        const chunk = provider.getChunkAt(chunkX, chunkZ);
+        return !!(chunk && chunk.group && chunk.group.visible);
+    }
+
+    updateOffGridVisibility() {
+        const world = this.minecraft.world;
+
+        const ghostRenderer = this.minecraft.offGridBlockRenderer;
+        if (ghostRenderer && typeof ghostRenderer.updateVisibility === "function") {
+            ghostRenderer.updateVisibility(world);
+        }
+
+        if (!world || typeof world.getOffGridFields !== "function") {
+            return;
+        }
+
+        for (const field of world.getOffGridFields()) {
+            if (field && typeof field.updateVisibility === "function") {
+                field.updateVisibility(this);
             }
         }
     }
@@ -2553,6 +2609,12 @@ export default class WorldRenderer {
         this.blockPreviewGroup.visible = false;
         if (this.weatherRenderer && !this.scene.children.includes(this.weatherRenderer.mesh)) {
             this.scene.add(this.weatherRenderer.mesh);
+        }
+        if (this.ropeRenderer) {
+            this.ropeRenderer.clear();
+            if (!this.scene.children.includes(this.ropeRenderer.group)) {
+                this.scene.add(this.ropeRenderer.group);
+            }
         }
         if (!this.overlay.children.includes(this.blockBreakMesh)) {
             this.overlay.add(this.blockBreakMesh);

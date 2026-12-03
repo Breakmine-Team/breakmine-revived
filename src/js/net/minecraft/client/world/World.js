@@ -9,6 +9,7 @@ import EnumBlockFace from "../../util/EnumBlockFace.js";
 import Vector3 from "../../util/Vector3.js";
 import Vector4 from "../../util/Vector4.js";
 import MetadataChunkBlock from "../../util/MetadataChunkBlock.js";
+import Rope from "../../util/Rope.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 import ContainerFurnace from "../inventory/container/ContainerFurnace.js";
 import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
@@ -72,6 +73,12 @@ export default class World {
         // copies of its texture.
         this.paintTints = new Map();
         this.dimension = 0;
+
+        // Rope connections from both ends: the server stores the authoritative
+        // list, but the client keeps every dimension's ropes so a dimension
+        // change does not need a new request.
+        this.ropes = new Map();
+        this.ropeVersion = 0;
 
         this.offGridField = null;
         this.extraOffGridFields = [];
@@ -1355,6 +1362,55 @@ export default class World {
             && dimension === this.dimension) {
             this.onBlockChanged(x, y, z);
         }
+    }
+
+    setRopes(list) {
+        this.ropes.clear();
+        for (const entry of Array.isArray(list) ? list : []) {
+            const rope = Rope.normalize(entry);
+            if (rope !== null) {
+                this.ropes.set(rope.id, rope);
+            }
+        }
+        this.ropeVersion++;
+    }
+
+    addRope(entry) {
+        const rope = Rope.normalize(entry);
+        if (rope === null) {
+            return false;
+        }
+
+        if (this.ropes.has(rope.id)) {
+            return true;
+        }
+
+        this.ropes.set(rope.id, rope);
+        this.ropeVersion++;
+        return true;
+    }
+
+    removeRope(id) {
+        if (!this.ropes.delete(String(id))) {
+            return false;
+        }
+
+        this.ropeVersion++;
+        return true;
+    }
+
+    getRopesAttachedTo(dimension, x, y, z) {
+        const attached = [];
+        for (const rope of this.ropes.values()) {
+            if (rope.dimension !== dimension) continue;
+
+            const first = rope.x1 === x && rope.y1 === y && rope.z1 === z;
+            const second = rope.x2 === x && rope.y2 === y && rope.z2 === z;
+            if (first || second) {
+                attached.push(rope);
+            }
+        }
+        return attached;
     }
 
     getChunkSectionAt(chunkX, layerY, chunkZ) {

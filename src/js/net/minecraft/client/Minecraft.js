@@ -99,6 +99,7 @@ export default class Minecraft {
         this.savedEntitiesWorldKey = null;
         this.isConnectedToIntegratedServer = false;
         this.playerController = null;
+        this.ropeAnchor = null;
         this.serverRules = { allowTNT: true, allowLiquidFlow: true };
         this.fps = 0;
         this.maxFps = 0;
@@ -428,6 +429,7 @@ export default class Minecraft {
     async loadWorld(world) {
         this.miningTimer = 0;
         this.lastBlockPos = null;
+        this.ropeAnchor = null;
         this.musicManager.stopMusic();
 
         if (world === null) {
@@ -1011,6 +1013,10 @@ export default class Minecraft {
                 saveData.ragdolls = ragdolls;
             }
 
+            if (this.world.ropes && this.world.ropes.size > 0) {
+                saveData.ropes = Array.from(this.world.ropes.values());
+            }
+
             if (!isServerBacked) {
                 await this._saveWorldToDB(this.currentWorldKey, saveData);
             }
@@ -1089,6 +1095,10 @@ export default class Minecraft {
                         world.addEntity(ragdoll);
                     }
                 }
+            }
+
+            if (Array.isArray(saveData.ropes)) {
+                world.setRopes(saveData.ropes);
             }
         } catch (err) {
             console.error('Failed to load world save:', err);

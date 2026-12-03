@@ -388,6 +388,12 @@ export default class NetworkManager {
             } else if (payload.type === 'paint' && this.minecraft?.world) {
                 this.minecraft.world.setBlockTint(payload.x, payload.y, payload.z, payload.color,
                     payload.dimension ?? 0);
+            } else if (payload.type === 'ropes' && this.minecraft?.world) {
+                this.minecraft.world.setRopes(payload.ropes);
+            } else if (payload.type === 'rope:add' && this.minecraft?.world) {
+                this.minecraft.world.addRope(payload.rope);
+            } else if (payload.type === 'rope:remove' && this.minecraft?.world) {
+                this.minecraft.world.removeRope(payload.id);
             } else if (payload.type === 'health') {
                 const player = this.minecraft?.player;
                 if (player) {
