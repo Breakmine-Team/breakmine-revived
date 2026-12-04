@@ -359,7 +359,7 @@ export default class GuiMainMenu extends GuiScreen {
     initPanoramaRenderer() {
         this.scene = new THREE.Scene();
 
-        const useAltBg = true; 
+        const useAltBg = false; 
 
         let geometry = new THREE.BoxBufferGeometry(1, 1, 1);
         let materials = [

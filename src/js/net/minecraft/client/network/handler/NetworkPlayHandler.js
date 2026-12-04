@@ -13,6 +13,7 @@ import { applyOffGridState, applyOffGridUpdate } from "../../render/OffGridClien
 import ItemEntity from "../../entity/ItemEntity.js";
 import ItemStack from "../../item/ItemStack.js";
 import Block from "../../world/block/Block.js";
+import BlockRenderType from "../../../util/BlockRenderType.js";
 import BlockRadio from "../../world/block/type/BlockRadio.js";
 import { RADIO_SOURCE_BLOCK } from "../../../util/RadioConstants.js";
 
@@ -562,18 +563,43 @@ export default class NetworkPlayHandler extends PacketHandler {
     handleSignTextUpdate(packet) {
         let position = packet.getBlockPosition();
         let text = packet.getText();
+        const world = this.minecraft.world;
 
-        if (this.minecraft.world && this.minecraft.world.blockInventories) {
+        if (world && world.blockInventories) {
             const key = `${position.getX()},${position.getY()},${position.getZ()}`;
-            this.minecraft.world.blockInventories.set(key, { text: text });
+            world.blockInventories.set(key, { text: text });
 
-            if (this.minecraft.worldRenderer && this.minecraft.worldRenderer.signTextRenderer) {
-                this.minecraft.worldRenderer.signTextRenderer.updateSign(
-                    this.minecraft.world,
+            const renderer = this.minecraft.worldRenderer?.signTextRenderer;
+            if (renderer) {
+                // Sticky notes receive their text through the sign packet too,
+                // but draw it as a block label instead of a hanging sign board.
+                const block = Block.getById(world.getBlockAt(
                     position.getX(),
                     position.getY(),
                     position.getZ()
-                );
+                ));
+
+                if (block && block.getRenderType() === BlockRenderType.SIGN) {
+                    renderer.updateSign(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                } else {
+                    renderer.updateBlockLabel(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                }
+            }
+
+            // Sticky notes pick their texture from their text, so the section
+            // has to be meshed again for the written variant to show up.
+            if (typeof world.onBlockChanged === "function") {
+                world.onBlockChanged(position.getX(), position.getY(), position.getZ());
             }
         }
     }

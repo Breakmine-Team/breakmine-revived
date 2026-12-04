@@ -28,7 +28,7 @@ const commandHandler = new CommandHandler(null);
 
 
 const OP_ONLY_COMMANDS = new Set([
-    'tp', 'gamemode', 'heal', 'give', 'setblock', 'place', 'summon', 'util',
+    'tp', 'gamemode', 'heal', 'give', 'setblock', 'fill', 'place', 'summon', 'util',
     'offgridrenderer', 'ofr', 'ofrclear'
 ]);
 

@@ -104,6 +104,7 @@ import BlockMoldyBeans from "./type/BlockMoldyBeans.js";
 import BlockWire from "./type/BlockWire.js";
 import ItemBucketLava from "./type/ItemBucketLava.js";
 import BlockSign from "./type/BlockSign.js";
+import BlockStickyNote from "./type/BlockStickyNote.js";
 import BlockDoor from "./type/BlockDoor.js";
 import BlockBed from "./type/BlockBed.js";
 import ItemDoorPlacer from "./type/ItemDoorPlacer.js";
@@ -567,6 +568,7 @@ export class BlockRegistry {
         BlockRegistry.BEANS = new BlockBeans(78, 0);
         BlockRegistry.MOLDY_BEANS = new BlockMoldyBeans(79, 0);
         BlockRegistry.SIGN = new BlockSign(121, 0);
+        BlockRegistry.STICKY_NOTE = new BlockStickyNote(563, 0, "stickynote", "Sticky Note");
         BlockRegistry.LAVA = new BlockLava(55, 0);
         BlockRegistry.LOGIC = new BlockLogic(56, 0);
         BlockRegistry.COUNTER = new BlockCounter(285, 0);
@@ -912,6 +914,10 @@ export class BlockRegistry {
                 BlockRegistry.register(nameKey, val);
             }
         }
+
+        // The texture names double as the block names players type, so keep the
+        // unspaced spelling as well as the generated static-field aliases.
+        BlockRegistry.register("stickynote", BlockRegistry.STICKY_NOTE);
 
         BlockRegistry.MOLDY_CHEESE = new BlockMoldyCheese(312, 0);
         BlockRegistry.FLINT_CARDOOR = new BlockFlintCardoor(313, 0);

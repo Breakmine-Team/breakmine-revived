@@ -223,6 +223,7 @@ export const atlasItemTextures = [
     "frozen_beef.png", "frozen_cooked_beef.png", "frozen_porkchop.png", "frozen_cooked_porkchop.png",
     "frozen_bread.png", "rotten_flesh.png",
     "chicken.png", "cooked_chicken.png", "frozen_chicken.png", "frozen_cooked_chicken.png",
+    "stickynote.png", "stickynote-drawn.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];

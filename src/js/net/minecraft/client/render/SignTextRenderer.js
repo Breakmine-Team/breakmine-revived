@@ -234,28 +234,31 @@ export default class SignTextRenderer {
         }
 
         // Slightly proud of the face so the label does not z-fight the block.
-        // The radio's display sits in the upper half of its front texture.
-        const offset = 0.006;
-        const centerY = y + 0.6875;
+        // The radio's display sits in the upper half of its front texture;
+        // labels may override this layout, for example a sticky note whose
+        // surface is one pixel inside the cell.
+        const offset = label.offset ?? 0.006;
+        const surface = label.surface ?? 0;
+        const centerY = label.centerY ?? y + 0.6875;
 
         // Shrink long labels so they stay inside the display panel.
         const worldScale = Math.min(
-            0.018,
-            0.86 / texture.image.width,
-            0.34 / texture.image.height
+            label.scale ?? 0.018,
+            (label.fitWidth ?? 0.86) / texture.image.width,
+            (label.fitHeight ?? 0.34) / texture.image.height
         );
 
         if (facing === 2) {
-            mesh.position.set(x + 0.5, centerY, z - offset);
+            mesh.position.set(x + 0.5, centerY, z + surface - offset);
             mesh.rotation.set(0, Math.PI, 0);
         } else if (facing === 3) {
-            mesh.position.set(x + 0.5, centerY, z + 1 + offset);
+            mesh.position.set(x + 0.5, centerY, z + 1 - surface + offset);
             mesh.rotation.set(0, 0, 0);
         } else if (facing === 4) {
-            mesh.position.set(x - offset, centerY, z + 0.5);
+            mesh.position.set(x + surface - offset, centerY, z + 0.5);
             mesh.rotation.set(0, -Math.PI / 2, 0);
         } else {
-            mesh.position.set(x + 1 + offset, centerY, z + 0.5);
+            mesh.position.set(x + 1 - surface + offset, centerY, z + 0.5);
             mesh.rotation.set(0, Math.PI / 2, 0);
         }
 
