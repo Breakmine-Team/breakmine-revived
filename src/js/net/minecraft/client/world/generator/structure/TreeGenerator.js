@@ -1,4 +1,6 @@
 import {BlockRegistry} from "../../block/BlockRegistry.js";
+import Block from "../../block/Block.js";
+import BlockRenderType from "../../../../util/BlockRenderType.js";
 import Generator from "../Generator.js";
 
 export default class TreeGenerator extends Generator {
@@ -10,6 +12,16 @@ export default class TreeGenerator extends Generator {
         this.woodType = woodType;
         this.leaveBlock = BlockRegistry[`${woodType.toUpperCase()}_LEAVES`] || BlockRegistry.LEAVE;
         this.logBlock = BlockRegistry[`${woodType.toUpperCase()}_LOG`] || BlockRegistry.LOG;
+    }
+
+    // Grass and flowers do not stop a tree: a trunk grows straight through them
+    // and replaces them. Without this the trunk skipped the decorated cell, so a
+    // plant the pre-check never saw could stay embedded in the finished trunk.
+    isPlant(typeId) {
+        if (typeId === 0) return false;
+        const block = Block.getById(typeId);
+        return block !== null && typeof block.getRenderType === 'function'
+            && block.getRenderType() === BlockRenderType.DECORATION;
     }
 
     generateAtBlock(x, y, z) {
@@ -29,7 +41,7 @@ export default class TreeGenerator extends Generator {
                 for (let totalZ = z - radius; totalZ <= z + radius; totalZ++) {
                     if (totalY >= 0 && totalY < Generator.TOTAL_HEIGHT) {
                         let typeId = this.world.getBlockAt(totalX, totalY, totalZ);
-                        if (typeId !== 0 && typeId !== this.leaveBlock.getId()) {
+                        if (typeId !== 0 && typeId !== this.leaveBlock.getId() && !this.isPlant(typeId)) {
                             return;
                         }
                     } else {
@@ -64,7 +76,7 @@ export default class TreeGenerator extends Generator {
             }
             for (let i = 0; i < height + 2; i++) {
                 let typeId = this.world.getBlockAt(x, y + i, z);
-                if (typeId === 0 || typeId === this.leaveBlock.getId()) {
+                if (typeId === 0 || typeId === this.leaveBlock.getId() || this.isPlant(typeId)) {
                     this.world.setBlockAt(x, y + i, z, this.logBlock.getId());
                 }
             }
@@ -90,7 +102,7 @@ export default class TreeGenerator extends Generator {
             }
             for (let i = 0; i < height; i++) {
                 let typeId = this.world.getBlockAt(x, y + i, z);
-                if (typeId === 0 || typeId === this.leaveBlock.getId()) {
+                if (typeId === 0 || typeId === this.leaveBlock.getId() || this.isPlant(typeId)) {
                     this.world.setBlockAt(x, y + i, z, this.logBlock.getId());
                 }
             }

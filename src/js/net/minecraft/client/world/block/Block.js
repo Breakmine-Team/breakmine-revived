@@ -36,11 +36,19 @@ export default class Block {
 
         this.hardness = 1.0;
 
+        // How heavy one block of this is, in kilograms. Contraption physics
+        // adds these up, so every block weighs 1 kg unless it says otherwise.
+        this.mass = 1.0;
+
         Block.blocks.set(id, this);
 
         this.path = false;
         this.noFaceCull = false;
         this.multipart = false;
+
+        // Natural world terrain. An Assembler leaves these behind so a machine
+        // parked on the ground does not take the ground with it.
+        this.isTerrain = false;
 
         // Blocks whose mesh must be animated even when their current rotation
         // is zero. Their section mesh would otherwise be built as static and
@@ -56,6 +64,8 @@ export default class Block {
         this.hasBlockEntityFlag = false;
 
         this.rotationType = Block.ROTATION_NONE;
+
+        this.hasBlockLabel = false;
     }
 
     hasBlockEntity() {
@@ -93,6 +103,12 @@ export default class Block {
 
     setHardness(hardness) {
         this.hardness = hardness;
+        return this;
+    }
+
+    // How heavy this block is for contraption physics, in kilograms.
+    setMass(mass) {
+        this.mass = Number.isFinite(mass) && mass > 0.0 ? mass : 1.0;
         return this;
     }
 
@@ -175,6 +191,12 @@ export default class Block {
         return 'missing';
     }
 
+    // Text drawn on a face of this block by the sign text renderer. Blocks that
+    // return null here never get a label mesh.
+    getBlockLabel(world, x, y, z) {
+        return null;
+    }
+
     getRotationForFace(face, data, x, y, z, world) {
         return 0;
     }
@@ -230,6 +252,13 @@ export default class Block {
         return block === null || !block.occludesNeighborFaces();
     }
 
+    // Sound nearby players should hear when this block is used, or null when
+    // using it is silent. The player who clicked hears it locally; the server
+    // broadcasts the same sound to everyone else.
+    getInteractSound(world, x, y, z) {
+        return null;
+    }
+
     getColor(world, x, y, z, face) {
         return 0xffffff;
     }
@@ -240,6 +269,13 @@ export default class Block {
 
     pickedItem() {
         return this.id;
+    }
+
+    // The block picked by creative middle-click. Defaults to this block and
+    // follows pickedItem() overrides (bed head -> bed item, pusher head, etc.).
+    getMiddleClick() {
+        const picked = this.pickedItem();
+        return picked === this.id ? this : Block.getById(picked);
     }
 
     getLightValue(world, x, y, z) {

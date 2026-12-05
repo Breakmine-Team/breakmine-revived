@@ -11,6 +11,7 @@ import { initServer, onConnection, stopServer } from '../../server/ServerRuntime
 import * as serverWorld from '../../server/world.js';
 import * as serverPlayers from '../../server/players.js';
 import * as serverEntities from '../../server/entities.js';
+import * as serverRagdolls from '../../server/ragdolls.js';
 import config from '../../server/config.js';
 import { setInjectedServerMods, clearInjectedServerMods } from '../../server/serverMods.js';
 import path from '../../util/path.js';
@@ -293,6 +294,14 @@ function migrateLegacySave(saveData, username) {
         }
     }
 
+    // Ragdoll poses from a legacy save bench the server-side ragdoll store, so
+    // they are written next to the new world and handed to clients on request.
+    if (Array.isArray(saveData.ragdolls)) {
+        for (const state of saveData.ragdolls) {
+            serverRagdolls.storeSavedState(state);
+        }
+    }
+
     const gm = saveData.playerGameMode || {};
     serverPlayers.savePlayerData({
         username: username || 'Player',
@@ -344,6 +353,27 @@ async function handleMessage(msg) {
                 }
                 fs.writeFileSync(path.join(dir, 'icon.png'), new Uint8Array(msg.data));
                 post({ type: 'ack', reqId: msg.reqId });
+                break;
+            }
+
+            case 'saveEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const dir = serverWorld.getWorldDir(serverName);
+                if (!fs.existsSync(dir)) {
+                    fs.mkdirSync(dir, { recursive: true });
+                }
+                fs.writeFileSync(path.join(dir, 'entities.bin'), new Uint8Array(msg.data));
+                post({ type: 'ack', reqId: msg.reqId });
+                break;
+            }
+
+            case 'loadEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const file = path.join(serverWorld.getWorldDir(serverName), 'entities.bin');
+                const result = fs.existsSync(file)
+                    ? new Uint8Array(fs.readFileSync(file))
+                    : null;
+                post({ type: 'result', reqId: msg.reqId, result });
                 break;
             }
 

@@ -31,12 +31,23 @@ import BlockBookshelf from "./type/BlockBookshelf.js";
 import BlockHellstone from "./type/BlockHellstone.js";
 import BlockGlowstone from "./type/BlockGlowstone.js";
 import BlockClock from "./type/BlockClock.js";
+import BlockMountableClock from "./type/BlockMountableClock.js";
+import BlockRagdoll from "./type/BlockRagdoll.js";
+import BlockAssembler from "./type/BlockAssembler.js";
+import BlockBoatCore from "./type/BlockBoatCore.js";
+import BlockBalancer from "./type/BlockBalancer.js";
+import ItemPhysicsWand from "./type/ItemPhysicsWand.js";
+import ItemPaintBrush from "./type/ItemPaintBrush.js";
 import BlockChest from "./type/BlockChest.js";
 import BlockMissing from "./type/BlockMissing.js";
 import BlockBrick from "./type/BlockBrick.js";
 import BlockFurnace from "./type/BlockFurnace.js";
+import BlockFreezer from "./type/BlockFreezer.js";
 import ItemApple from "./type/ItemApple.js";
 import ItemBread from "./type/ItemBread.js";
+import ItemPigSpawnEgg from "./type/ItemPigSpawnEgg.js";
+import ItemCowSpawnEgg from "./type/ItemCowSpawnEgg.js";
+import ItemChickenSpawnEgg from "./type/ItemChickenSpawnEgg.js";
 import ItemBurger from "./type/ItemBurger.js";
 import ItemStick from "./type/ItemStick.js";
 import ItemGeneric from "./type/ItemGeneric.js";
@@ -49,6 +60,8 @@ import ItemBucketWater from "./type/ItemBucketWater.js";
 import ItemBucketEmpty from "./type/ItemBucketEmpty.js";
 import BlockBush from "./type/BlockBush.js";
 import BlockFence from "./type/BlockFence.js";
+import BlockWall from "./type/BlockWall.js";
+import BlockVerticalSlab from "./type/BlockVerticalSlab.js";
 import BlockTable from "./type/BlockTable.js";
 import BlockChair from "./type/BlockChair.js";
 import BlockBench from "./type/BlockBench.js";
@@ -67,9 +80,16 @@ import BlockCounterDrawer from "./type/BlockCounterDrawer.js";
 import BlockCounterOven from "./type/BlockCounterOven.js";
 import BlockTrafficCone from "./type/BlockTrafficCone.js";
 import BlockTrafficBarrier from "./type/BlockTrafficBarrier.js";
+import BlockTire from "./type/BlockTire.js";
+import BlockPropeller from "./type/BlockPropeller.js";
 import BlockTrafficLight from "./type/BlockTrafficLight.js";
 import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
+import BlockConcreteBarrier from "./type/BlockConcreteBarrier.js";
+import BlockRadio from "./type/BlockRadio.js";
+import BlockSpeaker from "./type/BlockSpeaker.js";
+import ItemPortableRadio from "./type/ItemPortableRadio.js";
+import ItemDataWire from "./type/ItemDataWire.js";
 import BlockPavementSlope from "./type/BlockPavementSlope.js";
 import BlockScaffolding from "./type/BlockScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
@@ -84,11 +104,18 @@ import BlockMoldyBeans from "./type/BlockMoldyBeans.js";
 import BlockWire from "./type/BlockWire.js";
 import ItemBucketLava from "./type/ItemBucketLava.js";
 import BlockSign from "./type/BlockSign.js";
+import BlockStickyNote from "./type/BlockStickyNote.js";
 import BlockDoor from "./type/BlockDoor.js";
 import BlockBed from "./type/BlockBed.js";
 import ItemDoorPlacer from "./type/ItemDoorPlacer.js";
 import BlockLadder from "./type/BlockLadder.js";
 import BlockBluestoneDust from "./type/BlockBluestoneDust.js";
+import BlockPurplestoneDust from "./type/BlockPurplestoneDust.js";
+import BlockPressurePlate from "./type/BlockPressurePlate.js";
+import BlockDataWire from "./type/BlockDataWire.js";
+import BlockCircuitBoard from "./type/BlockCircuitBoard.js";
+import BlockBluestoneDataConverter from "./type/BlockBluestoneDataConverter.js";
+import BlockPixel from "./type/BlockPixel.js";
 import BlockBluestoneLamp from "./type/BlockBluestoneLamp.js";
 import BlockBluestoneBlock from "./type/BlockBlustoneBlock.js";
 import BlockBluestonePusher from "./type/BlockBluestonePusher.js";
@@ -97,6 +124,7 @@ import BlockBluestonePusherHead from "./type/BlockBluestonePusherHead.js";
 import BlockPushBlock from "./type/BlockPushBlock.js";
 import BlockBluestoneStickyPusherHead from "./type/BlockBluestoneStickyPusherHead.js";
 import BlockBluestoneRepeater from "./type/BlockBluestoneRepeater.js";
+import BlockBluestoneClock from "./type/BlockBluestoneClock.js";
 import BlockBluestoneMemoryCell from "./type/BlockBluestoneMemoryCell.js";
 import BlockBluestoneObserver from "./type/BlockBluestoneObserver.js";
 import BlockBluestoneAdjustingLamp from "./type/BlockBluestoneAdjustingLamp.js";
@@ -110,6 +138,7 @@ import BlockBluestoneLever from "./type/BlockBluestoneLever.js";
 import BlockBluestoneLeverDust from "./type/BlockBluestoneLeverDust.js";
 import ItemBluestoneLeverPlacer from "./type/ItemBluestoneLeverPlacer.js";
 import ItemBluestoneDustPlacer from "./type/ItemBluestoneDustPlacer.js";
+import ItemPurplestoneDustPlacer from "./type/ItemPurplestoneDustPlacer.js";
 import BlockSnow from "./type/BlockSnow.js";
 import BlockIce from "./type/BlockIce.js";
 import BlockCheese from "./type/BlockCheese.js";
@@ -144,6 +173,7 @@ import BlockTurntable from "./type/BlockTurntable.js";
 import BlockCctvCamera from "./type/BlockCctvCamera.js";
 import ItemCctvViewer from "./type/ItemCctvViewer.js";
 import ItemCompass from "./type/ItemCompass.js";
+import ItemRope from "./type/ItemRope.js";
 
 export class BlockRegistry {
 
@@ -254,6 +284,17 @@ export class BlockRegistry {
         Block.sounds.sand = new Sound("sand", 1.0);
         Block.sounds.glass = new SoundGlass("stone", 1.0);
         Block.sounds.leaves = new Sound("leaves", 1.0);
+
+        // Vertical slabs are separate blocks, so they need ids of their own.
+        // The list keeps them clear of every other block id in use.
+        const verticalSlabIds = [
+            287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
+            300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311,
+            380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391,
+            392, 393, 394, 395
+        ];
+        let verticalSlabIdIndex = 0;
+        const nextVerticalSlabId = () => verticalSlabIds[verticalSlabIdIndex++];
 
         BlockRegistry.STONE = new BlockStone(1, 0);
         BlockRegistry.DEBUG_SPINNER = new BlockDebugSpinner(3001, 1);
@@ -372,12 +413,30 @@ export class BlockRegistry {
         BlockRegistry.ITEM_MELON_SLICE = new ItemFood(281, "melon_slice", "Melon Slice", 2);
         BlockRegistry.ITEM_PUMPKIN_PIE = new ItemFood(282, "pumpkin_pie", "Pumpkin Pie", 8);
         BlockRegistry.ITEM_PUMPKIN_SOUP = new ItemFood(283, "pumpkin_soup", "Pumpkin Soup", 10);
+        BlockRegistry.ITEM_PORKCHOP = new ItemFood(533, "porkchop", "Porkchop", 3);
+        BlockRegistry.ITEM_COOKED_PORKCHOP = new ItemFood(534, "cooked_porkchop", "Cooked Porkchop", 8);
+        BlockRegistry.ITEM_PIG_SPAWN_EGG = new ItemPigSpawnEgg(535);
+        BlockRegistry.ITEM_COW_SPAWN_EGG = new ItemCowSpawnEgg(536);
+        BlockRegistry.ITEM_BEEF = new ItemFood(538, "beef", "Raw Beef", 3);
+        BlockRegistry.ITEM_COOKED_BEEF = new ItemFood(539, "cooked_beef", "Cooked Beef", 8);
+        BlockRegistry.ITEM_FROZEN_BEEF = new ItemFood(540, "frozen_beef", "Frozen Beef", 3);
+        BlockRegistry.ITEM_FROZEN_COOKED_BEEF = new ItemFood(541, "frozen_cooked_beef", "Frozen Cooked Beef", 8);
+        BlockRegistry.ITEM_FROZEN_PORKCHOP = new ItemFood(542, "frozen_porkchop", "Frozen Porkchop", 3);
+        BlockRegistry.ITEM_FROZEN_COOKED_PORKCHOP = new ItemFood(543, "frozen_cooked_porkchop", "Frozen Cooked Porkchop", 8);
+        BlockRegistry.ITEM_FROZEN_BREAD = new ItemFood(544, "frozen_bread", "Frozen Bread", 4);
+        BlockRegistry.ITEM_ROTTEN_FLESH = new ItemFood(545, "rotten_flesh", "Rotten Flesh", 1);
+        BlockRegistry.ITEM_CHICKEN = new ItemFood(546, "chicken", "Raw Chicken", 2);
+        BlockRegistry.ITEM_COOKED_CHICKEN = new ItemFood(547, "cooked_chicken", "Cooked Chicken", 6);
+        BlockRegistry.ITEM_FROZEN_CHICKEN = new ItemFood(548, "frozen_chicken", "Frozen Chicken", 2);
+        BlockRegistry.ITEM_FROZEN_COOKED_CHICKEN = new ItemFood(549, "frozen_cooked_chicken", "Frozen Cooked Chicken", 6);
+        BlockRegistry.ITEM_CHICKEN_SPAWN_EGG = new ItemChickenSpawnEgg(550);
 
         BlockRegistry.LOG = new BlockLog(17, 4, "oak", "Oak Log");
         BlockRegistry.LOG_BARK = new BlockLogBark(238, 4, "oak", "Oak Bark");
         BlockRegistry.WOOD = new BlockWood(5, 10, "oak", "Oak Planks");
         BlockRegistry.OAK_STAIRS = new BlockStair(150, 0, 5, "Oak");
-        BlockRegistry.WOOD_SLAB = new BlockSlab(71, 0, "oak_planks", "Oak Slab", Block.sounds.wood);
+        BlockRegistry.WOOD_SLAB = new BlockSlab(71, 0, "oak_planks", "Oak Slab", Block.sounds.wood, { mass: BlockRegistry.WOOD.mass });
+        BlockRegistry.WOOD_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "oak_planks", "Oak Vertical Slab", Block.sounds.wood);
         BlockRegistry.FENCE = new BlockFence(36, 0, "oak", 5);
         BlockRegistry.OAK_TABLE = new BlockTable(357, 0, "oak", BlockRegistry.WOOD.id, "Oak");
         BlockRegistry.OAK_CHAIR = new BlockChair(328, 0, "oak", BlockRegistry.WOOD.id, "Oak");
@@ -406,7 +465,8 @@ export class BlockRegistry {
         BlockRegistry.SPRUCE_LOG_BARK = new BlockLogBark(239, 0, "spruce", "Spruce Bark");
         BlockRegistry.SPRUCE_PLANKS = new BlockWood(58, 0, "spruce", "Spruce Planks");
         BlockRegistry.SPRUCE_STAIRS = new BlockStair(151, 0, 58, "Spruce");
-        BlockRegistry.SPRUCE_SLAB = new BlockSlab(72, 0, "spruce_planks", "Spruce Slab", Block.sounds.wood);
+        BlockRegistry.SPRUCE_SLAB = new BlockSlab(72, 0, "spruce_planks", "Spruce Slab", Block.sounds.wood, { mass: BlockRegistry.SPRUCE_PLANKS.mass });
+        BlockRegistry.SPRUCE_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "spruce_planks", "Spruce Vertical Slab", Block.sounds.wood);
         BlockRegistry.SPRUCE_FENCE = new BlockFence(60, 0, "spruce", 58);
         BlockRegistry.SPRUCE_TABLE = new BlockTable(358, 0, "spruce", BlockRegistry.SPRUCE_PLANKS.id, "Spruce");
         BlockRegistry.SPRUCE_CHAIR = new BlockChair(329, 0, "spruce", BlockRegistry.SPRUCE_PLANKS.id, "Spruce");
@@ -416,7 +476,8 @@ export class BlockRegistry {
         BlockRegistry.BIRCH_LOG_BARK = new BlockLogBark(240, 0, "birch", "Birch Bark");
         BlockRegistry.BIRCH_PLANKS = new BlockWood(61, 0, "birch", "Birch Planks");
         BlockRegistry.BIRCH_STAIRS = new BlockStair(152, 0, 61, "Birch");
-        BlockRegistry.BIRCH_SLAB = new BlockSlab(73, 0, "birch_planks", "Birch Slab", Block.sounds.wood);
+        BlockRegistry.BIRCH_SLAB = new BlockSlab(73, 0, "birch_planks", "Birch Slab", Block.sounds.wood, { mass: BlockRegistry.BIRCH_PLANKS.mass });
+        BlockRegistry.BIRCH_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "birch_planks", "Birch Vertical Slab", Block.sounds.wood);
         BlockRegistry.BIRCH_FENCE = new BlockFence(63, 0, "birch", 61);
         BlockRegistry.BIRCH_TABLE = new BlockTable(359, 0, "birch", BlockRegistry.BIRCH_PLANKS.id, "Birch");
         BlockRegistry.BIRCH_CHAIR = new BlockChair(330, 0, "birch", BlockRegistry.BIRCH_PLANKS.id, "Birch");
@@ -426,7 +487,8 @@ export class BlockRegistry {
         BlockRegistry.JUNGLE_LOG_BARK = new BlockLogBark(241, 0, "jungle", "Jungle Bark");
         BlockRegistry.JUNGLE_PLANKS = new BlockWood(64, 0, "jungle", "Jungle Planks");
         BlockRegistry.JUNGLE_STAIRS = new BlockStair(153, 0, 64, "Jungle");
-        BlockRegistry.JUNGLE_SLAB = new BlockSlab(74, 0, "jungle_planks", "Jungle Slab", Block.sounds.wood);
+        BlockRegistry.JUNGLE_SLAB = new BlockSlab(74, 0, "jungle_planks", "Jungle Slab", Block.sounds.wood, { mass: BlockRegistry.JUNGLE_PLANKS.mass });
+        BlockRegistry.JUNGLE_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "jungle_planks", "Jungle Vertical Slab", Block.sounds.wood);
         BlockRegistry.JUNGLE_FENCE = new BlockFence(66, 0, "jungle", 64);
         BlockRegistry.JUNGLE_TABLE = new BlockTable(360, 0, "jungle", BlockRegistry.JUNGLE_PLANKS.id, "Jungle");
         BlockRegistry.JUNGLE_CHAIR = new BlockChair(331, 0, "jungle", BlockRegistry.JUNGLE_PLANKS.id, "Jungle");
@@ -436,7 +498,8 @@ export class BlockRegistry {
         BlockRegistry.ACACIA_LOG_BARK = new BlockLogBark(242, 0, "acacia", "Acacia Bark");
         BlockRegistry.ACACIA_PLANKS = new BlockWood(67, 0, "acacia", "Acacia Planks");
         BlockRegistry.ACACIA_STAIRS = new BlockStair(154, 0, 67, "Acacia");
-        BlockRegistry.ACACIA_SLAB = new BlockSlab(75, 0, "acacia_planks", "Acacia Slab", Block.sounds.wood);
+        BlockRegistry.ACACIA_SLAB = new BlockSlab(75, 0, "acacia_planks", "Acacia Slab", Block.sounds.wood, { mass: BlockRegistry.ACACIA_PLANKS.mass });
+        BlockRegistry.ACACIA_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "acacia_planks", "Acacia Vertical Slab", Block.sounds.wood);
         BlockRegistry.ACACIA_FENCE = new BlockFence(69, 0, "acacia", 67);
         BlockRegistry.ACACIA_TABLE = new BlockTable(361, 0, "acacia", BlockRegistry.ACACIA_PLANKS.id, "Acacia");
         BlockRegistry.ACACIA_CHAIR = new BlockChair(332, 0, "acacia", BlockRegistry.ACACIA_PLANKS.id, "Acacia");
@@ -445,22 +508,28 @@ export class BlockRegistry {
         BlockRegistry.COBBLE_STONE = new BlockCobblestone(4, 14);
         BlockRegistry.COBBLESTONE_STAIRS = new BlockStair(155, 0, 4, "Cobblestone");
         BlockRegistry.COBBLESTONE_SLAB = new BlockSlab(70, 0, "cobblestone", "Cobblestone Slab", Block.sounds.stone);
+        BlockRegistry.COBBLESTONE_WALL = new BlockWall(379, 0, "cobblestone", "Cobblestone Wall", Block.sounds.stone, { hardness: 2.0 });
+        BlockRegistry.COBBLESTONE_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "cobblestone", "Cobblestone Vertical Slab", Block.sounds.stone);
 
         BlockRegistry.MOSSY_COBBLESTONE = new BlockMossyCobblestone(6, 14);
         BlockRegistry.MOSSY_COBBLESTONE_STAIRS = new BlockStair(156, 0, 6, "Mossy Cobblestone");
         BlockRegistry.MOSSY_COBBLESTONE_SLAB = new BlockSlab(76, 0, "mossy_cobblestone", "Mossy Cobblestone Slab", Block.sounds.stone);
+        BlockRegistry.MOSSY_COBBLESTONE_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "mossy_cobblestone", "Mossy Cobblestone Vertical Slab", Block.sounds.stone);
 
         BlockRegistry.BRICK = new BlockBrick(33, 0);
         BlockRegistry.BRICK_STAIRS = new BlockStair(157, 0, 33, "Brick");
         BlockRegistry.BRICK_SLAB = new BlockSlab(77, 0, "brick", "Brick Slab", Block.sounds.stone);
+        BlockRegistry.BRICK_WALL = new BlockWall(378, 0, "brick", "Brick Wall", Block.sounds.stone, { hardness: 2.0 });
+        BlockRegistry.BRICK_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "brick", "Brick Vertical Slab", Block.sounds.stone);
 
         BlockRegistry.GOLD_ORE = new BlockStoneLike(21, 0, "gold_ore", "Gold Ore", 3.0, [21, 1], 'iron');
         BlockRegistry.DIAMOND_ORE = new BlockStoneLike(22, 0, "diamond_ore", "Diamond Ore", 3.0, [88, 1], 'iron');
         BlockRegistry.COAL_ORE = new BlockStoneLike(23, 0, "coal_ore", "Coal Ore", 3.0, [87, 2], 'wood');
         BlockRegistry.IRON_ORE = new BlockStoneLike(24, 0, "iron_ore", "Iron Ore", 3.0, [24, 1], 'stone');
-        BlockRegistry.IRON_BLOCK = new BlockStoneLike(25, 0, "iron_block", "Iron Block", 3.0, [25, 0], 'stone');
-        BlockRegistry.GOLD_BLOCK = new BlockStoneLike(26, 0, "gold_block", "Gold Block", 3.0, [26, 0], 'iron');
-        BlockRegistry.DIAMOND_BLOCK = new BlockStoneLike(27, 0, "diamond_block", "Diamond Block", 3.0, [27, 0], 'iron');
+        // Metal blocks are heavy: enough of one and a contraption sinks.
+        BlockRegistry.IRON_BLOCK = new BlockStoneLike(25, 0, "iron_block", "Iron Block", 3.0, [25, 0], 'stone').setMass(7.0);
+        BlockRegistry.GOLD_BLOCK = new BlockStoneLike(26, 0, "gold_block", "Gold Block", 3.0, [26, 0], 'iron').setMass(12.0);
+        BlockRegistry.DIAMOND_BLOCK = new BlockStoneLike(27, 0, "diamond_block", "Diamond Block", 3.0, [27, 0], 'iron').setMass(6.0);
         BlockRegistry.EMERALD_BLOCK = new BlockStoneLike(28, 0, "emerald_block", "Emerald Block", 3.0, [28, 0], 'iron');
         BlockRegistry.COAL_BLOCK = new BlockStoneLike(29, 0, "coal_block", "Coal Block", 3.0, [29, 0], 'wood');
         BlockRegistry.EMERALD_ORE = new BlockStoneLike(30, 0, "emerald_ore", "Emerald Ore", 3.0, [89, 1], 'iron');
@@ -472,6 +541,10 @@ export class BlockRegistry {
         BlockRegistry.URANIUM_ORE = new BlockStoneLike(500, 0, "uranium_ore", "Uranium Ore", 3.5, [501, 1], 'iron');
         BlockRegistry.RAW_URANIUM = new BlockRawUranium(501, 0);
         BlockRegistry.POLISHED_URANIUM = new BlockStoneLike(502, 0, "polished_uranium", "Polished Uranium", 3.0, [502, 1], 'iron');
+        // The same polished block with the radiation cooked out of it, for
+        // builders who want the look without the glow or the poisoning. It is
+        // deliberately given neither isUranium nor radioactivity.
+        BlockRegistry.POLISHED_URANIUM_SAFE = new BlockStoneLike(561, 0, "polished_uranium", "Non-Radioactive Polished Uranium", 3.0, [561, 1], 'iron');
 
         BlockRegistry.URANIUM_ORE.isUranium = true;
         BlockRegistry.URANIUM_ORE.radioactivity = 0.5;
@@ -485,13 +558,17 @@ export class BlockRegistry {
         BlockRegistry.HELLSTONE = new BlockHellstone(354, 0);
         BlockRegistry.GLOWSTONE = new BlockGlowstone(355, 0);
         BlockRegistry.CLOCK = new BlockClock(352, 0);
+        BlockRegistry.MOUNTABLE_CLOCK = new BlockMountableClock(503, 0);
+        BlockRegistry.RAGDOLL = new BlockRagdoll(505, 0, "ragdoll_icon", "Ragdoll");
         BlockRegistry.CHEST = new BlockChest(32, 0);
         BlockRegistry.FURNACE = new BlockFurnace(34, 0);
+        BlockRegistry.FREEZER = new BlockFreezer(537, 0);
         BlockRegistry.BUSH = new BlockBush(35, 0);
         BlockRegistry.WOOD_PANEL = new BlockWoodPanel(37, 0);
         BlockRegistry.BEANS = new BlockBeans(78, 0);
         BlockRegistry.MOLDY_BEANS = new BlockMoldyBeans(79, 0);
         BlockRegistry.SIGN = new BlockSign(121, 0);
+        BlockRegistry.STICKY_NOTE = new BlockStickyNote(563, 0, "stickynote", "Sticky Note");
         BlockRegistry.LAVA = new BlockLava(55, 0);
         BlockRegistry.LOGIC = new BlockLogic(56, 0);
         BlockRegistry.COUNTER = new BlockCounter(285, 0);
@@ -509,6 +586,11 @@ export class BlockRegistry {
 
         BlockRegistry.PAVEMENT_BLACK_SLOPE = new BlockPavementSlope(323, 0, "pavement_black", "Black Pavement Slope");
         BlockRegistry.PAVEMENT_WHITE_SLOPE = new BlockPavementSlope(325, 0, "pavement_light", "White Pavement Slope");
+
+        BlockRegistry.CONCRETE_BARRIER = new BlockConcreteBarrier(528, 0);
+        BlockRegistry.RADIO = new BlockRadio(530, 0);
+        BlockRegistry.SPEAKER = new BlockSpeaker(551, 0);
+        BlockRegistry.ITEM_PORTABLE_RADIO = new ItemPortableRadio(531, "portable_radio", "Portable Radio");
 
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");
         BlockRegistry.TERRACOTTA = new BlockTerracotta(139, 0, "terracotta", "Terracotta");
@@ -596,8 +678,9 @@ export class BlockRegistry {
 
         BlockRegistry.TAN_WOOL = new BlockWool(57, 0, "tan_wool", "Tan Wool");
 
-        // Concrete and wool stairs/slabs. Each one borrows the colour block's
-        // texture (stairs via the source block id, slabs via the texture name).
+        // Concrete and wool stairs/slabs/walls. Each one borrows the colour
+        // block's texture (stairs via the source block id, the rest via the
+        // texture name).
         const colourBlocks = [
             ["White", "white"], ["Orange", "orange"], ["Magenta", "magenta"],
             ["Light Blue", "light_blue"], ["Yellow", "yellow"], ["Lime", "lime"],
@@ -608,25 +691,33 @@ export class BlockRegistry {
 
         let concreteStairId = 430;
         let concreteSlabId = 446;
+        let concreteWallId = 362;
         let woolStairId = 462;
         let woolSlabId = 478;
+        let woolWallId = 506;
 
         for (const [label, key] of colourBlocks) {
             const upperKey = key.toUpperCase();
             const concrete = BlockRegistry[`${upperKey}_CONCRETE`];
             const wool = BlockRegistry[`${upperKey}_WOOL`];
-            const concreteOptions = { hardness: 0.8, tool: 'pickaxe', sound: Block.sounds.stone };
-            const woolOptions = { hardness: 0.8, tool: null, sound: Block.sounds.cloth };
+            const concreteOptions = { hardness: 0.8, tool: 'pickaxe', sound: Block.sounds.stone, mass: concrete.mass };
+            const woolOptions = { hardness: 0.8, tool: null, sound: Block.sounds.cloth, mass: wool.mass };
 
             BlockRegistry[`${upperKey}_CONCRETE_STAIRS`] = new BlockStair(concreteStairId++, 0, concrete.id, `${label} Concrete`, concreteOptions);
             BlockRegistry[`${upperKey}_CONCRETE_SLAB`] = new BlockSlab(concreteSlabId++, 0, `${key}_concrete`, `${label} Concrete Slab`, Block.sounds.stone, concreteOptions);
+            BlockRegistry[`${upperKey}_CONCRETE_WALL`] = new BlockWall(concreteWallId++, 0, `${key}_concrete`, `${label} Concrete Wall`, Block.sounds.stone, concreteOptions);
+            BlockRegistry[`${upperKey}_CONCRETE_VERTICAL_SLAB`] = new BlockVerticalSlab(nextVerticalSlabId(), 0, `${key}_concrete`, `${label} Concrete Vertical Slab`, Block.sounds.stone, concreteOptions);
 
             BlockRegistry[`${upperKey}_WOOL_STAIRS`] = new BlockStair(woolStairId++, 0, wool.id, `${label} Wool`, woolOptions);
             BlockRegistry[`${upperKey}_WOOL_SLAB`] = new BlockSlab(woolSlabId++, 0, `${key}_wool`, `${label} Wool Slab`, Block.sounds.cloth, woolOptions);
+            BlockRegistry[`${upperKey}_WOOL_VERTICAL_SLAB`] = new BlockVerticalSlab(nextVerticalSlabId(), 0, `${key}_wool`, `${label} Wool Vertical Slab`, Block.sounds.cloth, woolOptions);
+            BlockRegistry[`${upperKey}_WOOL_WALL`] = new BlockWall(woolWallId++, 0, `${key}_wool`, `${label} Wool Wall`, Block.sounds.cloth, woolOptions);
         }
 
         BlockRegistry.TAN_WOOL_STAIRS = new BlockStair(496, 0, BlockRegistry.TAN_WOOL.id, "Tan Wool", { hardness: 0.8, tool: null, sound: Block.sounds.cloth });
-        BlockRegistry.TAN_WOOL_SLAB = new BlockSlab(497, 0, "tan_wool", "Tan Wool Slab", Block.sounds.cloth, { hardness: 0.8, tool: null });
+        BlockRegistry.TAN_WOOL_SLAB = new BlockSlab(497, 0, "tan_wool", "Tan Wool Slab", Block.sounds.cloth, { hardness: 0.8, tool: null, mass: BlockRegistry.TAN_WOOL.mass });
+        BlockRegistry.TAN_WOOL_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "tan_wool", "Tan Wool Vertical Slab", Block.sounds.cloth, { hardness: 0.8, tool: null });
+        BlockRegistry.TAN_WOOL_WALL = new BlockWall(522, 0, "tan_wool", "Tan Wool Wall", Block.sounds.cloth, { hardness: 0.8, tool: null });
 
         BlockRegistry.PAINTING_SALAD_PLATE = new BlockPainting(284, 0, "salad_plate", "Salad Plate");
         BlockRegistry.PAINTING_DEPTH = new BlockPainting(286, 0, "depth", "Depth");
@@ -654,6 +745,7 @@ export class BlockRegistry {
         BlockRegistry.ITEM_COAL = new ItemGeneric(87, 'coal', 'Coal');
         BlockRegistry.ITEM_DIAMOND = new ItemGeneric(88, 'diamond', 'Diamond');
         BlockRegistry.ITEM_EMERALD = new ItemGeneric(89, 'emerald', 'Emerald');
+        BlockRegistry.ITEM_SAPPHIRE = new ItemGeneric(495, 'sapphire', 'Sapphire');
         BlockRegistry.ITEM_GOLD = new ItemGeneric(90, 'gold_ingot', 'Gold Ingot');
         BlockRegistry.ITEM_URANIUM = new ItemGeneric(243, 'uranium_ingot', 'Uranium Ingot');
         BlockRegistry.ITEM_CLAY_BALL = new ItemGeneric(188, 'clay_ball', 'Clay Ball');
@@ -703,6 +795,21 @@ export class BlockRegistry {
 
         BlockRegistry.BLUESTONE_DUST = new BlockBluestoneDust(163, 0, "bluestone_dust", "Bluestone Dust");
         BlockRegistry.ITEM_BLUESTONE_DUST_PLACER = new ItemBluestoneDustPlacer(181, 0, "Bluestone Dust");
+        // Same wire, without the per-hop signal loss.
+        BlockRegistry.PURPLESTONE_DUST = new BlockPurplestoneDust(552, 0);
+        BlockRegistry.ITEM_PURPLESTONE_DUST_PLACER = new ItemPurplestoneDustPlacer(553, 0, "Purplestone Dust");
+        // Flat plates that power their neighbours while something stands on them.
+        BlockRegistry.WOODEN_PRESSURE_PLATE = new BlockPressurePlate(554, 0, "oak_planks", "Wooden Pressure Plate", Block.sounds.wood, { hardness: 0.5, tool: 'axe' });
+        BlockRegistry.STONE_PRESSURE_PLATE = new BlockPressurePlate(555, 0, "stone", "Stone Pressure Plate", Block.sounds.stone, { hardness: 0.5, tool: 'pickaxe' });
+        // A grey wire with no signal on it yet.
+        BlockRegistry.DATA_WIRE = new BlockDataWire(556, 0);
+        BlockRegistry.ITEM_DATA_WIRE_PLACER = new ItemDataWire(557, 0, "Data Wire");
+        // A flat board that data wires plug into.
+        BlockRegistry.CIRCUIT_BOARD = new BlockCircuitBoard(558, 0);
+        // Reads data at its bottom port, drives bluestone from its left port.
+        BlockRegistry.BLUESTONE_DATA_CONVERTER = new BlockBluestoneDataConverter(559, 0);
+        // A pixel with no drawn detail: white while powered, black while not.
+        BlockRegistry.PIXEL = new BlockPixel(560, 0);
         BlockRegistry.BLUESTONE_LAMP = new BlockBluestoneLamp(164, 0, "bluestone_lamp", "Bluestone Lamp");
         BlockRegistry.BLUESTONE_ADJUSTING_LAMP = new BlockBluestoneAdjustingLamp(172, 0, "bluestone_adjusting_lamp", "Adjustable Bluestone Lamp");
         BlockRegistry.BLUESTONE_BULB = new BlockBluestoneBulb(173, 0, "bluestone_bulb", "Bluestone Bulb");
@@ -712,6 +819,7 @@ export class BlockRegistry {
         BlockRegistry.BLUESTONE_PUSHER = new BlockBluestonePusher(166, 0, 167, "bluestone_pusher", "Bluestone Pusher");
         BlockRegistry.BLUESTONE_PUSHER_HEAD = new BlockBluestonePusherHead(167, 0, "bluestone_pusher_head", "Bluestone Pusher Head");
         BlockRegistry.BLUESTONE_REPEATER = new BlockBluestoneRepeater(168, 0, "bluestone_repeater", "Bluestone Repeater");
+        BlockRegistry.BLUESTONE_CLOCK = new BlockBluestoneClock(494, 0, "bluestone_clock", "Bluestone Clock");
         BlockRegistry.BLUESTONE_MEMORY_CELL = new BlockBluestoneMemoryCell(182, 0, "bluestone_memory_cell", "Bluestone Memory Cell");
         BlockRegistry.BLUESTONE_OBSERVER = new BlockBluestoneObserver(169, 0, "bluestone_observer", "Bluestone Observer");  
         BlockRegistry.BLUESTONE_STICKY_PUSHER = new BlockBluestoneStickyPusher(170, 0, "bluestone_sticky_pusher", "Sticky Bluestone Pusher");
@@ -775,6 +883,30 @@ export class BlockRegistry {
         BlockRegistry.ITEM_CCTV_VIEWER = new ItemCctvViewer(407, 'spyglass', 'CCTV Viewer');
         BlockRegistry.ITEM_COMPASS = new ItemCompass(499);
         BlockRegistry.PUSH_BLOCK = new BlockPushBlock(422, 0);
+        BlockRegistry.ROPE = new ItemRope(562, 0, "Rope");
+
+        BlockRegistry.ASSEMBLER = new BlockAssembler(523, 0);
+        BlockRegistry.BOAT_CORE = new BlockBoatCore(524, 0);
+        BlockRegistry.BALANCER = new BlockBalancer(526, 0);
+        BlockRegistry.TIRE = new BlockTire(527, 0);
+        BlockRegistry.PROPELLER = new BlockPropeller(532, 0);
+        BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
+        BlockRegistry.ITEM_PAINT_BRUSH = new ItemPaintBrush(529);
+
+        // Natural world terrain stays in the world when an Assembler frees a
+        // machine, so a contraption standing on the ground cannot be assembled
+        // with the ground still attached to it.
+        const terrainKeys = [
+            'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'SAND', 'GRAVEL', 'CLAY',
+            'BEDROCK', 'SNOW', 'ICE', 'FARMLAND', 'HELLSTONE', 'END_STONE',
+            'GOLD_ORE', 'DIAMOND_ORE', 'COAL_ORE', 'IRON_ORE', 'EMERALD_ORE',
+            'SAPPHIRE_ORE', 'BLUESTONE_ORE', 'URANIUM_ORE', 'RAW_URANIUM'
+        ];
+        for (const key of terrainKeys) {
+            if (BlockRegistry[key]) {
+                BlockRegistry[key].isTerrain = true;
+            }
+        }
 
         for (const [key, val] of Object.entries(BlockRegistry)) {
             if (val && typeof val === "object" && val.id !== undefined) {
@@ -782,6 +914,10 @@ export class BlockRegistry {
                 BlockRegistry.register(nameKey, val);
             }
         }
+
+        // The texture names double as the block names players type, so keep the
+        // unspaced spelling as well as the generated static-field aliases.
+        BlockRegistry.register("stickynote", BlockRegistry.STICKY_NOTE);
 
         BlockRegistry.MOLDY_CHEESE = new BlockMoldyCheese(312, 0);
         BlockRegistry.FLINT_CARDOOR = new BlockFlintCardoor(313, 0);

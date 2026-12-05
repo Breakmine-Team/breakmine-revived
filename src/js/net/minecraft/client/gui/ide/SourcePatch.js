@@ -7,6 +7,10 @@
 // member by member and writes the assignments that reproduce your change on the
 // running game, plus a cleanup function that puts the originals back.
 //
+// Methods are reinstalled through a subclass of the live class, so `super` keeps
+// working, and imported bindings are rebound through `api.import`, which
+// ModulePatcher preloads from the same module graph the game already uses.
+//
 // Pure JavaScript: no DOM, no Vite and no module loading, so it is unit-testable
 // from Node and reusable outside the browser.
 
@@ -411,60 +415,127 @@ function buildMemberPatch(member, existed) {
 
     if (member.kind === 'field') {
         if (!member.isStatic || member.init === null || member.init === '') return null;
-        return { accessor: `Target.${member.name}`, value: member.init, existed };
+        return { kind: 'field', name: member.name, init: member.init, existed };
     }
 
     if (member.body === null) return null;
 
-    const owner = member.isStatic ? 'Target' : 'Target.prototype';
-    const prefix = `${member.isAsync ? 'async ' : ''}function${member.isGenerator ? '*' : ''}`;
-    const value = `${prefix} ${member.name}(${member.params}) {${member.body}}`;
-
-    return { accessor: `${owner}.${member.name}`, value, existed };
+    return {
+        kind: 'method',
+        name: member.name,
+        isStatic: member.isStatic,
+        isAsync: member.isAsync,
+        isGenerator: member.isGenerator,
+        params: member.params,
+        body: member.body,
+        existed
+    };
 }
 
-// Names a patch cannot see: they are module-scope imports, resolved when Vite
-// builds the game, not fields of the exports object.
-function importedBindings(source) {
-    const names = new Set();
+// Imports are resolved when Vite builds the game, so they are not fields of the
+// exports object. A generated patch rebinds them through `api.import`, which
+// loads the same live module the game already holds.
+function parseImports(source) {
+    const imports = [];
 
     for (const item of parseUnits(source)) {
         if (item.kind !== 'import') continue;
 
-        let body = item.text.replace(/^import\s+/, '');
-        const from = body.lastIndexOf('from');
-        if (from !== -1) body = body.slice(0, from);
+        const text = item.text.replace(/^import\s+/, '').replace(/;\s*$/, '').trim();
+        const from = /^([\s\S]*?)\s*from\s*(['"])([^'"]+)\2$/.exec(text);
+        if (!from) continue;
 
-        const namespace = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(body);
-        if (namespace) names.add(namespace[1]);
+        const clause = from[1].trim();
+        const specifier = from[3];
+        if (!clause) continue;
 
-        const named = /\{([\s\S]*?)\}/.exec(body);
+        const namespace = /^\*\s+as\s+([A-Za-z_$][\w$]*)$/.exec(clause);
+        if (namespace) {
+            imports.push({ local: namespace[1], imported: '*', specifier });
+            continue;
+        }
+
+        let rest = clause;
+        const named = /\{([\s\S]*?)\}/.exec(rest);
         if (named) {
             for (const entry of named[1].split(',')) {
                 const parts = entry.trim().split(/\s+as\s+/);
+                const imported = (parts[0] || '').trim();
                 const local = (parts[1] || parts[0] || '').trim();
-                if (local) names.add(local);
+                if (/^[A-Za-z_$][\w$]*$/.test(imported) && /^[A-Za-z_$][\w$]*$/.test(local)) {
+                    imports.push({ local, imported, specifier });
+                }
             }
+            rest = rest.replace(named[0], '').replace(/,\s*$/, '').trim();
         }
 
-        const defaultBinding = body.replace(/\{[\s\S]*?\}/, '').replace(/,/g, ' ').trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(defaultBinding)) names.add(defaultBinding);
+        if (/^[A-Za-z_$][\w$]*$/.test(rest)) {
+            imports.push({ local: rest, imported: 'default', specifier });
+        }
     }
 
-    return names;
+    return imports;
 }
 
 function usedImports(body, imports) {
     if (!body) return [];
-    const found = new Set();
+    const found = new Map();
     const masked = maskSource(body);
 
-    for (const name of imports) {
-        const pattern = new RegExp(`(^|[^\\w$.])${name.replace(/\$/g, '\\$')}(?![\\w$])`);
-        if (pattern.test(masked)) found.add(name);
+    for (const entry of imports) {
+        if (found.has(entry.local)) continue;
+        const pattern = new RegExp(`(^|[^\\w$.])${entry.local.replace(/\$/g, '\\$')}(?![\\w$])`);
+        if (pattern.test(masked)) found.set(entry.local, entry);
     }
 
-    return [...found];
+    return [...found.values()];
+}
+
+// A patch can load a module only through ModulePatcher's registry, which holds
+// src/js. Anything else (npm packages, libraries/, resources/) stays unreachable
+// and is reported as a warning instead.
+function resolveModulePath(file, specifier) {
+    if (typeof specifier !== 'string' || specifier === '') return null;
+
+    if (specifier.startsWith('/')) {
+        let absolute = specifier.replace(/^\/+/, '');
+        if (absolute.startsWith('src/js/')) absolute = absolute.slice('src/js/'.length);
+        return isModulePath(absolute) ? absolute : null;
+    }
+
+    if (!specifier.startsWith('.')) return null;
+
+    let normalized = file.replace(/\\/g, '/').trim();
+    while (normalized.startsWith('./')) normalized = normalized.slice(2);
+    if (normalized.startsWith('src/js/')) normalized = normalized.slice('src/js/'.length);
+
+    const parts = normalized.split('/');
+    parts.pop();
+
+    for (const part of specifier.split('/')) {
+        if (part === '' || part === '.') continue;
+        if (part === '..') {
+            if (parts.length === 0) return null;
+            parts.pop();
+        } else {
+            parts.push(part);
+        }
+    }
+
+    const resolved = parts.join('/');
+    return isModulePath(resolved) ? resolved : null;
+}
+
+function isModulePath(path) {
+    return /\.js$/.test(path) && !path.startsWith('..') && !path.includes('/../');
+}
+
+function importBinding(entry) {
+    const specifier = entry.specifier.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    if (entry.imported === '*') return `const ${entry.local} = api.import('${specifier}');`;
+    if (entry.imported === 'default') return `const ${entry.local} = api.import('${specifier}').default;`;
+    if (entry.imported === entry.local) return `const { ${entry.local} } = api.import('${specifier}');`;
+    return `const { ${entry.imported}: ${entry.local} } = api.import('${specifier}');`;
 }
 
 // `originalSource` is the file as it ships, `editedSource` what the IDE holds
@@ -483,8 +554,9 @@ export function generatePatch(file, originalSource, editedSource) {
     const after = new Map();
     for (const item of parseUnits(editedSource)) after.set(unitKey(item), item);
 
-    const imports = importedBindings(originalSource);
-    const assignments = [];
+    const imports = parseImports(originalSource);
+    const bindings = new Map();
+    const classes = [];
 
     for (const [key, item] of after) {
         const original = before.get(key);
@@ -521,6 +593,7 @@ export function generatePatch(file, originalSource, editedSource) {
         const editedMembers = parseClassMembers(item.text).members;
         const originalMembers = parseClassMembers(original.text).members;
         const remaining = new Map(originalMembers.map((member) => [memberKey(member), member]));
+        const classPatch = { target, methods: [], fields: [] };
 
         for (const member of editedMembers) {
             const memberId = memberKey(member);
@@ -538,6 +611,10 @@ export function generatePatch(file, originalSource, editedSource) {
                 result.skipped.push({ unit: name, reason: unsupportedReason(member) });
                 continue;
             }
+            if (member.kind === 'field' && member.init && /\bsuper\b/.test(maskSource(member.init))) {
+                result.skipped.push({ unit: name, reason: 'a static field initialiser that calls super cannot be moved into a patch' });
+                continue;
+            }
 
             const built = buildMemberPatch(member, !!previous);
             if (!built) {
@@ -545,14 +622,25 @@ export function generatePatch(file, originalSource, editedSource) {
                 continue;
             }
 
-            const uses = usedImports(member.body, imports);
-            if (uses.length > 0) {
-                result.warnings.push({ unit: name, identifiers: uses });
+            const uses = usedImports(built.kind === 'field' ? built.init : built.body, imports);
+            const unresolved = [];
+            for (const entry of uses) {
+                if (resolveModulePath(file, entry.specifier)) bindings.set(entry.local, entry);
+                else unresolved.push(entry);
+            }
+            if (unresolved.length > 0) {
+                result.warnings.push({
+                    unit: name,
+                    identifiers: unresolved.map((entry) => entry.local),
+                    specifiers: [...new Set(unresolved.map((entry) => entry.specifier))]
+                });
             }
 
-            assignments.push({ ...built, target, name, uses });
+            classPatch[built.kind === 'field' ? 'fields' : 'methods'].push(built);
             result.converted.push({ unit: name });
         }
+
+        if (classPatch.methods.length > 0 || classPatch.fields.length > 0) classes.push(classPatch);
 
         for (const member of remaining.values()) {
             result.skipped.push({
@@ -570,7 +658,7 @@ export function generatePatch(file, originalSource, editedSource) {
         });
     }
 
-    if (assignments.length === 0) return result;
+    if (classes.length === 0) return result;
 
     const lines = [
         `// Generated from your edits to ${file}.`,
@@ -578,40 +666,74 @@ export function generatePatch(file, originalSource, editedSource) {
         '// edit this text yourself and the IDE stops regenerating it.',
         '//',
         "// Runs with `exports` bound to that file's live module namespace, so these",
-        '// assignments change the class the game is already using - not a copy.'
+        '// assignments change the class the game is already using - not a copy.',
+        '// Methods live in a subclass of it, so `super` still reaches the original,',
+        '// and imports are loaded from the same modules the game already uses.'
     ];
 
     for (const warning of result.warnings) {
         lines.push('//');
-        lines.push(`// Warning: ${warning.unit} uses ${warning.identifiers.join(', ')}, which a patch`);
-        lines.push('// cannot see (module imports are not on the namespace). This will throw');
-        lines.push('// until that part is rewritten to use values the patch can reach.');
+        lines.push(`// Warning: ${warning.unit} uses ${warning.identifiers.join(', ')} (from ${warning.specifiers.join(', ')}),`);
+        lines.push('// which a patch cannot load. This will throw until that reference is');
+        lines.push('// replaced with something the patch can reach.');
     }
 
-    lines.push('');
-    lines.push('const Target = ' + assignments[0].target + ';');
-    lines.push('');
+    if (bindings.size > 0) {
+        lines.push('');
+        for (const entry of bindings.values()) lines.push(importBinding(entry));
+    }
 
     const restores = [];
-    assignments.forEach((assignment, index) => {
-        if (assignment.target !== assignments[0].target) {
-            lines.push(`const Target${index} = ${assignment.target};`);
-        }
+    let saved = 0;
 
-        const targetName = assignment.target === assignments[0].target ? 'Target' : `Target${index}`;
-        const accessor = assignment.accessor.replace(/^Target/, targetName);
-
-        if (assignment.existed) {
-            const saved = `_before_${index}`;
-            lines.push(`const ${saved} = ${accessor};`);
-            restores.push(`${accessor} = ${saved};`);
-        }
-
-        lines.push(`${accessor} = ${assignment.value};`);
-        if (!assignment.existed) restores.push(`delete ${accessor};`);
+    classes.forEach((patch, index) => {
+        const targetName = `Target${index}`;
         lines.push('');
+        lines.push(`const ${targetName} = ${patch.target};`);
+
+        if (patch.methods.length > 0) {
+            // A shim between the live class and the patched one keeps a copy of
+            // every replaced member. `super.x()` inside the new method then finds
+            // the stock implementation instead of calling itself forever.
+            lines.push(`const _Base${index} = class extends ${targetName} {};`);
+            for (const method of patch.methods) {
+                const holder = method.isStatic ? `_Base${index}` : `_Base${index}.prototype`;
+                const source = method.isStatic ? targetName : `${targetName}.prototype`;
+                lines.push(`Object.defineProperty(${holder}, '${method.name}', { value: ${source}.${method.name}, writable: true, configurable: true });`);
+            }
+
+            lines.push(`const _Patched${index} = class extends _Base${index} {`);
+            for (const method of patch.methods) {
+                const prefix = `${method.isStatic ? 'static ' : ''}${method.isAsync ? 'async ' : ''}${method.isGenerator ? '*' : ''}`;
+                lines.push(`    ${prefix}${method.name}(${method.params}) {${method.body}}`);
+            }
+            lines.push('};');
+
+            for (const method of patch.methods) {
+                const holder = method.isStatic ? targetName : `${targetName}.prototype`;
+                const value = method.isStatic
+                    ? `_Patched${index}.${method.name}`
+                    : `_Patched${index}.prototype.${method.name}`;
+                const savedName = `_before_${saved++}`;
+                lines.push(`const ${savedName} = ${holder}.${method.name};`);
+                lines.push(`Object.defineProperty(${holder}, '${method.name}', { value: ${value}, writable: true, configurable: true });`);
+                restores.push(method.existed
+                    ? `Object.defineProperty(${holder}, '${method.name}', { value: ${savedName}, writable: true, configurable: true });`
+                    : `delete ${holder}.${method.name};`);
+            }
+        }
+
+        for (const field of patch.fields) {
+            const savedName = `_before_${saved++}`;
+            lines.push(`const ${savedName} = ${targetName}.${field.name};`);
+            lines.push(`${targetName}.${field.name} = ${field.init};`);
+            restores.push(field.existed
+                ? `${targetName}.${field.name} = ${savedName};`
+                : `delete ${targetName}.${field.name};`);
+        }
     });
 
+    lines.push('');
     lines.push('// Disabling the patch calls this and the stock members come back.');
     lines.push('return () => {');
     for (const restore of restores) lines.push(`    ${restore}`);

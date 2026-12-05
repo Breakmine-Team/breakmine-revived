@@ -41,6 +41,7 @@ import ClientPlayerStatePacket from "./packet/play/client/ClientPlayerStatePacke
 import ClientSwingArmPacket from "./packet/play/client/ClientSwingArmPacket.js";
 import ServerAnimationPacket from "./packet/play/server/ServerAnimationPacket.js";
 import ServerEntityMetadataPacket from "./packet/play/server/ServerEntityMetadataPacket.js";
+import ServerEntityEquipmentPacket from "./packet/play/server/ServerEntityEquipmentPacket.js";
 import ServerConfirmTransactionPacket from "./packet/play/server/ServerConfirmTransactionPacket.js";
 import ServerSpawnPositionPacket from "./packet/play/server/ServerSpawnPositionPacket.js";
 import ClientConfirmTransactionPacket from "./packet/play/client/ClientConfirmTransactionPacket.js";
@@ -57,6 +58,9 @@ import ClientOffGridRequestPacket from "./packet/play/client/ClientOffGridReques
 import ClientOffGridCellPacket from "./packet/play/client/ClientOffGridCellPacket.js";
 import ClientOffGridBearingPacket from "./packet/play/client/ClientOffGridBearingPacket.js";
 import ClientOffGridBearingCellPacket from "./packet/play/client/ClientOffGridBearingCellPacket.js";
+import ClientRadioStatePacket from "./packet/play/client/ClientRadioStatePacket.js";
+import ServerRadioStatePacket from "./packet/play/server/ServerRadioStatePacket.js";
+import { RADIO_STATE_PACKET_ID, RADIO_UPDATE_PACKET_ID } from "../../util/RadioConstants.js";
 import {
     OFF_GRID_BEARING_CELL_PACKET_ID,
     OFF_GRID_BEARING_PACKET_ID
@@ -91,6 +95,7 @@ export default class PacketRegistry {
         this.registerServer(ProtocolState.PLAY, 0x01, ServerJoinGamePacket);
         this.registerServer(ProtocolState.PLAY, 0x02, ServerChatPacket);
         this.registerServer(ProtocolState.PLAY, 0x03, ServerTimeUpdatePacket);
+        this.registerServer(ProtocolState.PLAY, 0x04, ServerEntityEquipmentPacket);
         this.registerServer(ProtocolState.PLAY, 0x4A, ServerWeatherUpdatePacket);
         this.registerServer(ProtocolState.PLAY, 0x05, ServerSpawnPositionPacket);
         this.registerServer(ProtocolState.PLAY, 0x08, ServerPlayerPositionRotationPacket);
@@ -115,6 +120,7 @@ export default class PacketRegistry {
         this.registerServer(ProtocolState.PLAY, 0x47, ServerPlayerListDataPacket);
         this.registerServer(ProtocolState.PLAY, 0x48, ServerResetWorldPacket);
         this.registerServer(ProtocolState.PLAY, 0x49, ServerUpdateSignTextPacket);
+        this.registerServer(ProtocolState.PLAY, RADIO_STATE_PACKET_ID, ServerRadioStatePacket);
         this.registerServer(ProtocolState.PLAY, OFF_GRID_STATE_PACKET_ID, ServerOffGridStatePacket);
         this.registerServer(ProtocolState.PLAY, OFF_GRID_UPDATE_PACKET_ID, ServerOffGridUpdatePacket);
 
@@ -133,6 +139,7 @@ export default class PacketRegistry {
         this.registerClient(ProtocolState.PLAY, 0x0E, ClientUpdateSignTextPacket);
         this.registerClient(ProtocolState.PLAY, 0x0D, ClientPickupItemPacket);
         this.registerClient(ProtocolState.PLAY, 0x1F, ClientModListPacket);
+        this.registerClient(ProtocolState.PLAY, RADIO_UPDATE_PACKET_ID, ClientRadioStatePacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_REQUEST_PACKET_ID, ClientOffGridRequestPacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_CELL_PACKET_ID, ClientOffGridCellPacket);
         this.registerClient(ProtocolState.PLAY, OFF_GRID_BEARING_PACKET_ID, ClientOffGridBearingPacket);
