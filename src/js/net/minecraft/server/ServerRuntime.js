@@ -15,6 +15,7 @@ import { handleStructurePaste } from './structurePaste.js';
 import { setPaintTint, listPaintTints } from './paintTints.js';
 import Rope from '../util/Rope.js';
 import { addRope, getRope, removeRope, listRopes } from './ropes.js';
+import { storeCart, getCart, removeCart, listCarts } from './carts.js';
 import getServerWorld from './World.js';
 import config from './config.js';
 import * as protocol from './protocol.js';
@@ -161,6 +162,214 @@ function relayRagdolls(player, state) {
     for (const peer of getPlayers().values()) {
         if (peer.eid === player.eid) continue;
         if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+// A sitter is simulated by their own client alone. The server keeps just the
+// part everyone else needs to draw them: that they are seated, and which way a
+// chair holds them. Seats live in the world, so nothing here is saved.
+function sanitizeSeatBlock(block) {
+    if (!block || typeof block !== 'object') return null;
+
+    const x = Math.floor(Number(block.x));
+    const y = Math.floor(Number(block.y));
+    const z = Math.floor(Number(block.z));
+
+    if (![x, y, z].every((value) => Number.isFinite(value) && Math.abs(value) <= MAX_WORLD_COORD)) {
+        return null;
+    }
+
+    return {x, y, z};
+}
+
+function sanitizeSeatState(seat) {
+    if (!seat || seat.sitting !== true) return null;
+
+    // A cart rider is left facing where they look; only a chair fixes the body.
+    if (seat.cart === true) return {sitting: true, cart: true, yaw: null, block: null, slot: 0};
+
+    const yaw = Number(seat.yaw);
+    if (!Number.isFinite(yaw)) return null;
+
+    const slot = Math.floor(Number(seat.slot));
+
+    return {
+        sitting: true,
+        cart: false,
+        yaw: ((yaw % 360) + 360) % 360,
+        block: sanitizeSeatBlock(seat.block),
+        slot: Number.isFinite(slot) && slot >= 0 && slot < 8 ? slot : 0
+    };
+}
+
+function seatStateMessage(player) {
+    return JSON.stringify({type: 'seat:state', eid: player.eid, seat: player.seat || null});
+}
+
+function handleSeatState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    player.seat = sanitizeSeatState(payload.seat);
+
+    const message = seatStateMessage(player);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendSeatStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const peer of getPlayers().values()) {
+        if (peer.eid == null || peer.eid === target.eid) continue;
+        if (peer.seat) target.ws.send(seatStateMessage(peer));
+    }
+}
+
+// Minecarts are simulated on whichever client is driving them. The poses are
+// kept on disk (carts.js) and the owner only in memory, so a cart outlives its
+// owner logging off but nobody can move it until a client claims it again.
+const cartRuntime = new Map(); // id -> {owner, occupant, updatedAt}
+
+// A client that goes quiet leaves its cart parked where it was: a crash, a
+// dimension change, or a cart unloaded with its chunk all look the same here.
+const CLIENT_CART_TIMEOUT_MS = 10 * 1000;
+
+function sanitizeCartState(payload) {
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    const z = Number(payload.z);
+
+    if (![x, y, z].every((value) => Number.isFinite(value) && Math.abs(value) <= MAX_WORLD_COORD)) {
+        return null;
+    }
+
+    const yaw = Number(payload.yaw);
+
+    return {
+        x, y, z,
+        yaw: Number.isFinite(yaw) ? ((yaw % 360) + 360) % 360 : 0,
+        occupant: payload.occupant === true
+    };
+}
+
+function cartStateMessage(cart) {
+    const runtime = cartRuntime.get(cart.id);
+
+    return JSON.stringify({
+        type: 'cart:state',
+        id: cart.id,
+        dimension: cart.dimension,
+        x: cart.x,
+        y: cart.y,
+        z: cart.z,
+        yaw: cart.yaw,
+        occupant: runtime?.occupant === true
+    });
+}
+
+function relayCarts(sourceEid, message) {
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === sourceEid) continue;
+        if (peer.ws.readyState !== 1) continue;
+        peer.ws.send(message);
+    }
+}
+
+function handleCartState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    // Only the client simulating a cart may say where it is.
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.owner != null && runtime.owner !== player.eid) return;
+
+    const state = sanitizeCartState(payload);
+    if (state === null) return;
+
+    const cart = storeCart({
+        id,
+        dimension: player.dimension ?? 0,
+        x: state.x,
+        y: state.y,
+        z: state.z,
+        yaw: state.yaw
+    });
+    if (cart === null) return;
+
+    cartRuntime.set(id, {owner: player.eid, occupant: state.occupant, updatedAt: Date.now()});
+
+    relayCarts(player.eid, cartStateMessage(cart));
+}
+
+// Clicking somebody else's cart asks for the simulation to move here, so the
+// rider's own client is the one that drives it.
+function handleCartClaim(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const cart = getCart(id);
+    if (cart === null) return;
+
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.occupant === true) return;
+    if (runtime && runtime.owner === player.eid) return;
+
+    cartRuntime.set(id, {owner: player.eid, occupant: false, updatedAt: Date.now()});
+
+    relayCarts(null, JSON.stringify({type: 'cart:owner', id, owner: player.eid}));
+}
+
+function dropCart(id) {
+    removeCart(id);
+    cartRuntime.delete(id);
+
+    relayCarts(null, JSON.stringify({type: 'cart:remove', id}));
+}
+
+function handleCartRemove(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (getCart(id) === null) return;
+
+    // A cart with somebody in it is theirs to keep.
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.occupant === true) return;
+
+    dropCart(id);
+}
+
+function sendCarts(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const cart of listCarts()) {
+        target.ws.send(cartStateMessage(cart));
+    }
+}
+
+// A cart whose client stopped reporting stays in the world; it is simply
+// nobody's to move until a client claims it again.
+function expireCarts() {
+    const cutoff = Date.now() - CLIENT_CART_TIMEOUT_MS;
+
+    for (const [id, runtime] of cartRuntime) {
+        if (runtime.owner == null) continue;
+        if (runtime.updatedAt >= cutoff) continue;
+
+        cartRuntime.set(id, {owner: null, occupant: false, updatedAt: 0});
+    }
+}
+
+function releaseCartsFor(player) {
+    for (const [id, runtime] of cartRuntime) {
+        if (runtime.owner !== player.eid) continue;
+        cartRuntime.set(id, {owner: null, occupant: false, updatedAt: 0});
     }
 }
 
@@ -523,6 +732,7 @@ export function initServer() {
             tickWorldTime();
             tickWeather();
             tickMobSpawning();
+            expireCarts();
 
             if (getWeatherVersion() !== lastWeatherVersion) {
                 lastWeatherVersion = getWeatherVersion();
@@ -585,7 +795,10 @@ export function onConnection(ws, req) {
         yaw: 0.0,
         pitch: 0.0,
         onGround: true,
-        isSneaking: false
+        isSneaking: false,
+
+        // What everyone else draws this player sitting with, or null.
+        seat: null
     };
 
     const handleMessage = (message, isBinary) => {
@@ -647,6 +860,18 @@ export function onConnection(ws, req) {
                 player.cape = payload.cape;
                 savePlayerData(player);
                 broadcastCapeState(player);
+            } else if (payload && payload.type === 'seat:state') {
+                handleSeatState(player, payload);
+            } else if (payload && payload.type === 'seat:request') {
+                sendSeatStates(player);
+            } else if (payload && payload.type === 'cart:state') {
+                handleCartState(player, payload);
+            } else if (payload && payload.type === 'cart:remove') {
+                handleCartRemove(player, payload);
+            } else if (payload && payload.type === 'cart:claim') {
+                handleCartClaim(player, payload);
+            } else if (payload && payload.type === 'cart:request') {
+                sendCarts(player);
             } else if (payload && payload.type === 'ragdoll:state') {
                 handleRagdollMessage(player, payload);
             } else if (payload && payload.type === 'ragdoll:remove') {
@@ -754,6 +979,7 @@ export function onConnection(ws, req) {
         if (player.eid !== null) {
             removeRagdollsFor(player);
             removeContraptionsFor(player);
+            releaseCartsFor(player);
             clearRadio(player);
             removePlayer(player);
             cleanupPlayerChunks(player.eid);

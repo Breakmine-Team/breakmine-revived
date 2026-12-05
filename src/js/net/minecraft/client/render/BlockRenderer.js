@@ -350,13 +350,21 @@ export default class BlockRenderer {
     }
 
     static DummyBlock = class extends Block {
-        constructor(id, texId, texName, texFaces = null, texRotations = null, visibleFaces = null) {
+        constructor(id, texId, texName, texFaces = null, texRotations = null, visibleFaces = null, faceUV = null) {
             super(id, texId);
             this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
             this.texName = texName;
             this.texFaces = texFaces;
             this.texRotations = texRotations;
             this.visibleFaces = visibleFaces;
+            this.faceUV = faceUV;
+        }
+
+        // A part can name the exact rectangle of its tile it draws. A plate
+        // that reaches past its own cell needs that, or the box-based mapping
+        // samples beyond the tile and wraps around the atlas.
+        getFaceUV() {
+            return this.faceUV;
         }
 
         // Parts may render only some of their faces; a part with a bbox that is
@@ -498,7 +506,7 @@ export default class BlockRenderer {
                 partBlock = parts[i][2]['block'];
                 bbox = parts[i][2]['bbox'];
             } else if (parts[i][0] === 'texture') {
-                partBlock = new this.constructor.DummyBlock(999, 0, parts[i][2]['texture'], parts[i][2]['faces'] ?? null, parts[i][2]['uvRotation'] ?? null, parts[i][2]['visibleFaces'] ?? null);
+                partBlock = new this.constructor.DummyBlock(999, 0, parts[i][2]['texture'], parts[i][2]['faces'] ?? null, parts[i][2]['uvRotation'] ?? null, parts[i][2]['visibleFaces'] ?? null, parts[i][2]['uv'] ?? null);
                 bbox = parts[i][2]['bbox'];
             }
             

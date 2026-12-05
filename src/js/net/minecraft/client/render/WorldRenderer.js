@@ -1053,7 +1053,10 @@ export default class WorldRenderer {
 
         stack.position.set(x, y, z);
 
-        if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing) {
+        // A seated player is not walking, and the bob would keep replaying the
+        // last step's amplitude, which reads as a per-frame camera shake.
+        if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing
+            && player.isSitting?.() !== true) {
             this.bobbingAnimation(player, stack, partialTicks);
         }
 
@@ -1840,7 +1843,7 @@ export default class WorldRenderer {
         let pitchArm = player.prevRenderArmPitch + (player.renderArmPitch - player.prevRenderArmPitch) * partialTicks;
         let yawArm = player.prevRenderArmYaw + (player.renderArmYaw - player.prevRenderArmYaw) * partialTicks;
 
-        if (this.minecraft.settings.viewBobbing) {
+        if (this.minecraft.settings.viewBobbing && player.isSitting?.() !== true) {
             this.bobbingAnimation(player, stack, partialTicks);
         }
 

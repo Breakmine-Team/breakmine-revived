@@ -340,6 +340,7 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = entity.prevSwingProgress + swingProgress * partialTicks;
         this.model.hasItemInHand = !entity.inventory.getItemInSelectedSlot().isEmpty();
         this.model.isSneaking = entity.isSneaking();
+        this.model.isSitting = typeof entity.isSitting === 'function' && entity.isSitting() === true;
 
         if (entity !== this.worldRenderer.minecraft.player) {
             this.firstPersonGroup.visible = false;
@@ -422,6 +423,7 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = 0;
         this.model.hasItemInHand = false;
         this.model.isSneaking = false;
+        this.model.isSitting = false;
         this.model.setRotationAngles(player, 0, 0, 0, 0, 0, 0);
         this.handModel.copyTransformOf(this.model.rightArm);
 
@@ -492,7 +494,12 @@ export default class PlayerRenderer extends EntityRenderer {
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;
         let interpolatedZ = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
 
-        this.nametagGroup.position.set(interpolatedX, interpolatedY + 2.0, interpolatedZ);
+        // A seated body is drawn lower, so its nametag drops with it.
+        const nameLift = typeof entity.isSitting === 'function' && entity.isSitting()
+            ? 2.0 - ModelPlayer.SEATED_LIFT
+            : 2.0;
+
+        this.nametagGroup.position.set(interpolatedX, interpolatedY + nameLift, interpolatedZ);
 
         const worldScale = 0.016;
         this.nametagSprite.scale.set(

@@ -18,6 +18,7 @@ export const uiTextures = [
     "terrain/pack/minecraft/textures/entity/pig/pig.png",
     "terrain/pack/minecraft/textures/entity/cow/cow.png",
     "terrain/pack/minecraft/textures/entity/chicken.png",
+    "terrain/pack/minecraft/textures/entity/minecart.png",
     "tinytoollogo.png",
     "gui/title/minecraft.png",
     "gui/title/logo_hd.png",
@@ -88,6 +89,7 @@ export const uiTextures = [
 
 export const atlasBlockTextures = [
     "stone.png", "dirt.png", "grass_top.png", "grass_side.png", "cobblestone.png",
+    "rail.png", "rail_corner.png",
     "oak_planks.png", "bedrock.png", "sand.png", "gravel.png", "log_oak.png",
     "log_oak_top.png", "leaves_oak_opaque.png", "glass.png", "water_still.png",
     "torch_on.png", "torch_off.png", "bluestone_torch.png", "bluestone_torch_off.png", "grass_path_top.png", "grass_path_side.png", "coal_ore.png",
@@ -206,6 +208,7 @@ const toolTypes = ['pickaxe', 'sword', 'shovel', 'axe', 'hoe', 'knife'];
 
 export const atlasItemTextures = [
     "apple.png", "bread.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
+    "minecart.png",
     "diamond.png", "emerald.png", "sapphire.png", "gold_ingot.png", "uranium_ingot.png", "bucket.png",
     "water_bucket.png", "lava_bucket.png", "oak_sign.png", "oak_door.png", "glass_door.png",
     "clay_ball.png", "bluestone.png", "purplestone.png", "datawire.png",

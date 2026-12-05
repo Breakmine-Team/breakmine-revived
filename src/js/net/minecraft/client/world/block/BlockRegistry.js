@@ -174,6 +174,8 @@ import BlockCctvCamera from "./type/BlockCctvCamera.js";
 import ItemCctvViewer from "./type/ItemCctvViewer.js";
 import ItemCompass from "./type/ItemCompass.js";
 import ItemRope from "./type/ItemRope.js";
+import BlockRail from "./type/BlockRail.js";
+import ItemMinecart from "./type/ItemMinecart.js";
 
 export class BlockRegistry {
 
@@ -578,6 +580,8 @@ export class BlockRegistry {
         BlockRegistry.TRAFFIC_BARRIER = new BlockTrafficBarrier(317, 0);
         BlockRegistry.TRAFFIC_LIGHT = new BlockTrafficLight(319, 0);
         BlockRegistry.POLE = new BlockPole(321, 0);
+        BlockRegistry.RAIL = new BlockRail(564, 0);
+        BlockRegistry.ITEM_MINECART = new ItemMinecart(565, 'minecart', 'Minecart');
         BlockRegistry.SCAFFOLDING = new BlockScaffolding(326, 0);
         BlockRegistry.SNAIL_STATUE = new BlockSnailStatue(327, 0);
 

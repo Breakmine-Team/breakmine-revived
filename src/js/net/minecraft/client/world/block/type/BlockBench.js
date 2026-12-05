@@ -20,6 +20,16 @@ export default class BlockBench extends BlockChair {
         this.description = `${woodDisplayName} Bench`;
     }
 
+    // A bench seats two, one at each end of the plank, and a bench of several
+    // blocks seats two per block.
+    getSeatCount() {
+        return 2;
+    }
+
+    getSeatSpot(slot) {
+        return {u: slot === 1 ? 0.75 : 0.25, v: 0.5};
+    }
+
     hasConnectedBench(world, x, y, z, [dx, dz], facing) {
         if (!world || typeof world.getBlockAt !== "function") {
             return false;

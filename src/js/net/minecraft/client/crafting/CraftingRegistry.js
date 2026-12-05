@@ -436,6 +436,25 @@ export default class CraftingRegistry {
         this.registerBluestoneRecipes();
         this.registerToolRecipes();
         this.registerBuildingRecipes();
+        this.registerRailRecipes();
+    }
+
+    static registerRailRecipes() {
+        const B = BlockRegistry;
+        const IRON = B.ITEM_IRON.id;
+        const STICK = B.ITEM_STICK.id;
+
+        // Sixteen rails from iron and a stick, the way vanilla lays them out.
+        this.registerShapedRecipe(B.RAIL.id, 16, 3, 3, [
+            IRON, 0, IRON,
+            IRON, STICK, IRON,
+            IRON, 0, IRON
+        ]);
+
+        this.registerShapedRecipe(B.ITEM_MINECART.id, 1, 3, 2, [
+            IRON, 0, IRON,
+            IRON, IRON, IRON
+        ]);
     }
 
     static registerDyeRecipes() {

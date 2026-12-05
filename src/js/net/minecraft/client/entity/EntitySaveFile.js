@@ -8,7 +8,7 @@
 //        float32 yaw
 //        float32 health
 //
-// Only animals that live on the client are stored here; players, dropped
+// Only entities that live on the client are stored here; players, dropped
 // items and ragdolls have their own save paths.
 const MAGIC = [0x45, 0x4e, 0x54, 0x42];
 const VERSION = 1;
@@ -22,6 +22,7 @@ const TYPE_LOADERS = new Map([
     [1, () => import('./CowEntity.js')],
     [2, () => import('./PigEntity.js')],
     [3, () => import('./ChickenEntity.js')],
+    [4, () => import('./MinecartEntity.js')],
 ]);
 
 const loadedTypes = new Map();
@@ -30,7 +31,8 @@ export function encodeEntityFile(entities) {
     const records = [];
     if (Array.isArray(entities)) {
         for (const entity of entities) {
-            if (!entity || entity.isDead) continue;
+            // A cart another player owns is only drawn here, never saved.
+            if (!entity || entity.isDead || entity.remote === true) continue;
             const typeId = entity.constructor.SAVE_TYPE_ID;
             if (!TYPE_LOADERS.has(typeId)) continue;
             records.push({typeId, entity});

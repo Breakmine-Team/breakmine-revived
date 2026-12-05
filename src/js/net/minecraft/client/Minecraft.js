@@ -65,6 +65,7 @@ import PlayerEntity from "./entity/PlayerEntity.js";
 import RagdollEntity from "./entity/RagdollEntity.js";
 import { encodeEntityFile, decodeEntityFile } from "./entity/EntitySaveFile.js";
 import ContraptionEntity from "./entity/ContraptionEntity.js";
+import MinecartEntity from "./entity/MinecartEntity.js";
 import { Version } from "../../../../resources/version.js";
 import { getDisplayVersion } from "./BetaVersion.js";
 import { createErrorWindow } from './gui/WindowDraggable.js';
@@ -2222,9 +2223,18 @@ export default class Minecraft {
                     return;
                 }
 
-                let grabTarget = this.rayTraceEntity(5, this.timer.partialTicks);
+                const grabHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+                const grabTarget = grabHit !== null ? grabHit.entity : null;
                 if (grabTarget instanceof RagdollEntity && !grabTarget.isDead
                     && this.grabRagdoll(grabTarget)) {
+                    return;
+                }
+
+                // Right clicking a minecart sits the player down in it. As with
+                // punching, a cart behind a block does not take the click.
+                if (grabTarget instanceof MinecartEntity
+                    && this.isEntityInFrontOfBlock(grabHit, hitResult, this.timer.partialTicks)
+                    && grabTarget.board(this.player)) {
                     return;
                 }
 

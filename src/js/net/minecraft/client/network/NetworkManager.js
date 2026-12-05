@@ -12,6 +12,7 @@ import ChickenEntity from "../entity/ChickenEntity.js";
 import { canAcceptAnimalSpawn } from "../world/AnimalPopulation.js";
 import RagdollEntity from "../entity/RagdollEntity.js";
 import ContraptionEntity from "../entity/ContraptionEntity.js";
+import MinecartEntity from "../entity/MinecartEntity.js";
 import JsonMultiplayer from "./JsonMultiplayer.js";
 import { parseTerrainDescriptor, queueTerrain, clearQueuedTerrain } from "../world/generator/JsonTerrain.js";
 
@@ -297,6 +298,14 @@ export default class NetworkManager {
                 }
             } else if (payload.type === 'cape:state') {
                 this.minecraft?.capeManager?.handleState(payload.username, payload.cape);
+            } else if (payload.type === 'seat:state') {
+                // Another client owns that player's seat, so all this client does
+                // is draw them sitting where their report says.
+                const entity = this.minecraft?.world?.getEntityById?.(payload.eid);
+                if (entity && entity !== this.minecraft.player
+                    && typeof entity.applyRemoteSeat === 'function') {
+                    entity.applyRemoteSeat(payload.seat);
+                }
             } else if (payload.type === 'cctv:state') {
                 this.minecraft?.cctvManager?.handleState(payload.camera);
             } else if (payload.type === 'dimension') {
@@ -429,6 +438,9 @@ export default class NetworkManager {
                         entity.damageEntity(payload.damage, payload.attacker);
                     }
                 }
+            } else if (payload.type === 'cart:state' || payload.type === 'cart:remove'
+                || payload.type === 'cart:owner') {
+                this._handleCartMessage(payload);
             } else if (payload.type === 'ragdoll:state' || payload.type === 'ragdoll:remove'
                 || payload.type === 'ragdoll:owner') {
                 this._handleRagdollMessage(payload);
@@ -472,6 +484,86 @@ export default class NetworkManager {
         } catch (error) {
             console.error("Failed to parse JSON network message", error);
         }
+    }
+
+    // Minecarts are simulated by the client that made them and reported ten
+    // times a second, so every other client keeps a drawn-only copy.
+    _handleCartMessage(payload) {
+        const world = this.minecraft?.world;
+        if (!world || !Array.isArray(world.entities)) {
+            return;
+        }
+
+        const syncId = typeof payload.id === 'string' ? payload.id : '';
+        if (syncId.length === 0 || syncId.length > 64) {
+            return;
+        }
+
+        let cart = null;
+        for (const entity of world.entities) {
+            if (entity instanceof MinecartEntity && entity.syncId === syncId) {
+                cart = entity;
+                break;
+            }
+        }
+
+        const dropLocalCopy = () => {
+            if (cart === null) {
+                return;
+            }
+
+            // Free anyone riding it here, then take it out of the world.
+            cart.isDead = true;
+            if (typeof cart.ejectPassenger === "function") {
+                cart.ejectPassenger();
+            }
+            world.removeEntityById(cart.id);
+        };
+
+        if (payload.type === 'cart:remove') {
+            dropLocalCopy();
+            return;
+        }
+
+        if (payload.type === 'cart:owner') {
+            if (cart === null) {
+                return;
+            }
+
+            const localEid = this.minecraft?.serverEntityId;
+            const owner = Number(payload.owner);
+            if (typeof localEid === 'number' && owner === localEid) {
+                cart.takeControl?.();
+            } else {
+                cart.releaseControl?.();
+            }
+            return;
+        }
+
+        // A cart belongs to the world its owner is in. Hearing about one from
+        // another dimension just clears any stale copy left here.
+        const cartDimension = Number(payload.dimension);
+        if (Number.isFinite(cartDimension) && cartDimension !== (world.dimension ?? 0)) {
+            dropLocalCopy();
+            return;
+        }
+
+        if (cart === null) {
+            cart = new MinecartEntity(
+                this.minecraft, world, -2,
+                Number(payload.x) || 0, Number(payload.y) || 0, Number(payload.z) || 0,
+                Number(payload.yaw) || 0
+            );
+            cart.syncId = syncId;
+            cart.remote = true;
+            world.addEntity(cart);
+        }
+
+        if (!cart.remote) {
+            return;
+        }
+
+        cart.applySyncState(payload);
     }
 
     // Ragdolls are simulated by exactly one client, which reports the pose five

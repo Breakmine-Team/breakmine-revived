@@ -4,6 +4,10 @@ import ModelBase from "../ModelBase.js";
 
 export default class ModelPlayer extends ModelBase {
 
+    // How far the body drops for the sitting pose, so the hips meet the seat the
+    // player is on. Anything hung above the model (a nametag) uses it too.
+    static SEATED_LIFT = 0.55;
+
     
     constructor(slim = false) {
         super();
@@ -11,6 +15,7 @@ export default class ModelPlayer extends ModelBase {
         this.swingProgress = 0;
         this.hasItemInHand = false;
         this.isSneaking = false;
+        this.isSitting = false;
 
         let width = 64;
         let height = 32;
@@ -159,6 +164,25 @@ export default class ModelPlayer extends ModelBase {
             this.rightLeg.rotationPointY = 12.0;
             this.leftLeg.rotationPointY = 12.0;
             this.head.rotationPointY = 0.0;
+        }
+
+        if (this.isSitting) {
+            // Sitting: both thighs swing forward a quarter turn and splay a
+            // little, and the arms come forward to rest on the knees. The whole
+            // body also drops, so the hips meet the seat the player is on
+            // instead of hanging above it with the legs stuck out.
+            this.rightLeg.rotateAngleX = -Math.PI / 2;
+            this.leftLeg.rotateAngleX = -Math.PI / 2;
+            this.rightLeg.rotateAngleY = 0.15;
+            this.leftLeg.rotateAngleY = -0.15;
+            this.rightLeg.rotateAngleZ = 0.0;
+            this.leftLeg.rotateAngleZ = 0.0;
+
+            this.rightArm.rotateAngleX = -0.35;
+            this.leftArm.rotateAngleX = -0.35;
+            this.body.rotateAngleX = 0.1;
+
+            stack.translateY(-ModelPlayer.SEATED_LIFT);
         }
 
         this.rightArm.rotateAngleZ += Math.cos(timeAlive * 0.09) * 0.05 + 0.05;

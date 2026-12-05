@@ -15,6 +15,8 @@ import RagdollEntity from "../../entity/RagdollEntity.js";
 import RagdollRenderer from "./entity/RagdollRenderer.js";
 import ContraptionEntity from "../../entity/ContraptionEntity.js";
 import ContraptionRenderer from "./entity/ContraptionRenderer.js";
+import MinecartEntity from "../../entity/MinecartEntity.js";
+import MinecartRenderer from "./entity/MinecartRenderer.js";
 
 export default class EntityRenderManager {
 
@@ -31,6 +33,7 @@ export default class EntityRenderManager {
         this.push(ChickenEntity, ChickenRenderer);
         this.push(RagdollEntity, RagdollRenderer);
         this.push(ContraptionEntity, ContraptionRenderer);
+        this.push(MinecartEntity, MinecartRenderer);
     }
 
     // Renderers are matched on the class itself, never on constructor.name:

@@ -10,9 +10,21 @@ import { getPlayers } from './players.js';
 import { addItemEntity } from './entities.js';
 import { createSpawnObjectPacket, sendBlockChange } from './packets.js';
 import Block from '../client/world/block/Block.js';
+import { sectionIndex } from './SubChunkStore.js';
 import config from './config.js';
 
 const TICK_MS = 50; 
+
+// A saved world can hold hundreds of thousands of sections and millions of
+// blocks. Re-seeding every stored block and then draining all of those ticks in
+// one server tick used to block the event loop for minutes after a restart, so
+// the server accepted connections but answered none of them and every player
+// timed out. Both the seeding scan and the tick drain are now spread over
+// several ticks.
+const SEED_BUDGET_MS = 4;
+const BLOCK_TICK_BUDGET_MS = 10;
+const MAX_BLOCK_TICKS_PER_TICK = 2000;
+const MAX_PENDING_BLOCK_TICKS = 100000;
 
 
 
@@ -35,6 +47,7 @@ class ServerWorld {
     constructor() {
         this.scheduledBlockTicks = new Map();
         this.blockTickQueue = [];
+        this.pendingSeedSections = null;
         this.minecraft = MINECRAFT_STUB;
 
         this.neighborUpdateQueue = [];
@@ -265,13 +278,50 @@ class ServerWorld {
         }
     }
 
+    // Saved sections hold blocks that were part way through a tick (a liquid
+    // still spreading, a rail waiting for a shape update), so they are given a
+    // tick again. Walking every section here would freeze the freshly started
+    // server, so the walk is handed to processSeed and done a little per tick.
     seedScheduledTicks(subChunks) {
-        subChunks.forEachModifiedBlock((x, y, z, blockState) => {
-            const block = Block.getById(blockState >> 4);
-            if (block && (block.onBlockTick || block.onBlockAdded)) {
-                this.scheduleBlockTick(x, y, z, 1);
+        this.pendingSeedSections = subChunks.storedSections();
+    }
+
+    processSeed() {
+        if (this.pendingSeedSections === null) return;
+
+        // Do not queue ticks faster than the tick loop can answer them, or the
+        // backlog becomes a memory problem of its own.
+        if (this.blockTickQueue.length + this.scheduledBlockTicks.size >= MAX_PENDING_BLOCK_TICKS) return;
+
+        const deadline = Date.now() + SEED_BUDGET_MS;
+        for (;;) {
+            const next = this.pendingSeedSections.next();
+            if (next.done) {
+                this.pendingSeedSections = null;
+                return;
             }
-        });
+
+            const { cx, cz, sy, data } = next.value;
+            this.seedSection(cx, cz, sy, data);
+
+            if (Date.now() >= deadline) return;
+            if (this.blockTickQueue.length + this.scheduledBlockTicks.size >= MAX_PENDING_BLOCK_TICKS) return;
+        }
+    }
+
+    seedSection(cx, cz, sy, data) {
+        for (let ly = 0; ly < 16; ly++) {
+            const y = sy * 16 + ly;
+            for (let lz = 0; lz < 16; lz++) {
+                for (let lx = 0; lx < 16; lx++) {
+                    const blockState = data.readUInt16LE(sectionIndex(lx, ly, lz) * 2);
+                    const block = Block.getById(blockState >> 4);
+                    if (block && (block.onBlockTick || block.onBlockAdded)) {
+                        this.scheduleBlockTick(cx * 16 + lx, y, cz * 16 + lz, 1);
+                    }
+                }
+            }
+        }
     }
 
     onTick() {
@@ -284,8 +334,18 @@ class ServerWorld {
             }
         }
 
-        while (this.blockTickQueue.length > 0) {
-            const { x, y, z } = this.blockTickQueue.shift();
+        // The queue can be far longer than one tick can answer. Walk it with a
+        // cursor instead of shift() (which moved the whole array every time and
+        // turned a large backlog into quadratic work) and stop at a budget,
+        // leaving the rest due for the next tick.
+        const startedAt = Date.now();
+        let processed = 0;
+        while (processed < this.blockTickQueue.length && processed < MAX_BLOCK_TICKS_PER_TICK) {
+            if (processed > 0 && Date.now() - startedAt >= BLOCK_TICK_BUDGET_MS) break;
+
+            const { x, y, z } = this.blockTickQueue[processed];
+            processed += 1;
+
             const blockId = this.getBlockAt(x, y, z);
             const block = Block.getById(blockId);
 
@@ -297,6 +357,12 @@ class ServerWorld {
                 }
             }
         }
+
+        if (processed > 0) {
+            this.blockTickQueue.splice(0, processed);
+        }
+
+        this.processSeed();
     }
 }
 

@@ -9,6 +9,7 @@ import { loadRagdolls, saveRagdolls } from './ragdolls.js';
 import { loadContraptions, saveContraptions } from './contraptions.js';
 import { loadPaintTints, savePaintTints, clearPaintTint, hasPaintTints } from './paintTints.js';
 import { loadRopes, saveRopes } from './ropes.js';
+import { loadCarts, saveCarts } from './carts.js';
 
 const log = Logger;
 
@@ -390,6 +391,7 @@ function saveDimensionFile(store, file, time) {
     }
 
     fs.writeFileSync(file, buffer);
+    store.markSaved();
 }
 
 function loadDimensionFile(store, file) {
@@ -437,6 +439,7 @@ function initWorld(worldName = 'main') {
     loadContraptions(worldDir);
     loadPaintTints(worldDir);
     loadRopes(worldDir);
+    loadCarts(worldDir);
 
     const worldFile = getWorldFile(worldName);
 
@@ -498,6 +501,7 @@ function saveWorld() {
     saveContraptions(worldDir);
     savePaintTints(worldDir);
     saveRopes(worldDir);
+    saveCarts(worldDir);
 
     saveDimensionFile(netherChunks, path.join(worldDir, 'world_nether.bin'), netherTime);
     saveDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin'), bobTime);
@@ -563,6 +567,7 @@ function saveWorld() {
     try {
         fs.writeFileSync(tempFile, buffer);
         fs.renameSync(tempFile, worldFile);
+        subChunks.markSaved();
     } catch (e) {
         try {
             if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
