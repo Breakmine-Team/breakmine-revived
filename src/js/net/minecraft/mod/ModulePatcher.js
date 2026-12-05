@@ -49,6 +49,42 @@ export default class ModulePatcher {
         return [...loaders.keys()].sort();
     }
 
+    // Resolves a module path written inside a patch, relative to the file being
+    // patched, to the key this registry knows it by.
+    static resolveFile(file, specifier) {
+        const key = normalizeFile(file);
+        if (typeof specifier !== 'string' || specifier.trim() === '') {
+            throw new Error('A module path is required');
+        }
+
+        const target = specifier.replace(/\\/g, '/').trim();
+        let resolved;
+
+        if (target.startsWith('/')) {
+            resolved = target.replace(/^\/+/, '');
+            if (resolved.startsWith(SRC_ROOT)) resolved = resolved.slice(SRC_ROOT.length);
+        } else if (target.startsWith('.')) {
+            const parts = key.split('/');
+            parts.pop();
+            for (const part of target.split('/')) {
+                if (part === '' || part === '.') continue;
+                if (part === '..') {
+                    if (parts.length === 0) {
+                        throw new Error(`Import '${specifier}' points outside ${SRC_ROOT}`);
+                    }
+                    parts.pop();
+                } else {
+                    parts.push(part);
+                }
+            }
+            resolved = parts.join('/');
+        } else {
+            throw new Error(`Patch imports must be relative to the patched file (got '${specifier}')`);
+        }
+
+        return normalizeFile(resolved);
+    }
+
     // Live namespace of a game file. Files already in the page's module graph
     // are not evaluated twice: the import resolves to the same module object,
     // which is what makes patching an already-loaded class work.
@@ -99,8 +135,24 @@ export default class ModulePatcher {
     // Evaluates a mod's patch source. The source is plain JavaScript (no
     // import/export) that runs with `exports` bound to the target file's live
     // module namespace and may return a cleanup function.
+    //
+    // A patch can pull in the game modules its target imports with
+    // `api.import('./SomeClass.js')`. Module loaders are async and the patch body
+    // is not, so every literal api.import(...) is loaded up front and api.import
+    // then returns the already-evaluated namespace synchronously.
     static async applySource(modId, file, source) {
-        const run = new Function('exports', 'api', '"use strict";\n' + source);
+        const text = String(source);
+        const specifiers = new Set();
+        const pattern = /\bapi\.(?:import|require)\(\s*(['"])([^'"\n]+)\1\s*\)/g;
+
+        let match;
+        while ((match = pattern.exec(text)) !== null) specifiers.add(match[2]);
+
+        if (specifiers.size > 0) {
+            await Promise.all([...specifiers].map((specifier) => this.loadModule(this.resolveFile(file, specifier))));
+        }
+
+        const run = new Function('exports', 'api', '"use strict";\n' + text);
         return this.patch(modId, file, (exports, api) => run(exports, api));
     }
 
@@ -166,6 +218,16 @@ export default class ModulePatcher {
         return {
             modId: handle.modId,
             file: handle.file,
+            // Live namespace of another game file. applySource preloads every
+            // literal api.import(...) in the script, so this lookup is sync.
+            import: (specifier) => {
+                const resolved = ModulePatcher.resolveFile(handle.file, specifier);
+                const exports = this.#exports.get(resolved);
+                if (!exports) {
+                    throw new Error(`Cannot import '${specifier}' from '${handle.file}': write the path as a literal so it can be preloaded`);
+                }
+                return exports;
+            },
             log: (...args) => console.log(`[Patchwork] [${handle.modId}]`, ...args),
             warn: (...args) => console.warn(`[Patchwork] [${handle.modId}]`, ...args)
         };

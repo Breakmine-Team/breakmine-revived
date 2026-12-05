@@ -72,7 +72,15 @@ export default class GameWindow {
         this.registerListener(window, 'resize', event => {
             this.updateWindowSize();
         });
+        // Cancelling mousedown is what keeps the game from selecting text while
+        // dragging, but it also cancels the browser's default focus change, which
+        // left every plain DOM text field (the IDE's metadata boxes and file
+        // filter) impossible to click into. Text fields opt out and focus normally.
         this.registerListener(document, 'mousedown', event => {
+            if (!Keyboard.isTextEntry(event.target)) {
+                event.preventDefault();
+            }
+
             let currentScreen = this.minecraft.currentScreen;
             if (currentScreen !== null) {
                 currentScreen.mouseClicked(
@@ -98,7 +106,7 @@ export default class GameWindow {
             }
 
             this.initialSoundEngine();
-        });
+        }, false);
         this.registerListener(document, 'mousemove', event => {
             this.mouseX = event.clientX / this.scaleFactor;
             this.mouseY = event.clientY / this.scaleFactor;
