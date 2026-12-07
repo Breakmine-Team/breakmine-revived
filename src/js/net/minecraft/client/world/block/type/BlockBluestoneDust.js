@@ -15,10 +15,19 @@ export default class BlockBluestoneDust extends Block {
         this.hardness = 0.5;
         this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.isBluestoneDust = true;
+
+        // Subclasses share this propagation code: they only change how far the
+        // charge reaches (wirePowerLoss) and which shape textures they draw.
+        this.texturePrefix = 'bluestoneDust';
+        this.wirePowerLoss = 1;
     }
 
     getDrop(world, x, y, z) {
         return [BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.getId(), 1];
+    }
+
+    getMiddleClick() {
+        return BlockRegistry.ITEM_BLUESTONE_DUST_PLACER;
     }
 
     _isBluestoneWire(block) {
@@ -53,7 +62,7 @@ export default class BlockBluestoneDust extends Block {
 
     getTextureForFace(face, data, x, y, z, world) {
         if (!world || typeof x !== 'number') {
-            return 'bluestoneDust0000';
+            return `${this.texturePrefix}0000`;
         }
 
         const isConnectable = (tx, tz, targetFace) => this.canConnect(world, tx, y, tz, targetFace);
@@ -62,7 +71,7 @@ export default class BlockBluestoneDust extends Block {
         const left  = isConnectable(x - 1, z, EnumBlockFace.EAST) ? "1" : "0";
         const right = isConnectable(x + 1, z, EnumBlockFace.WEST) ? "1" : "0";
 
-        return `bluestoneDust${up}${down}${left}${right}`;
+        return `${this.texturePrefix}${up}${down}${left}${right}`;
     }
 
     canConnect(world, x, y, z, targetFace) {
@@ -113,7 +122,7 @@ export default class BlockBluestoneDust extends Block {
 
             if (this._isBluestoneWire(block)) {
                 if (!this.canReadFrom(world, x, y, z, nx - x, ny - y, nz - z)) continue;
-                const p = this.getPower(world, nx, ny, nz) - 1;
+                const p = this.getPower(world, nx, ny, nz) - this.wirePowerLoss;
                 if (p > best) best = p;
             } else if (typeof block.getPower === 'function') {
                 const p = block.getPower(world, nx, ny, nz, neighborFace);

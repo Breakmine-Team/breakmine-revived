@@ -11,7 +11,11 @@ import ClientConfirmTransactionPacket from "../packet/play/client/ClientConfirmT
 import ClientOffGridRequestPacket from "../packet/play/client/ClientOffGridRequestPacket.js";
 import { applyOffGridState, applyOffGridUpdate } from "../../render/OffGridClientSync.js";
 import ItemEntity from "../../entity/ItemEntity.js";
+import ItemStack from "../../item/ItemStack.js";
 import Block from "../../world/block/Block.js";
+import BlockRenderType from "../../../util/BlockRenderType.js";
+import BlockRadio from "../../world/block/type/BlockRadio.js";
+import { RADIO_SOURCE_BLOCK } from "../../../util/RadioConstants.js";
 
 export default class NetworkPlayHandler extends PacketHandler {
 
@@ -32,12 +36,28 @@ export default class NetworkPlayHandler extends PacketHandler {
 
     handleJoinGame(packet) {
         this.minecraft.playerController = new PlayerControllerMultiplayer(this.minecraft, this, packet.entityId);
+        this.minecraft.serverEntityId = packet.entityId;
         let world = new WorldClient(this.minecraft);
         world.setWorldType(packet.worldType);
+        world.dimension = packet.dimension ?? 0;
         this.minecraft.worldLoadPromise = this.minecraft.loadWorld(world);
         this.minecraft.ingameOverlay.chatOverlay.clearChat();
 
         this.networkManager.sendPacket(new ClientOffGridRequestPacket());
+
+        // The server keeps ragdoll and contraption poses and hands them out on
+        // request, so ask once the world exists and this client can build the
+        // bodies.
+        Promise.resolve(this.minecraft.worldLoadPromise).then(() => {
+            if (this.networkManager.isConnected()) {
+                this.networkManager.sendJson({type: 'ragdoll:request'});
+                this.networkManager.sendJson({type: 'contraption:request'});
+                this.networkManager.sendJson({type: 'paint:request'});
+                this.networkManager.sendJson({type: 'rope:request'});
+                this.networkManager.sendJson({type: 'seat:request'});
+                this.networkManager.sendJson({type: 'cart:request'});
+            }
+        });
 
         this.minecraft.capeManager?.onJoin(this.networkManager);
         this.minecraft.cctvManager?.onJoin(this.networkManager);
@@ -62,7 +82,15 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
 
         if (this.minecraft.player) {
-            this.minecraft.player.setPosition(world.spawnX, world.spawnY, world.spawnZ);
+            // Snap the previous position with it: ticks do not run while the
+            // loading screen is up, so a plain setPosition would leave the
+            // camera sweeping between the old spot and spawn until the first
+            // tick after joining.
+            const player = this.minecraft.player;
+            player.setPositionAndRotation(
+                world.spawnX, world.spawnY, world.spawnZ,
+                player.rotationYaw, player.rotationPitch
+            );
         }
     }
 
@@ -276,6 +304,21 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
     }
 
+    // Another player's held stack. Their remote entity keeps it in the slot it
+    // is held in, so PlayerRenderer draws it like a local player's item.
+    handleEntityEquipment(packet) {
+        const entity = this.minecraft.world.getEntityById(packet.getEntityId());
+        if (!entity || !entity.inventory || entity === this.minecraft.player) {
+            return;
+        }
+
+        const slot = Math.max(0, Math.min(8, Math.floor(packet.getSlot())));
+        const typeId = packet.getItemId() > 0 ? packet.getItemId() : 0;
+
+        entity.inventory.selectedSlotIndex = slot;
+        entity.inventory.items[slot] = new ItemStack(typeId, typeId ? Math.max(1, packet.getCount()) : 0);
+    }
+
     handleEntityHeadLook(packet) {
         let entity = this.minecraft.world.getEntityById(packet.getEntityId());
         if (entity !== null) {
@@ -321,6 +364,18 @@ export default class NetworkPlayHandler extends PacketHandler {
                 sound.getBreakSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()
             );
             this.minecraft.particleRenderer.spawnBlockBreakParticle(world, x, y, z, null, block);
+        } else if (action === ServerBlockEffectPacket.INTERACT) {
+            // A door (or any block with a world sound) was used by someone
+            // else. The block change already arrived, so the sound can be read
+            // from the state the block ended up in.
+            if (typeof block.getInteractSound === "function") {
+                const interactSound = block.getInteractSound(world, x, y, z);
+                if (interactSound) {
+                    this.minecraft.soundManager.playSound(
+                        interactSound, x + 0.5, y + 0.5, z + 0.5, 1.0, 1.0
+                    );
+                }
+            }
         } else {
             this.minecraft.soundManager.playSound(
                 sound.getStepSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()
@@ -392,6 +447,10 @@ export default class NetworkPlayHandler extends PacketHandler {
         let typeId = blockState >> 4;
         let blockData = blockState & 0xF;
 
+        // A tuned radio whose block was changed by something other than the
+        // radio packet stops being a source.
+        BlockRadio.blockSourceInvalidated(this.minecraft.world, position.getX(), position.getY(), position.getZ(), typeId);
+
         // A cell carried by an off-grid field owns that position; writing the
         // server's copy into the world would leave a hidden block behind that
         // still culls the faces of its neighbours.
@@ -400,6 +459,9 @@ export default class NetworkPlayHandler extends PacketHandler {
             ? world.getOffGridFieldAt(position.getX(), position.getY(), position.getZ())
             : null;
         if (field) {
+            // The field keeps the position either way: it is the owner of that
+            // cell. Fields that simulate their own cells (contraptions) ignore
+            // the server's stale copy instead of losing the cell.
             field.applyRemoteWrite(position.getX(), position.getY(), position.getZ(), typeId, blockData);
             return;
         }
@@ -503,20 +565,76 @@ export default class NetworkPlayHandler extends PacketHandler {
     handleSignTextUpdate(packet) {
         let position = packet.getBlockPosition();
         let text = packet.getText();
+        const world = this.minecraft.world;
 
-        if (this.minecraft.world && this.minecraft.world.blockInventories) {
+        if (world && world.blockInventories) {
             const key = `${position.getX()},${position.getY()},${position.getZ()}`;
-            this.minecraft.world.blockInventories.set(key, { text: text });
+            world.blockInventories.set(key, { text: text });
 
-            if (this.minecraft.worldRenderer && this.minecraft.worldRenderer.signTextRenderer) {
-                this.minecraft.worldRenderer.signTextRenderer.updateSign(
-                    this.minecraft.world,
+            const renderer = this.minecraft.worldRenderer?.signTextRenderer;
+            if (renderer) {
+                // Sticky notes receive their text through the sign packet too,
+                // but draw it as a block label instead of a hanging sign board.
+                const block = Block.getById(world.getBlockAt(
                     position.getX(),
                     position.getY(),
                     position.getZ()
-                );
+                ));
+
+                if (block && block.getRenderType() === BlockRenderType.SIGN) {
+                    renderer.updateSign(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                } else {
+                    renderer.updateBlockLabel(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                }
+            }
+
+            // Sticky notes pick their texture from their text, so the section
+            // has to be meshed again for the written variant to show up.
+            if (typeof world.onBlockChanged === "function") {
+                world.onBlockChanged(position.getX(), position.getY(), position.getZ());
             }
         }
+    }
+
+    // Another player tuned a radio: play that station from the source until it
+    // is turned off or, for a portable radio, the carrier leaves.
+    handleRadioState(packet) {
+        const world = this.minecraft.world;
+        if (!world) {
+            return;
+        }
+
+        if (packet.getKind() === RADIO_SOURCE_BLOCK) {
+            const position = packet.getPosition();
+            if (!position) {
+                return;
+            }
+
+            BlockRadio.setRemoteBlock(world, position.x, position.y, position.z, packet.getStation());
+            return;
+        }
+
+        const player = this.minecraft.player;
+        if (!player) {
+            return;
+        }
+
+        const entity = world.getEntityById(packet.getEntityId());
+        if (!entity || entity === player) {
+            return;
+        }
+
+        BlockRadio.setRemotePortable(world, entity, packet.getStation());
     }
 
     handleServerOffGridState(packet) {

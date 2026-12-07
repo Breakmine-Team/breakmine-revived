@@ -93,6 +93,15 @@ export default class CreeperEntity extends EntityLiving {
         this.kill();
     }
 
+    // Killed by a player's punch: it drops nothing, but it must leave the
+    // world instead of standing there dead.
+    die() {
+        this.kill();
+        if (this.world && typeof this.world.removeEntityById === 'function') {
+            this.world.removeEntityById(this.id);
+        }
+    }
+
     
     updateAI() {
         const player = this.minecraft.player;

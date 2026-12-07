@@ -111,6 +111,8 @@ export default class IngameOverlay extends Gui {
 
         this.renderStatusText(stack);
 
+        this.renderPointerLockNotice(stack);
+
         this.renderVoiceIndicator(stack);
 
         stack.drawImage(this.window.canvasChat, 0, 0);
@@ -119,7 +121,10 @@ export default class IngameOverlay extends Gui {
             stack.drawImage(this.window.canvasDebug, 0, 0);
         }
 
-        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList) && !this.minecraft.isSingleplayer()) {
+        // Tab rotates a contraption the physics wand is carrying, so the player
+        // list stays out of the way while one is in the air.
+        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList)
+            && !this.minecraft.isSingleplayer() && this.minecraft.heldContraption == null) {
             this.playerListOverlay.renderPlayerList(stack, this.window.width);
         }
 
@@ -338,17 +343,28 @@ export default class IngameOverlay extends Gui {
         if (!hit) return;
 
         const field = hit.offGridField || (hit.fieldCell ? world.offGridField : null);
+
+        // A cell inside a contraption or bearing lives in the field's own block
+        // coordinates. Reading its data and shaft network from the real world
+        // asked about whatever block happened to sit there, so a shaft or cog on
+        // a physics body showed nothing like the speed it was really turning at.
+        const queryWorld = field
+            ? ((typeof field.createLocalWorld === 'function' ? field.createLocalWorld() : field) || field)
+            : world;
+
         const typeId = field ? field.getBlockAt(hit.x, hit.y, hit.z) : world.getBlockAt(hit.x, hit.y, hit.z);
         if (!typeId) return;
 
         const block = Block.getById(typeId);
         if (!block) return;
 
+        const tick = Number.isFinite(queryWorld.ticks) ? queryWorld.ticks : (world.ticks || 0);
+
         let rpm = null;
         if (typeof block.getOutputRpm === 'function') {
-            rpm = block.getOutputRpm(world.getBlockDataAt(hit.x, hit.y, hit.z));
+            rpm = block.getOutputRpm(queryWorld.getBlockDataAt(hit.x, hit.y, hit.z));
         } else if (typeof block.getShaftRpm === 'function') {
-            rpm = block.getShaftRpm(world, hit.x, hit.y, hit.z, world.ticks || 0);
+            rpm = block.getShaftRpm(queryWorld, hit.x, hit.y, hit.z, tick);
         }
 
         if (rpm === null || !Number.isFinite(Number(rpm))) return;
@@ -478,6 +494,29 @@ export default class IngameOverlay extends Gui {
         }
 
         return this.statusText;
+    }
+
+    renderPointerLockNotice(stack) {
+        if (!this.minecraft.isWaitingForPointerLock()) {
+            return;
+        }
+
+        const text = "Waiting for pointerlock...";
+        const textWidth = this.getStringWidth(stack, text, true);
+        const centerX = this.window.width / 2;
+        const y = Math.floor(this.window.height / 2 + 12);
+        const padding = 4;
+
+        this.drawRect(
+            stack,
+            centerX - textWidth / 2 - padding,
+            y - padding,
+            centerX + textWidth / 2 + padding,
+            y + FontRenderer.FONT_HEIGHT + padding,
+            "#000000",
+            0.5
+        );
+        this.drawCenteredString(stack, text, centerX, y, 0xFFFFFFFF, false);
     }
 
     renderStatusText(stack) {

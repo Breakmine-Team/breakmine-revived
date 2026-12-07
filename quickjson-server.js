@@ -2,11 +2,11 @@
 /*
  * QuickJSON server - a deliberately tiny JsonMultiplayer server.
  *
- * Supports only: breaking and placing blocks, chat, and seeing other players.
- * It keeps no world file, no accounts and no inventory. The flat world is
- * described with the QuickJSON "terrain" message so the client generates
- * chunks locally instead of downloading them; block edits live in memory until
- * the process stops.
+ * Supports only: breaking and placing blocks, painting, ropes, chat, and seeing
+ * other players. It keeps no world file, no accounts and no inventory. The flat world
+ * is described with the QuickJSON "terrain" message so the client generates
+ * chunks locally instead of downloading them; block edits and paint live in
+ * memory until the process stops.
  *
  *   node quickjson-server.js [port]     (default 25565)
  *
@@ -26,6 +26,10 @@ const TERRAIN_LAYERS = [                     // applied top to bottom by baseBlo
     { from: 9, to: 9, block: 2 }             // grass
 ];
 const SPAWN = { x: 0.5, y: 10, z: 0.5 };     // standing on the grass at y = 9
+
+// Pavement ids laid by the Road Builder (black/white, flat/slope). The tool
+// replaces the ground it crosses, so these may overwrite an occupied cell.
+const PAVEMENT_BLOCKS = new Set([318, 320, 323, 325]);
 const JOIN_TIME = 6000;
 const KEEP_ALIVE_MS = 15000;
 
@@ -39,8 +43,18 @@ const FACES = [
     [1, 0, 0]    // 5 east
 ];
 
+const MAX_PALETTE_INDEX = 18; // 16 hues + black + grey; 0 is white and strips paint
+const MAX_ROPES = 4096;
+const MAX_ROPE_LENGTH = 64;
+const ROPE_FACE_OFFSETS = [
+    [0, -0.5, 0], [0, 0.5, 0], [0, 0, -0.5],
+    [0, 0, 0.5], [-0.5, 0, 0], [0.5, 0, 0]
+];
+
 const players = new Map();   // ws -> player
 const edits = new Map();     // "x,y,z" -> block state (id << 4 | metadata)
+const paints = new Map();    // "x,y,z" -> palette color index
+const ropes = new Map();     // canonical id -> rope connection
 let nextEid = 2;
 let nextKeepAlive = 1;
 
@@ -52,10 +66,75 @@ function baseBlockId(y) {
     return 0;                // air
 }
 
+function paintTints() {
+    const tints = [];
+    for (const [key, color] of paints) {
+        const [x, y, z] = key.split(",");
+        tints.push({ dimension: 0, x: Number(x), y: Number(y), z: Number(z), color: color });
+    }
+    return tints;
+}
+
 function blockStateAt(x, y, z) {
     if (!Number.isFinite(y) || y < 0 || y > 255) return 0;
     const edited = edits.get(x + "," + y + "," + z);
     return edited === undefined ? baseBlockId(y) << 4 : edited;
+}
+
+function ropePoint(rope, end) {
+    const x = end === 1 ? rope.x1 : rope.x2;
+    const y = end === 1 ? rope.y1 : rope.y2;
+    const z = end === 1 ? rope.z1 : rope.z2;
+    const face = end === 1 ? rope.face1 : rope.face2;
+    const offset = ROPE_FACE_OFFSETS[face] || ROPE_FACE_OFFSETS[0];
+    return [x + 0.5 + offset[0], y + 0.5 + offset[1], z + 0.5 + offset[2]];
+}
+
+function normalizeRope(message) {
+    const source = message && typeof message.rope === "object" ? message.rope : message;
+    if (!source || typeof source !== "object") return null;
+
+    const coords = [];
+    for (const axis of ["x1", "y1", "z1", "x2", "y2", "z2"]) {
+        const value = Math.trunc(Number(source[axis]));
+        if (!Number.isFinite(value) || Math.abs(value) > 30000000) return null;
+        coords.push(value);
+    }
+
+    const [x1, y1, z1, x2, y2, z2] = coords;
+    if (y1 < 0 || y1 > MAX_BUILD_Y || y2 < 0 || y2 > MAX_BUILD_Y) return null;
+    if (x1 === x2 && y1 === y2 && z1 === z2) return null;
+
+    const face1 = Math.trunc(Number(source.face1));
+    const face2 = Math.trunc(Number(source.face2));
+    if (!ROPE_FACE_OFFSETS[face1] || !ROPE_FACE_OFFSETS[face2]) return null;
+
+    const rope = { id: "", dimension: 0, x1, y1, z1, face1, x2, y2, z2, face2 };
+    const start = ropePoint(rope, 1);
+    const end = ropePoint(rope, 2);
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]);
+    if (length < 0.05 || length > MAX_ROPE_LENGTH) {
+        return null;
+    }
+
+    const a = x1 + "," + y1 + "," + z1 + "," + face1;
+    const b = x2 + "," + y2 + "," + z2 + "," + face2;
+    const pair = [a, b].sort();
+    rope.id = "0|" + pair[0] + "|" + pair[1];
+    return rope;
+}
+
+function removeRopesAt(x, y, z) {
+    const removed = [];
+    for (const rope of ropes.values()) {
+        const first = rope.x1 === x && rope.y1 === y && rope.z1 === z;
+        const second = rope.x2 === x && rope.y2 === y && rope.z2 === z;
+        if (!first && !second) continue;
+
+        ropes.delete(rope.id);
+        removed.push(rope);
+    }
+    return removed;
 }
 
 function send(ws, message) {
@@ -119,6 +198,8 @@ function join(player) {
     });
     send(player.ws, { type: "spawnPosition", x: 0, y: SPAWN.y, z: 0 });
     send(player.ws, { type: "time", time: JOIN_TIME });
+    send(player.ws, { type: "paintTints", tints: paintTints() });
+    send(player.ws, { type: "ropes", ropes: Array.from(ropes.values()) });
     send(player.ws, {
         type: "position",
         x: SPAWN.x,
@@ -217,6 +298,10 @@ function handleMessage(player, raw) {
             if (blockStateAt(x, y, z) === 0) return;
 
             edits.set(x + "," + y + "," + z, 0);
+            paints.delete(x + "," + y + "," + z);
+            for (const rope of removeRopesAt(x, y, z)) {
+                broadcast({ type: "rope:remove", id: rope.id });
+            }
             broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: 0 });
             return;
         }
@@ -251,7 +336,7 @@ function handleMessage(player, raw) {
             }
 
             const existing = blockStateAt(x, y, z);
-            if (existing !== 0) {
+            if (existing !== 0 && !PAVEMENT_BLOCKS.has(blockId)) {
                 // Occupied: tell the client what is really there.
                 send(player.ws, { type: "blockChange", x: x, y: y, z: z, blockState: existing });
                 return;
@@ -259,7 +344,66 @@ function handleMessage(player, raw) {
 
             const state = (blockId << 4) | metadata;
             edits.set(x + "," + y + "," + z, state);
+            paints.delete(x + "," + y + "," + z);
             broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: state });
+            return;
+        }
+
+        case "paint": {
+            if (!player.alive) return;
+
+            const x = Math.floor(Number(message.x));
+            const y = Math.floor(Number(message.y));
+            const z = Math.floor(Number(message.z));
+            const color = Math.floor(Number(message.color));
+
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+            if (y < 0 || y > MAX_BUILD_Y) return;
+            if (blockStateAt(x, y, z) === 0) return;
+            if (!Number.isFinite(color) || color < 0 || color > MAX_PALETTE_INDEX) return;
+
+            const key = x + "," + y + "," + z;
+            if (color === 0) {
+                paints.delete(key);
+            } else {
+                paints.set(key, color);
+            }
+            broadcast({ type: "paint", dimension: 0, x: x, y: y, z: z, color: color });
+            return;
+        }
+
+        case "paint:request": {
+            if (!player.alive) return;
+            send(player.ws, { type: "paintTints", tints: paintTints() });
+            return;
+        }
+
+        case "rope:request": {
+            if (!player.alive) return;
+            send(player.ws, { type: "ropes", ropes: Array.from(ropes.values()) });
+            return;
+        }
+
+        case "rope:add": {
+            if (!player.alive) return;
+
+            const rope = normalizeRope(message);
+            if (!rope) return;
+            if (ropes.has(rope.id) || ropes.size >= MAX_ROPES) return;
+            if (blockStateAt(rope.x1, rope.y1, rope.z1) === 0) return;
+            if (blockStateAt(rope.x2, rope.y2, rope.z2) === 0) return;
+
+            ropes.set(rope.id, rope);
+            broadcast({ type: "rope:add", rope: rope });
+            return;
+        }
+
+        case "rope:remove": {
+            if (!player.alive) return;
+
+            const id = String(message.id || "");
+            if (!ropes.delete(id)) return;
+            broadcast({ type: "rope:remove", id: id });
             return;
         }
 

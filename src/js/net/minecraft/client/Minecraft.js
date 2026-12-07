@@ -42,7 +42,7 @@ import NetworkLoginHandler from "./network/handler/NetworkLoginHandler.js";
 import HandshakePacket from "./network/packet/handshake/client/HandshakePacket.js";
 import ProtocolState from "./network/ProtocolState.js";
 import LoginStartPacket from "./network/packet/login/client/LoginStartPacket.js";
-import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon } from "./integrated/IntegratedServer.js";
+import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon, saveWorldEntities, loadWorldEntities as fetchWorldEntities } from "./integrated/IntegratedServer.js";
 import ChunkProviderGenerateWorker from "./world/provider/ChunkProviderGenerateWorker.js";
 import FileSystem from "./fs/Filesystem.js";
 import Chunk from "./world/Chunk.js";
@@ -56,11 +56,18 @@ import BlockPosition from "../util/BlockPosition.js";
 import GuiPlayerInventory from "./gui/screens/container/GuiPlayerInventory.js";
 import CraftingRegistry from "./crafting/CraftingRegistry.js";
 import SmeltingRegistry from "./smelting/SmeltingRegistry.js";
+import FreezingRegistry from "./freezing/FreezingRegistry.js";
+import ThawManager from "./freezing/ThawManager.js";
 import GuiPrelaunch from "./gui/screens/GuiPrelaunch.js";
 import GuiFunctions from "./gui/screens/GuiFunctions.js";
 import ItemEntity from "./entity/ItemEntity.js";
 import PlayerEntity from "./entity/PlayerEntity.js";
+import RagdollEntity from "./entity/RagdollEntity.js";
+import { encodeEntityFile, decodeEntityFile } from "./entity/EntitySaveFile.js";
+import ContraptionEntity from "./entity/ContraptionEntity.js";
+import MinecartEntity from "./entity/MinecartEntity.js";
 import { Version } from "../../../../resources/version.js";
+import { getDisplayVersion } from "./BetaVersion.js";
 import { createErrorWindow } from './gui/WindowDraggable.js';
 import * as AuthLib from "./network/AuthLib.js";
 import { TunnelLib } from "../util/TunnelLib.js";
@@ -68,14 +75,16 @@ import I18n from "./i18n/I18n.js";
 
 export default class Minecraft {
 
-    static VERSION = Version.VERSION;
+    // Beta builds already carry the prerelease in Version.VERSION ("1.7.1b-fe11d7c-p3",
+    // rewritten by Vite); on a beta host a release version gets it appended.
+    static VERSION = getDisplayVersion(Version.VERSION);
     static TIMESTAMP = Version.TIMESTAMP;
     static PATCHWORK_VERSION = Version.PATCHWORK_VERSION;
-    static URL_GITHUB = "https://codeberg.org/BreakmineDevelopers/breakmine_revived";
+    static URL_GITHUB = "https://codeberg.org/BreakmineDevelopers/breakmine_revived"; // deprecated!
     static PROTOCOL_VERSION = 47; 
 
     static PROXY = {
-        "url": "ws://127.0.0.1:25565"
+        "url": "ws://127.0.0.1:25565" // deprecated!
     };
 
     
@@ -88,8 +97,10 @@ export default class Minecraft {
         this.player = null;
         this.currentWorldKey = null;
         this.currentWorldSeed = null;
+        this.savedEntitiesWorldKey = null;
         this.isConnectedToIntegratedServer = false;
         this.playerController = null;
+        this.ropeAnchor = null;
         this.serverRules = { allowTNT: true, allowLiquidFlow: true };
         this.fps = 0;
         this.maxFps = 0;
@@ -140,6 +151,8 @@ export default class Minecraft {
         BiomeRegistry.create();
         CraftingRegistry.reset();
         SmeltingRegistry.reset();
+        FreezingRegistry.reset();
+        ThawManager.reset();
 
         this.blockList = BlockRegistry.getAllBlocks();
         this.roadBuilder = new RoadBuilder(this);
@@ -202,6 +215,25 @@ export default class Minecraft {
         this.lastBlockPos = null;
         this.isMining = false;
         this.miningProgress = 0;
+
+        // The ragdoll carried with the right mouse button, or null.
+        this.heldRagdoll = null;
+
+        // The contraption grabbed with the physics wand, or null.
+        this.heldContraption = null;
+
+        // How far in front of the eyes that contraption floats. It keeps the
+        // distance it had when it was grabbed.
+        this.heldContraptionDistance = ContraptionEntity.HOLD_DISTANCE;
+
+        // The body this player is limp as after pressing the ragdoll key.
+        this.playerRagdoll = null;
+
+        // Held keys repeat while pressed; the ragdoll toggle is edge triggered.
+        this.ragdollKeyDown = false;
+
+        // Perspective to restore when a ragdoll session ends, or null.
+        this.ragdollPreviousView = null;
 
         this.lastChunkCount = 0;
         this.lastChunkArrivalTime = 0;
@@ -398,6 +430,7 @@ export default class Minecraft {
     async loadWorld(world) {
         this.miningTimer = 0;
         this.lastBlockPos = null;
+        this.ropeAnchor = null;
         this.musicManager.stopMusic();
 
         if (world === null) {
@@ -412,8 +445,11 @@ export default class Minecraft {
 
             this.modLoader?.unloadServerMods?.();
             this.worldLoadPromise = Promise.resolve();
-            if (this.world !== null && this.isSingleplayer()) {
-                await this.saveWorld();
+            if (this.world !== null) {
+                if (this.isSingleplayer()) {
+                    await this.saveWorld();
+                }
+                await this.saveEntities();
             }
 
             this.isConnectedToIntegratedServer = false;
@@ -548,6 +584,10 @@ export default class Minecraft {
         world.spawn.y = world.getHeightAt(world.spawn.x, world.spawn.z) + 1;
         this.player.respawn();
 
+        if (this.isConnectedToIntegratedServer) {
+            await this.loadSavedEntities(world, this.currentWorldKey);
+        }
+
         if (this.worldRenderer.signTextRenderer) {
             this.worldRenderer.signTextRenderer.updateAllSigns(world);
         }
@@ -558,6 +598,40 @@ export default class Minecraft {
         }
 
         this.musicManager.playMusic('game');
+    }
+
+    // Animals live only on this client, so the world folder keeps its own
+    // record of them next to world_data.bin. Integrated worlds save their
+    // blocks on the server, so nothing else writes this file.
+    async saveEntities() {
+        if (!this.world || !this.currentWorldKey || !this.isConnectedToIntegratedServer) return;
+        if (this.currentWorldKey !== this.savedEntitiesWorldKey) return;
+
+        try {
+            await saveWorldEntities(this.currentWorldKey, encodeEntityFile(this.world.entities));
+        } catch (err) {
+            console.error('Failed to save world entities:', err);
+        }
+    }
+
+    async loadSavedEntities(world, worldKey) {
+        if (!worldKey) return;
+
+        try {
+            const bytes = await fetchWorldEntities(worldKey);
+            if (bytes && bytes.length > 0) {
+                for (const entity of await decodeEntityFile(bytes, this, world)) {
+                    world.addEntity(entity);
+                }
+            }
+
+            // Only a world whose entity file has been read may write one back;
+            // a save during loading (or after a failed read) would otherwise
+            // blank out the stored animals.
+            this.savedEntitiesWorldKey = worldKey;
+        } catch (err) {
+            console.error('Failed to load saved entities:', err);
+        }
     }
 
     _getWorldDB() {
@@ -925,6 +999,25 @@ export default class Minecraft {
                 saveData.itemEntities = itemEntities;
             }
 
+            const ragdolls = [];
+            if (this.world.entities) {
+                for (const entity of this.world.entities) {
+                    // A player's own limp body is not part of the world: it goes
+                    // away when they stand up and must not be saved as a corpse.
+                    if (entity instanceof RagdollEntity && !entity.isDead
+                        && !entity.isPlayerRagdoll) {
+                        ragdolls.push(entity.serializeState());
+                    }
+                }
+            }
+            if (ragdolls.length > 0) {
+                saveData.ragdolls = ragdolls;
+            }
+
+            if (this.world.ropes && this.world.ropes.size > 0) {
+                saveData.ropes = Array.from(this.world.ropes.values());
+            }
+
             if (!isServerBacked) {
                 await this._saveWorldToDB(this.currentWorldKey, saveData);
             }
@@ -994,6 +1087,19 @@ export default class Minecraft {
 
             if (saveData.playerInventory && this.player && this.player.inventory) {
                 this.player.inventory.applyNetworkState(saveData.playerInventory);
+            }
+
+            if (Array.isArray(saveData.ragdolls)) {
+                for (const state of saveData.ragdolls) {
+                    const ragdoll = RagdollEntity.fromNetworkState(this, world, state);
+                    if (ragdoll !== null) {
+                        world.addEntity(ragdoll);
+                    }
+                }
+            }
+
+            if (Array.isArray(saveData.ropes)) {
+                world.setRopes(saveData.ropes);
             }
         } catch (err) {
             console.error('Failed to load world save:', err);
@@ -1095,6 +1201,20 @@ export default class Minecraft {
             return this.currentScreen === null && this.isInGame();
         }
         return this.window.isLocked() && this.currentScreen === null;
+    }
+
+    // True while the game is waiting for the browser to capture the cursor.
+    // Only meaningful with the Pointerlock Delay option on: the player clicked
+    // back into the game (so it wants the cursor captured) but the pointer lock
+    // has not been granted yet, and mouse movement must not turn the camera.
+    isWaitingForPointerLock() {
+        if (!this.settings.pointerLockDelay || this.settings.tvmode) {
+            return false;
+        }
+        if (this.window.mobileDevice || !this.isInGame() || this.currentScreen !== null) {
+            return false;
+        }
+        return this.window.isLocked() && !this.window.isCursorLockedToCanvas();
     }
 
     isInGame() {
@@ -1251,19 +1371,87 @@ export default class Minecraft {
         this.updateGameState();
     }
 
+    // Mouse movement arrives once per frame, but the camera interpolates the
+    // angles captured at the previous and current tick. Turning only the current
+    // angle made the view advance in bursts on every tick instead of following
+    // the mouse, and made it snap when a large delta was replayed. Moving the
+    // previous angles by the same amount keeps the interpolation span and lets
+    // the camera turn immediately at frame rate.
+    applyLookInput(deltaX, deltaY, sensitivity) {
+        const player = this.player;
+        if (!player) {
+            return;
+        }
+
+        // With a contraption in the wand's grip, the rotate key takes the cursor
+        // away from the camera: the view stays exactly where it was when the key
+        // went down, so the machine can be aimed against a still backdrop, and
+        // the same drag turns the machine instead.
+        if (this.isHeldContraptionRotating()) {
+            this.rotateHeldContraption(deltaX, deltaY, sensitivity);
+            return;
+        }
+
+        const yawBefore = player.rotationYaw;
+        const pitchBefore = player.rotationPitch;
+
+        player.turn(deltaX, deltaY, sensitivity);
+
+        player.prevRotationYaw += player.rotationYaw - yawBefore;
+        player.prevRotationPitch += player.rotationPitch - pitchBefore;
+    }
+
+    // True while a carried contraption is in the wand's grip and the rotate key
+    // is down. The player's look is frozen for as long as this holds.
+    isHeldContraptionRotating() {
+        return this.heldContraption !== null
+            && this.currentScreen === null
+            && Keyboard.isKeyDown("Tab") === true;
+    }
+
+    // Cursor drag on a carried contraption: horizontal turns it about the
+    // world's up, vertical tips it about the screen's right, and holding Shift
+    // turns the horizontal drag into a roll about the view. Together the drag
+    // covers all three axes, so no side of a machine is out of reach.
+    rotateHeldContraption(deltaX, deltaY, sensitivityPercent) {
+        const contraption = this.heldContraption;
+        const player = this.player;
+
+        if (contraption === null || !player) {
+            return;
+        }
+
+        const sensitivity = (Number.isFinite(sensitivityPercent)
+            ? sensitivityPercent
+            : this.settings.getMouseSensitivity()) / 500;
+
+        // Dragging right takes the near face of the machine to the right, which
+        // is a turn against the world's up axis.
+        let yaw = -deltaX * sensitivity;
+        const pitch = deltaY * sensitivity;
+        let roll = 0.0;
+
+        if (Keyboard.isShiftDown()) {
+            roll = -yaw;
+            yaw = 0.0;
+        }
+
+        contraption.rotateHeld(yaw, pitch, roll, player.getLook(1.0));
+    }
+
     onRender(partialTicks) {
         if (this.isInGame()) {
-            if (this.hasInGameFocus()) {
+            if (this.hasInGameFocus() && !this.isWaitingForPointerLock()) {
                 let deltaX = this.window.pullMouseMotionX();
                 let deltaY = this.window.pullMouseMotionY();
                 if (deltaX !== 0 || deltaY !== 0) {
-                    this.player.turn(deltaX, deltaY);
+                    this.applyLookInput(deltaX, deltaY);
                 }
 
                 let remoteX = this.window.pullRemoteMotionX();
                 let remoteY = this.window.pullRemoteMotionY();
                 if (remoteX !== 0 || remoteY !== 0) {
-                    this.player.turn(remoteX, remoteY, this.settings.getRemoteSensitivity());
+                    this.applyLookInput(remoteX, remoteY, this.settings.getRemoteSensitivity());
                 }
             }
 
@@ -1317,7 +1505,7 @@ export default class Minecraft {
             return;
         }
 
-        document.title = `Breakmine ${Minecraft.VERSION.split('-')[0]}`;
+        document.title = `Breakmine ${Minecraft.VERSION.replace(/-[0-9a-f]{7,40}$/i, '')}`;
 
         if (Boolean(window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '[::1]' )) {
             document.title = document.title + " (Dev)";
@@ -1378,11 +1566,17 @@ export default class Minecraft {
         if (this.isInGame() && !this.isPaused()) {
             this.handleMiningTicks();
 
+            this.updateHeldRagdoll();
+
+            this.updateHeldContraption();
+
             this.ingameOverlay.onTick();
 
             this.cctvManager.onTick();
 
             this.world.onTick();
+
+            this.updatePlayerRagdoll();
 
             this.worldRenderer.onTick();
 
@@ -1472,10 +1666,13 @@ export default class Minecraft {
             }
         }
 
-        if (this.isInGame() && this.isSingleplayer() && this.loadingScreen === null) {
+        if (this.isInGame() && this.isLocalSession() && this.loadingScreen === null) {
             if (Date.now() - this.lastSaveTime > this.saveInterval) {
                 this.lastSaveTime = Date.now();
-                this.saveWorld();
+                if (this.isSingleplayer()) {
+                    this.saveWorld();
+                }
+                this.saveEntities();
             }
         }
     }
@@ -1547,6 +1744,16 @@ export default class Minecraft {
         let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
         if (!isLeftClickHeld || hitResult === null) {
+            this.miningTimer = 0;
+            this.lastBlockPos = null;
+            return;
+        }
+
+        // A creature between the player and the block stops the pickaxe, so a
+        // mob standing against a wall cannot be mined through.
+        const entityHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+        if (entityHit !== null && this.isClickableEntity(entityHit.entity)
+            && this.isEntityInFrontOfBlock(entityHit, hitResult, this.timer.partialTicks)) {
             this.miningTimer = 0;
             this.lastBlockPos = null;
             return;
@@ -1660,6 +1867,8 @@ export default class Minecraft {
             face: options.face ?? null,
             metadata: options.metadata ?? targetMetadata,
             offGrid: !!options.offGrid,
+            liquidFlow: options.liquidFlow === true,
+            sourcePos: options.sourcePos ?? null,
             world,
             minecraft: this
         }) || { action, canceled: false };
@@ -1768,6 +1977,11 @@ export default class Minecraft {
             }
         }
 
+        if (button === this.settings.keyRagdoll && !this.ragdollKeyDown) {
+            this.ragdollKeyDown = true;
+            this.togglePlayerRagdoll();
+        }
+
         if (button === this.settings.keyTogglePerspective) {
             this.settings.thirdPersonView = (this.settings.thirdPersonView + 1) % 3;
             this.settings.save();
@@ -1855,6 +2069,10 @@ export default class Minecraft {
     onKeyReleased(button) {
         this.modLoader?.handleKeyReleased(button);
 
+        if (button === this.settings.keyRagdoll) {
+            this.ragdollKeyDown = false;
+        }
+
         if (this.voiceChat && button === this.settings.keyVoiceChat) {
             this.voiceChat.onKeyReleased();
         }
@@ -1867,22 +2085,18 @@ export default class Minecraft {
             let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
             if (button === 0) {
-                let entity = this.rayTraceEntity(5, this.timer.partialTicks);
-                if (entity && entity !== this.player && entity instanceof PlayerEntity && !entity.creative && !entity.spectator) {
-                    if (this.player.attackCooldown > 0) {
-                        return;
-                    }
-                    if (entity.renderer) {
-                        entity.renderer.hurtTimestamp = performance.now();
-                    }
-                    let damage = this.getAttackDamage();
-                    entity.damageEntity(damage, this.player.username);
-                    this.player.attackCooldown = 30;
-                    if (!this.isSingleplayer()) {
-                        const nm = this.playerController.getNetworkHandler().getNetworkManager();
-                        if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username });
-                    }
-                    this.player.swingArm();
+                const entityHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+                const entity = entityHit !== null ? entityHit.entity : null;
+                if (entity instanceof RagdollEntity) {
+                    this.hitRagdoll(entity);
+                    return;
+                }
+
+                // A creature in front of the clicked block takes the click and
+                // stops it from reaching the block behind it.
+                if (this.isClickableEntity(entity)
+                    && this.isEntityInFrontOfBlock(entityHit, hitResult, this.timer.partialTicks)) {
+                    this.attackEntity(entity);
                     return;
                 }
 
@@ -1962,6 +2176,17 @@ export default class Minecraft {
                 this.player.swingArm();
             }
 
+            if (button === 1) {
+                let entity = this.rayTraceEntity(5, this.timer.partialTicks);
+                if (entity instanceof RagdollEntity) {
+                    if (entity.remote) {
+                        entity.claim();
+                    }
+                    this.kickRagdoll(entity, this.timer.partialTicks);
+                    return;
+                }
+            }
+
             if (button === 1 && this.player.creative) {
                 if (hitResult != null) {
                     let field = this.getHitField(hitResult);
@@ -1971,8 +2196,9 @@ export default class Minecraft {
                     if (typeId > 0) {
                         let block = Block.getById(typeId);
                         if (block === null) return;
-                        let pickedItemId = block.pickedItem();
-                        if (pickedItemId === null) return;
+                        let picked = block.getMiddleClick();
+                        if (!picked) return;
+                        let pickedItemId = typeof picked === 'number' ? picked : picked.getId();
                         for (let i = 0; i < 9; i++) {
                             let itemStack = this.player.inventory.getItemInSlot(i);
                             if (!itemStack.isEmpty() && itemStack.getType() === pickedItemId) {
@@ -1984,12 +2210,40 @@ export default class Minecraft {
                             }
                         }
 
-                        this.player.inventory.setItemInSelectedSlot(typeId);
+                        this.player.inventory.setItemInSelectedSlot(pickedItemId);
                     }
                 }
             }
 
             if (button === 2) {
+                // Right clicking a ragdoll picks it up and drags it along; it is
+                // never put in the inventory. This also swallows the repeating
+                // right click while the body is already in your hands.
+                if (this.heldRagdoll !== null) {
+                    return;
+                }
+
+                const grabHit = this.rayTraceEntityHit(5, this.timer.partialTicks);
+                const grabTarget = grabHit !== null ? grabHit.entity : null;
+                if (grabTarget instanceof RagdollEntity && !grabTarget.isDead
+                    && this.grabRagdoll(grabTarget)) {
+                    return;
+                }
+
+                // Right clicking a minecart sits the player down in it. As with
+                // punching, a cart behind a block does not take the click.
+                if (grabTarget instanceof MinecartEntity
+                    && this.isEntityInFrontOfBlock(grabHit, hitResult, this.timer.partialTicks)
+                    && grabTarget.board(this.player)) {
+                    return;
+                }
+
+                // A Boat Core is the helm of its contraption: right clicking it
+                // takes over the steering, clicking it again steps off.
+                if (hitResult != null && this.useBoatCore(hitResult)) {
+                    return;
+                }
+
                 let heldItem = this.player.inventory.getItemInSelectedSlot();
 
                 if (heldItem && !heldItem.isEmpty() && Block.getById(heldItem.getType())?.isItem()) {
@@ -2189,9 +2443,39 @@ export default class Minecraft {
     }
 
     onMouseScroll(delta) {
-        if (this.isInGame()) {
-            this.player.inventory.shiftSelectedSlot(delta);
+        if (!this.isInGame()) {
+            return;
         }
+
+        // A carried contraption takes the wheel: the notch pushes it away along
+        // the look line or pulls it back in, instead of changing the hotbar
+        // slot. The grip and the facing are kept, only the reach changes.
+        if (this.heldContraption !== null) {
+            this.heldContraptionDistance = Math.max(
+                ContraptionEntity.MIN_HOLD_DISTANCE,
+                Math.min(
+                    ContraptionEntity.MAX_HOLD_DISTANCE,
+                    this.heldContraptionDistance
+                        + Math.sign(delta) * ContraptionEntity.HOLD_SCROLL_STEP
+                )
+            );
+            return;
+        }
+
+        // A held paint brush turns the wheel into its color picker instead of
+        // scrolling the hotbar, so the color can change without putting the
+        // brush away.
+        const heldItem = this.player.inventory.getItemInSelectedSlot();
+        const heldBlock = heldItem && !heldItem.isEmpty() ? Block.getById(heldItem.getType()) : null;
+        if (heldBlock && heldBlock.isPaintBrush === true) {
+            const color = heldBlock.cycleColor(delta);
+            if (color !== null) {
+                this.addMessageToChat(`§aPaint color: §f${color.name}`);
+            }
+            return;
+        }
+
+        this.player.inventory.shiftSelectedSlot(delta);
     }
 
     isPaused() {
@@ -2292,7 +2576,405 @@ export default class Minecraft {
         return new THREE.CanvasTexture(canvas);
     }
 
+    kickRagdoll(ragdoll, partialTicks) {
+        let look = this.player.getLook(partialTicks);
+        ragdoll.kick(look.x, look.z);
+        this.player.swingArm();
+    }
+
+    grabRagdoll(ragdoll) {
+        if (!ragdoll || ragdoll.isDead || ragdoll.isPlayerRagdoll || !this.player) {
+            return false;
+        }
+
+        if (!ragdoll.grab()) {
+            return false;
+        }
+
+        this.heldRagdoll = ragdoll;
+        return true;
+    }
+
+    // Where a carried body hangs: at arm's length, a little below eye level.
+    getRagdollHoldPoint() {
+        let eye = this.player.getPositionEyes(this.timer.partialTicks);
+        let look = this.player.getLook(this.timer.partialTicks);
+        let distance = RagdollEntity.HOLD_DISTANCE;
+
+        return {
+            x: eye.x + look.x * distance,
+            y: eye.y + look.y * distance - RagdollEntity.HOLD_SAG,
+            z: eye.z + look.z * distance
+        };
+    }
+
+    // Called every tick: a body only stays in your hands while the right mouse
+    // button is held, and letting go drops it where it is.
+    updateHeldRagdoll() {
+        const ragdoll = this.heldRagdoll;
+        if (ragdoll === null) {
+            return;
+        }
+
+        const holding = !!(this.window.mouseButtons && this.window.mouseButtons[2]);
+
+        // A body that was broken, removed by the server or belongs to another
+        // world cannot stay in your hands.
+        const inWorld = Array.isArray(this.world.entities)
+            && this.world.entities.includes(ragdoll);
+
+        if (!holding || !ragdoll.held || ragdoll.remote || ragdoll.isDead || !inWorld
+            || ragdoll.world !== this.world || !this.player || this.player.isDead
+            || this.currentScreen !== null) {
+            this.releaseHeldRagdoll();
+            return;
+        }
+
+        let hold = this.getRagdollHoldPoint();
+        ragdoll.holdAt(hold.x, hold.y, hold.z);
+    }
+
+    releaseHeldRagdoll() {
+        const ragdoll = this.heldRagdoll;
+        if (ragdoll === null) {
+            return;
+        }
+
+        this.heldRagdoll = null;
+        ragdoll.release();
+    }
+
+    // The physics wand: a contraption under the crosshair is grabbed and carried
+    // for as long as the right mouse button is held. Letting go of the button is
+    // what puts it down, so a click never drops a contraption that is already in
+    // the wand's grip.
+    usePhysicsWand() {
+        if (this.heldContraption !== null) {
+            return;
+        }
+
+        const target = this.rayTraceEntity(5, this.timer.partialTicks);
+        if (target instanceof ContraptionEntity) {
+            this.grabContraption(target);
+        }
+    }
+
+    // Right clicking the Boat Core cell of a contraption takes its helm, so the
+    // movement keys drive it from wherever the player is standing. Clicking it
+    // again lets go.
+    useBoatCore(hitResult) {
+        if (!this.player || !this.world) {
+            return false;
+        }
+
+        const field = this.getHitField(hitResult);
+        if (!field) {
+            return false;
+        }
+
+        const core = Block.getById(field.getBlockAt(
+            hitResult.x, hitResult.y, hitResult.z
+        ));
+
+        if (core === null || core.isBoatCore !== true) {
+            return false;
+        }
+
+        const contraption = this.findContraptionByField(field);
+        if (contraption === null) {
+            return false;
+        }
+
+        if (this.player.boatContraption === contraption) {
+            this.player.leaveBoat();
+            return true;
+        }
+
+        return this.player.boardBoat(contraption);
+    }
+
+    findContraptionByField(field) {
+        const entities = Array.isArray(this.world.entities) ? this.world.entities : [];
+
+        for (const entity of entities) {
+            if (entity instanceof ContraptionEntity && entity.field === field) {
+                return entity;
+            }
+        }
+
+        return null;
+    }
+
+    grabContraption(contraption) {
+        if (!contraption || contraption.isDead || !this.player) {
+            return false;
+        }
+
+        // Grabbing a body this client was only replaying makes it this client's
+        // body to move, and the server is told so the other clients stop
+        // simulating it instead of ignoring the carry.
+        contraption.adoptLocalSimulation();
+        contraption.claimSimulation();
+        contraption.beginHold();
+
+        this.heldContraption = contraption;
+        this.heldContraptionDistance = this.getContraptionHoldDistance(contraption);
+        return true;
+    }
+
+    // A machine picked up across the room stays across the room instead of
+    // jumping to arm's length the moment it is grabbed. The distance is measured
+    // along the look direction, because that is the line the body is carried on.
+    getContraptionHoldDistance(contraption) {
+        const eye = this.player.getPositionEyes(1.0);
+        const look = this.player.getLook(0.0);
+        const body = contraption.body.pos;
+
+        let distance =
+            (body.x - eye.x) * look.x +
+            (body.y - eye.y) * look.y +
+            (body.z - eye.z) * look.z;
+
+        if (!Number.isFinite(distance)) {
+            distance = ContraptionEntity.HOLD_DISTANCE;
+        }
+
+        return Math.max(
+            ContraptionEntity.MIN_HOLD_DISTANCE,
+            Math.min(ContraptionEntity.MAX_HOLD_DISTANCE, distance)
+        );
+    }
+
+    // A carried contraption floats in front of the player while the wand is
+    // held and the right mouse button is down. Letting go drops it.
+    updateHeldContraption() {
+        const contraption = this.heldContraption;
+        if (contraption === null) {
+            return;
+        }
+
+        const holding = !!(this.window.mouseButtons && this.window.mouseButtons[2]);
+        const stack = this.player ? this.player.inventory.getItemInSelectedSlot() : null;
+        const wand = stack && !stack.isEmpty() ? Block.getById(stack.getType()) : null;
+        const inWorld = Array.isArray(this.world.entities)
+            && this.world.entities.includes(contraption);
+
+        if (!holding || !wand || wand.isPhysicsWand !== true
+            || !inWorld || contraption.isDead || contraption.world !== this.world
+            || !this.player || this.player.isDead || this.currentScreen !== null) {
+            this.releaseHeldContraption();
+            return;
+        }
+
+        // This runs before the player is ticked, so the player still stands
+        // where the frame interpolation starts. The hold point of this tick is
+        // therefore the camera pose at partialTicks 0, and next tick's is the
+        // pose at 1: the contraption is drawn blended between exactly the two
+        // camera poses it was placed against, so it travels with the view
+        // instead of stepping 20 times a second.
+        const eye = this.player.getPositionEyes(1.0);
+        const look = this.player.getLook(0.0);
+        const distance = this.heldContraptionDistance;
+
+        // The cursor turned the contraption on the frames drawn since the last
+        // tick; this hands the renderer the pose to blend from, which a carried
+        // body does not get from the physics tick it skips.
+        contraption.refreshHeldRotation();
+
+        contraption.holdAt(
+            eye.x + look.x * distance,
+            eye.y + look.y * distance,
+            eye.z + look.z * distance
+        );
+    }
+
+    releaseHeldContraption() {
+        const contraption = this.heldContraption;
+        if (contraption === null) {
+            return;
+        }
+
+        this.heldContraption = null;
+        this.heldContraptionDistance = ContraptionEntity.HOLD_DISTANCE;
+        contraption.release();
+    }
+
+    // The ragdoll key: drop your own body and let the camera follow it. Pressing
+    // it again stands you back up where the body came to rest.
+    togglePlayerRagdoll() {
+        if (this.playerRagdoll !== null) {
+            this.endPlayerRagdoll();
+            return;
+        }
+
+        if (!this.player || !this.world || !this.isInGame() || this.currentScreen !== null
+            || this.player.isDead || this.player.spectator) {
+            return;
+        }
+
+        // Whatever was in your hands is let go before you go limp.
+        this.releaseHeldRagdoll();
+
+        // Ragdoll mode is watched from outside, so switch to third person and
+        // remember the view the player actually chose.
+        this.ragdollPreviousView = this.settings.thirdPersonView;
+        this.settings.thirdPersonView = 1;
+
+        // The body wears the player's own skin and name, and starts upright so
+        // the camera begins at standing height before it topples over.
+        const ragdoll = new RagdollEntity(
+            this, this.world, this.player.x, this.player.y, this.player.z,
+            {displayName: this.player.username, standing: true}
+        );
+        ragdoll.isPlayerRagdoll = true;
+        this.world.addEntity(ragdoll);
+
+        this.playerRagdoll = ragdoll;
+        this.player.ragdollBody = ragdoll;
+    }
+
+    endPlayerRagdoll() {
+        const ragdoll = this.playerRagdoll;
+        if (ragdoll === null) {
+            return;
+        }
+
+        this.playerRagdoll = null;
+        if (this.player) {
+            this.player.ragdollBody = null;
+        }
+
+        // Put the camera back the way the player had it before ragdolling.
+        if (this.ragdollPreviousView !== null) {
+            this.settings.thirdPersonView = this.ragdollPreviousView;
+            this.ragdollPreviousView = null;
+        }
+
+        const box = ragdoll.boundingBox;
+
+        // Tell other clients the body is gone instead of leaving a corpse that
+        // nobody simulates behind.
+        if (!ragdoll.isDead) {
+            ragdoll.sendNetworkState({type: "ragdoll:remove", id: ragdoll.syncId});
+            this.world.removeEntityById(ragdoll.id);
+        }
+
+        if (this.player && box && !this.player.isDead) {
+            // Stand up where the body lay.
+            this.player.setPosition(
+                (box.minX + box.maxX) * 0.5,
+                box.minY,
+                (box.minZ + box.maxZ) * 0.5
+            );
+            this.player.motionX = 0;
+            this.player.motionY = 0;
+            this.player.motionZ = 0;
+            this.player.fallDistance = 0;
+            this.player.onGround = false;
+        }
+    }
+
+    // A body that was broken or removed cannot stay the player's own body.
+    updatePlayerRagdoll() {
+        const ragdoll = this.playerRagdoll;
+        if (ragdoll === null) {
+            return;
+        }
+
+        const inWorld = Array.isArray(this.world.entities)
+            && this.world.entities.includes(ragdoll);
+
+        if (!this.player || this.player.isDead || ragdoll.isDead
+            || ragdoll.world !== this.world || !inWorld) {
+            this.endPlayerRagdoll();
+        }
+    }
+
+    hitRagdoll(ragdoll) {
+        if (!ragdoll || ragdoll.isDead || ragdoll.isPlayerRagdoll
+            || this.player.attackCooldown > 0) {
+            return;
+        }
+
+        this.player.attackCooldown = 8; // 400ms at 20 ticks per second
+
+        // Only one client simulates a body; take it over before damaging it so
+        // the health change and the break happen on the copy that reports it.
+        if (ragdoll.remote) {
+            ragdoll.claim();
+        }
+
+        ragdoll.damage(this.getAttackDamage());
+        this.player.swingArm();
+    }
+
+    // Called when a ragdoll runs out of health: it breaks apart and drops what
+    // it was carrying, or its own item when it is just a dummy body.
+    onRagdollBroken(ragdoll) {
+        if (!this.world || !ragdoll) {
+            return;
+        }
+
+        if (Array.isArray(ragdoll.loot) && ragdoll.loot.length > 0) {
+            for (const entry of ragdoll.loot) {
+                this.world.addEntity(new ItemEntity(
+                    this, this.world, entry.id,
+                    ragdoll.x, ragdoll.y + 0.4, ragdoll.z, entry.count
+                ));
+            }
+            return;
+        }
+
+        const item = BlockRegistry.RAGDOLL;
+        if (!item) {
+            return;
+        }
+
+        this.world.addEntity(new ItemEntity(
+            this, this.world, item.id,
+            ragdoll.x, ragdoll.y + 0.2, ragdoll.z
+        ));
+    }
+
+    // A dead player leaves a ragdoll behind that holds their whole inventory;
+    // break it and the items spill out on the floor.
+    spawnPlayerCorpse(player) {
+        if (!this.world || !player || !player.inventory) {
+            return;
+        }
+
+        const loot = [];
+        if (typeof player.inventory.toNetworkState === "function") {
+            const state = player.inventory.toNetworkState();
+            for (const item of Array.isArray(state.items) ? state.items : []) {
+                if (!item || !item.typeId || !item.count) {
+                    continue;
+                }
+
+                loot.push({id: item.typeId, count: item.count});
+            }
+        }
+
+        const ragdoll = new RagdollEntity(this, this.world, player.x, player.y, player.z, {
+            displayName: player.username,
+            loot: loot
+        });
+        this.world.addEntity(ragdoll);
+
+        // The items now live in the corpse, not in a second copy on respawn.
+        if (typeof player.inventory.clear === "function") {
+            player.inventory.clear();
+        }
+    }
+
     rayTraceEntity(reach, partialTicks) {
+        const hit = this.rayTraceEntityHit(reach, partialTicks);
+        return hit !== null ? hit.entity : null;
+    }
+
+    // The nearest entity under the crosshair, together with the point that was
+    // hit, so block mining can tell whether the entity is in front of the block.
+    rayTraceEntityHit(reach, partialTicks) {
         let from = this.player.getPositionEyes(partialTicks);
         let look = this.player.getLook(partialTicks);
         let to = new Vector3(
@@ -2305,7 +2987,8 @@ export default class Minecraft {
         let closestDist = reach;
 
         for (let entity of this.world.entities) {
-            if (entity === this.player || !entity.boundingBox) continue;
+            // Your own limp body fills the camera, so it must not swallow clicks.
+            if (entity === this.player || entity === this.playerRagdoll || !entity.boundingBox) continue;
 
             let bb = entity.boundingBox.grow(0.1, 0.1, 0.1);
             let hit = this.intersectRayAABB(from, to, bb);
@@ -2318,7 +3001,53 @@ export default class Minecraft {
             }
         }
 
-        return closest;
+        return closest !== null ? {entity: closest, distance: closestDist} : null;
+    }
+
+    // True when the entity sits nearer than the block the player is looking at,
+    // so a click or a pickaxe stops at the mob instead of passing through it.
+    isEntityInFrontOfBlock(entityHit, blockHit, partialTicks) {
+        if (!blockHit || !blockHit.vector) {
+            return true;
+        }
+        const eyes = this.player.getPositionEyes(partialTicks);
+        return entityHit.distance < eyes.distanceTo(blockHit.vector);
+    }
+
+    // Anything that can lose health and is not the player themself. Players in
+    // creative or spectator mode cannot be punched.
+    isClickableEntity(entity) {
+        if (!entity || entity === this.player || entity.isDead) {
+            return false;
+        }
+        if (typeof entity.damageEntity !== 'function') {
+            return false;
+        }
+        if (entity instanceof PlayerEntity && (entity.creative || entity.spectator)) {
+            return false;
+        }
+        return true;
+    }
+
+    attackEntity(entity) {
+        if (!this.isClickableEntity(entity) || this.player.attackCooldown > 0) {
+            return;
+        }
+
+        this.player.attackCooldown = 8; // 400ms at 20 ticks per second
+
+        if (entity.renderer) {
+            entity.renderer.hurtTimestamp = performance.now();
+        }
+
+        let damage = this.getAttackDamage();
+        entity.damageEntity(damage, this.player.username);
+        this.player.swingArm();
+
+        if (!this.isSingleplayer()) {
+            const nm = this.playerController.getNetworkHandler().getNetworkManager();
+            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username });
+        }
     }
 
     intersectRayAABB(from, to, bb) {

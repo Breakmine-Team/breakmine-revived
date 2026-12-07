@@ -1,4 +1,8 @@
 import Command from "../Command.js";
+import CreeperEntity from "../../entity/CreeperEntity.js";
+import PigEntity from "../../entity/PigEntity.js";
+import CowEntity from "../../entity/CowEntity.js";
+import ChickenEntity from "../../entity/ChickenEntity.js";
 
 export default class SummonCommand extends Command {
 
@@ -46,6 +50,30 @@ export default class SummonCommand extends Command {
                 yaw: 0,
                 pitch: 0
             },
+            "pig": {
+                type: "Pig",
+                x,
+                y,
+                z,
+                yaw: 0,
+                pitch: 0
+            },
+            "cow": {
+                type: "Cow",
+                x,
+                y,
+                z,
+                yaw: 0,
+                pitch: 0
+            },
+            "chicken": {
+                type: "Chicken",
+                x,
+                y,
+                z,
+                yaw: 0,
+                pitch: 0
+            },
             "player": {
                 type: "Player",
                 x,
@@ -62,6 +90,23 @@ export default class SummonCommand extends Command {
 
             if (minecraft.broadcastEntitySpawn) {
                 minecraft.broadcastEntitySpawn(entity);
+            } else if (minecraft.world && typeof minecraft.world.addEntity === 'function') {
+                // Singleplayer has no server to relay the spawn, so the local
+                // world is given the entity directly.
+                let spawned = null;
+                if (entity.type === "Creeper") {
+                    spawned = new CreeperEntity(minecraft, minecraft.world, -2, x, y, z);
+                } else if (entity.type === "Pig") {
+                    spawned = new PigEntity(minecraft, minecraft.world, -2, x, y, z);
+                } else if (entity.type === "Cow") {
+                    spawned = new CowEntity(minecraft, minecraft.world, -2, x, y, z);
+                } else if (entity.type === "Chicken") {
+                    spawned = new ChickenEntity(minecraft, minecraft.world, -2, x, y, z);
+                }
+                if (spawned !== null) {
+                    spawned.rotationYaw = entity.yaw;
+                    minecraft.world.addEntity(spawned);
+                }
             }
 
             return true;

@@ -6,7 +6,9 @@ import { getPlayers, isOp, isSuperOp, savePlayerData, loadPlayerData, normalizeI
 import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket } from './packets.js';
 import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describeBan } from './bans.js';
 import { reloadServerSideMods } from './ServerModLoader.js';
-import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition } from './world.js';
+import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
+import { listRagdolls, clearRagdolls, saveRagdolls } from './ragdolls.js';
+import { listContraptions, clearContraptions, saveContraptions } from './contraptions.js';
 import { setWeatherState } from './weather.js';
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from '../util/WeatherConstants.js';
 import { cleanupPlayerChunks } from './handlers.js';
@@ -26,7 +28,7 @@ const commandHandler = new CommandHandler(null);
 
 
 const OP_ONLY_COMMANDS = new Set([
-    'tp', 'gamemode', 'heal', 'give', 'setblock', 'place', 'summon', 'util',
+    'tp', 'gamemode', 'heal', 'give', 'setblock', 'fill', 'place', 'summon', 'util',
     'offgridrenderer', 'ofr', 'ofrclear'
 ]);
 
@@ -102,6 +104,11 @@ function handleCommand(player, command) {
         return;
     }
 
+    if (cmd === 'cleanup') {
+        handleCleanup(player);
+        return;
+    }
+
     if (cmd === 'time' && (args[0] === 'set' || args[0] === 'add') && !requireOp(player)) {
         return;
     }
@@ -127,6 +134,43 @@ function handleCommand(player, command) {
     }
 
     syncCommandState(player, context);
+}
+
+// /cleanup deletes every loose ragdoll and contraption at once. Only a super
+// operator may run it, and every client is told about each removal, or a body
+// would keep being simulated on one screen after it was deleted on another.
+function handleCleanup(player) {
+    if (!requireSuperOp(player)) {
+        return;
+    }
+
+    const ragdolls = listRagdolls();
+    const contraptions = listContraptions();
+
+    for (const peer of getPlayers().values()) {
+        if (!peer.ws || peer.ws.readyState !== 1) {
+            continue;
+        }
+
+        for (const state of ragdolls) {
+            peer.ws.send(JSON.stringify({type: 'ragdoll:remove', id: state.id}));
+        }
+        for (const state of contraptions) {
+            peer.ws.send(JSON.stringify({type: 'contraption:remove', id: state.id}));
+        }
+    }
+
+    clearRagdolls();
+    clearContraptions();
+
+    // Write the emptied lists now, so a restart does not bring the bodies back.
+    const worldDir = getWorldDir(getCurrentWorldName());
+    saveRagdolls(worldDir);
+    saveContraptions(worldDir);
+
+    sendChatMessageToPlayer(player, `Removed ${ragdolls.length} `
+        + `ragdoll${ragdolls.length === 1 ? '' : 's'} and ${contraptions.length} `
+        + `contraption${contraptions.length === 1 ? '' : 's'}.`);
 }
 
 function handleWeatherCommand(player, args) {
@@ -414,10 +458,18 @@ function handleServer(player, args) {
 
     if (subCommand === 'list') {
         const servers = config.listServers();
+        // Only a multiserver process knows every server's port; elsewhere the
+        // names are worlds one process switches between, not addresses.
+        const ports = new Map((process.env.MULTISERVER_PORTS || '')
+            .split(',')
+            .filter(entry => entry.includes(':'))
+            .map(entry => [entry.slice(0, entry.lastIndexOf(':')), entry.slice(entry.lastIndexOf(':') + 1)]));
+
         sendChatMessageToPlayer(player, 'Available servers:');
         servers.forEach(server => {
             const isCurrent = server === getCurrentWorldName() ? ' (current)' : '';
-            sendChatMessageToPlayer(player, `- ${server}${isCurrent}`);
+            const port = ports.has(server) ? ` (port ${ports.get(server)})` : '';
+            sendChatMessageToPlayer(player, `- ${server}${port}${isCurrent}`);
         });
         return;
     }
@@ -425,6 +477,14 @@ function handleServer(player, args) {
     const serverName = subCommand;
 
     if (!requireOp(player)) {
+        return;
+    }
+
+    // A multiserver process runs one server per port and every one of them owns
+    // its world files, so switching this process to a sibling's world would put
+    // two processes on the same save. Players connect to the port they want.
+    if (process.env.MULTISERVER_CHILD === '1' && serverName !== getCurrentWorldName()) {
+        sendChatMessageToPlayer(player, 'This server runs multiserver; connect to that server\'s own port to play it.');
         return;
     }
 
