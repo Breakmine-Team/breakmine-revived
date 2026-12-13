@@ -10,6 +10,10 @@
  * as index-beta.html plus version-beta.txt, so the beta channel is addressable
  * at /index-beta.html without replacing the stable index.html.
  *
+ * The same build is also shipped as index.svg, the same page inside an SVG
+ * wrapper (an <iframe srcdoc> holds the HTML), so the game can be embedded
+ * where only SVG is accepted. On beta that becomes index-beta.svg too.
+ *
  * Each publish also ships:
  *  - server.js, the canonical data-store server from scripts/data-store-server.js,
  *    which serves older builds at /build/<commit>/index.html and
@@ -32,6 +36,8 @@ const CHECKOUT_DIR = path.join(ROOT, '.data-store');
 const REPO_URL = process.env.DATA_STORE_REPO || 'git@github.com:Breakmine-Team/data-store.git';
 const BRANCH = process.env.DATA_STORE_BRANCH || 'main';
 const COMMIT_MESSAGE = 'new version';
+const SVG_NAME = 'index.svg';
+const SVG_BETA_NAME = 'index-beta.svg';
 
 function fail(message) {
     console.error(`\n[data-store] ${message}`);
@@ -102,6 +108,79 @@ function commitDate(sha) {
     return gitOutput(['log', '-1', '--format=%cI', sha]);
 }
 
+/**
+ * Wraps the built page in an SVG so it can be loaded where only SVG is taken
+ * (an <img>, an <object>, an embed). The HTML is base64'd into the SVG's own
+ * script and decoded in-page into an <iframe srcdoc>: base64 holds no ` and no
+ * ${, so it survives the template literal and the CDATA block unchanged.
+ *
+ * Keyboard focus stays on the outer SVG in some browsers, so the wrapper
+ * forwards key events into the iframe and re-focuses the game canvas.
+ */
+function buildSvg(fromFile, toFile) {
+    const b64Html = fs.readFileSync(fromFile).toString('base64');
+
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" tabindex="0">
+  <foreignObject width="100%" height="100%">
+    <iframe xmlns="http://www.w3.org/1999/xhtml" id="app" style="border:0;width:100vw;height:100vh;display:block;"></iframe>
+  </foreignObject>
+  <script type="application/ecmascript"><![CDATA[
+    const b64 = "${b64Html}";
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+    const html = new TextDecoder("utf-8").decode(bytes);
+    const iframe = document.getElementById("app");
+    iframe.srcdoc = html;
+
+    function focusGame() {
+      iframe.focus();
+      if (iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        const canvas = iframe.contentDocument && iframe.contentDocument.querySelector("canvas");
+        if (canvas) {
+          if (!canvas.hasAttribute("tabindex")) canvas.setAttribute("tabindex", "0");
+          canvas.focus();
+        }
+      }
+    }
+
+    window.addEventListener("pointerdown", focusGame, true);
+    document.addEventListener("pointerlockchange", focusGame);
+
+    // Fallback: if the browser keeps keyboard focus on the outer SVG, forward
+    // key events into the iframe.
+    for (const type of ["keydown", "keyup"]) {
+      window.addEventListener(type, (e) => {
+        if (!iframe.contentWindow) return;
+        const win = iframe.contentWindow;
+        const target = (win.document && win.document.activeElement) || win.document || win;
+        const cloned = new win.KeyboardEvent(type, {
+          key: e.key,
+          code: e.code,
+          keyCode: e.keyCode,
+          which: e.which,
+          shiftKey: e.shiftKey,
+          ctrlKey: e.ctrlKey,
+          altKey: e.altKey,
+          metaKey: e.metaKey,
+          repeat: e.repeat,
+          bubbles: true,
+          cancelable: true
+        });
+        target.dispatchEvent(cloned);
+      }, true);
+    }
+  ]]></script>
+</svg>`;
+
+    fs.writeFileSync(toFile, svg);
+    return svg.length;
+}
+
 // Every published build is a commit that changed index.html. Older commits may
 // predate version.txt; they are simply not addressable by version (the exact
 // /build/<commit>/ route still works for them).
@@ -161,6 +240,8 @@ if (!fs.existsSync(path.join(CHECKOUT_DIR, '.git'))) {
 }
 
 fs.copyFileSync(BUILD_FILE, path.join(CHECKOUT_DIR, 'index.html'));
+const svgSize = buildSvg(BUILD_FILE, path.join(CHECKOUT_DIR, SVG_NAME));
+console.log(`[data-store] wrote ${SVG_NAME} (${(svgSize / 1048576).toFixed(1)} MB)`);
 if (shipServer) {
     fs.copyFileSync(SERVER_SOURCE, path.join(CHECKOUT_DIR, 'server.js'));
 }
@@ -168,11 +249,12 @@ if (shipServer) {
 const gameVersion = readGameVersion();
 fs.writeFileSync(path.join(CHECKOUT_DIR, 'version.txt'), `${gameVersion}\n`);
 
-const buildFiles = ['index.html', 'version.txt'];
+const buildFiles = ['index.html', SVG_NAME, 'version.txt'];
 if (isBeta) {
     fs.copyFileSync(BUILD_FILE, path.join(CHECKOUT_DIR, 'index-beta.html'));
+    fs.copyFileSync(path.join(CHECKOUT_DIR, SVG_NAME), path.join(CHECKOUT_DIR, SVG_BETA_NAME));
     fs.writeFileSync(path.join(CHECKOUT_DIR, 'version-beta.txt'), `${gameVersion}\n`);
-    buildFiles.push('index-beta.html', 'version-beta.txt');
+    buildFiles.push('index-beta.html', SVG_BETA_NAME, 'version-beta.txt');
 }
 
 const tracked = [...buildFiles, ...(shipServer ? ['server.js'] : [])];
@@ -206,9 +288,10 @@ if (ahead === 0) {
 
 console.log('[data-store] pushing');
 git(['push', 'origin', `HEAD:${BRANCH}`]);
-console.log(`[data-store] published dist-single/index.html (${gameVersion}, ${indexedVersions} version(s) indexed)`);
+console.log(`[data-store] published dist-single/index.html and ${SVG_NAME} (${gameVersion}, ${indexedVersions} version(s) indexed)`);
 console.log(`[data-store] version page: https://datastore.breakmine.com/${gameVersion}/index.html`);
+console.log(`[data-store] svg page: https://datastore.breakmine.com/${SVG_NAME}`);
 if (isBeta) {
-    console.log('[data-store] beta branch: also shipped index-beta.html and version-beta.txt');
+    console.log(`[data-store] beta branch: also shipped index-beta.html, ${SVG_BETA_NAME} and version-beta.txt`);
     console.log('[data-store] beta page: https://datastore.breakmine.com/index-beta.html');
 }
