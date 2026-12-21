@@ -77,6 +77,30 @@ export default class OffGridBlockRenderer {
         return (this.minecraft && this.minecraft.world) || this.world || null;
     }
 
+    // A ghost drawn from a chunk the world is no longer showing must not be
+    // rendered. Each mesh was placed at the origin of the 16-block chunk its
+    // source block lives in, so that origin names the chunk to ask about.
+    updateVisibility(world) {
+        const provider = world && typeof world.getChunkProvider === "function"
+            ? world.getChunkProvider()
+            : null;
+        if (!provider || typeof provider.getChunkAt !== "function") {
+            return;
+        }
+
+        for (const child of this.group.children) {
+            if (!child || child.isMesh !== true) {
+                continue;
+            }
+
+            const chunkX = Math.floor(child.position.x) >> 4;
+            const chunkZ = Math.floor(child.position.z) >> 4;
+            const chunk = provider.getChunkAt(chunkX, chunkZ);
+
+            child.visible = !!(chunk && chunk.group && chunk.group.visible);
+        }
+    }
+
     
     resolveBlock(blockOrId) {
         if (!blockOrId) return null;

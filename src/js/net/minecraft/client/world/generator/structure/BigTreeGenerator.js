@@ -1,5 +1,7 @@
 import Generator from "../Generator.js";
 import {BlockRegistry} from "../../block/BlockRegistry.js";
+import Block from "../../block/Block.js";
+import BlockRenderType from "../../../../util/BlockRenderType.js";
 
 export default class BigTreeGenerator extends Generator {
 
@@ -262,7 +264,7 @@ export default class BigTreeGenerator extends Generator {
                     coords[typeIndex2] = origin[typeIndex2] + radius;
 
                     let typeAt = this.world.getBlockAt(coords[0], coords[1], coords[2]);
-                    if (typeAt !== 0 && typeAt !== BlockRegistry.LEAVE.getId()) {
+                    if (typeAt !== 0 && typeAt !== BlockRegistry.LEAVE.getId() && !this.isPlant(typeAt)) {
                         radius++;
                     } else {
                         this.world.setBlockAt(coords[0], coords[1], coords[2], typeId);
@@ -271,6 +273,15 @@ export default class BigTreeGenerator extends Generator {
                 }
             }
         }
+    }
+
+    // A canopy replaces grass and flowers instead of growing around them, so a
+    // plant can never end up stranded inside the finished tree.
+    isPlant(typeId) {
+        if (typeId === 0) return false;
+        const block = Block.getById(typeId);
+        return block !== null && typeof block.getRenderType === 'function'
+            && block.getRenderType() === BlockRenderType.DECORATION;
     }
 
     generateLeafNodes() {

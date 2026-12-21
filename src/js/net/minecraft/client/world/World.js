@@ -3,29 +3,42 @@ import MathHelper from "../../util/MathHelper.js";
 import BoundingBox from "../../util/BoundingBox.js";
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import PaintPalette from "./block/PaintPalette.js";
 import BearingDrive from "./block/BearingDrive.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import Vector3 from "../../util/Vector3.js";
 import Vector4 from "../../util/Vector4.js";
 import MetadataChunkBlock from "../../util/MetadataChunkBlock.js";
+import Rope from "../../util/Rope.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 import ContainerFurnace from "../inventory/container/ContainerFurnace.js";
+import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
+import ThawManager from "../freezing/ThawManager.js";
 import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from "../../util/WeatherConstants.js";
+import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
 export default class World {
 
     static TOTAL_HEIGHT = ChunkSection.SIZE * 16; 
 
     static COLLISION_EPSILON = 0.001;
+    // Locally created entities (dropped items, ragdolls) are numbered from a
+    // range the server never uses for player entity ids.
+    static LOCAL_ENTITY_ID_START = 0x40000000;
 
     constructor(minecraft) {
         this.minecraft = minecraft;
 
         this.entities = [];
-        this.nextEntityId = 3;
+        // Server entity ids start at 1 and increment on every join. Numbering
+        // local entities from 3 as well made a ragdoll restored on join reuse
+        // the joining player's id, and addEntity removes the old holder of an
+        // id - which silently deleted the local player from the world and left
+        // the camera interpolating towards a stale previous position.
+        this.nextEntityId = World.LOCAL_ENTITY_ID_START;
 
         this.ticks = 0;
 
@@ -54,6 +67,18 @@ export default class World {
         this.processingNeighborUpdates = false;
 
         this.blockEntities = new Map();
+
+        // Painted blocks, keyed by dimension and position. The color is applied
+        // by the block renderer, so every block can be tinted without painted
+        // copies of its texture.
+        this.paintTints = new Map();
+        this.dimension = 0;
+
+        // Rope connections from both ends: the server stores the authoritative
+        // list, but the client keeps every dimension's ropes so a dimension
+        // change does not need a new request.
+        this.ropes = new Map();
+        this.ropeVersion = 0;
 
         this.offGridField = null;
         this.extraOffGridFields = [];
@@ -162,15 +187,21 @@ export default class World {
 
         if (this.blockInventories) {
             for (const [key, inv] of this.blockInventories) {
-                if (key.startsWith("furnace:")) {
+                if (key.startsWith("furnace:") || key.startsWith("freezer:")) {
                     const parts = key.split(":");
                     if (parts.length === 4) {
                         const pos = { x: parseInt(parts[1]), y: parseInt(parts[2]), z: parseInt(parts[3]) };
-                        ContainerFurnace.tickFurnace(inv, pos, this);
+                        if (key.startsWith("furnace:")) {
+                            ContainerFurnace.tickFurnace(inv, pos, this);
+                        } else {
+                            ContainerFreezer.tickFreezer(inv, pos, this, this.minecraft?.player);
+                        }
                     }
                 }
             }
         }
+
+        ThawManager.tick(this);
 
         let lightLevel = this.calculateSkylightSubtracted(1.0);
         if (lightLevel !== this.skylightSubtracted) {
@@ -636,11 +667,30 @@ export default class World {
         }
 
         if (includeOffGrid) {
+            // A body asking for the world can leave out the field it owns, so it
+            // does not collide with its own cells.
+            const ignoreField = context !== null && context !== undefined
+                ? context.ignoreOffGridField
+                : undefined;
+
             for (const field of this.getOffGridFields()) {
+                if (field === ignoreField) {
+                    continue;
+                }
                 if (field.cells.size > 0) {
                     field.addCollisionBoxes(region, boundingBoxList);
                 }
             }
+        }
+
+        // The world has no bottom to stand on, so a fall off an island or down a
+        // hole used to go on for ever. Any query that reaches below the world
+        // gets an invisible floor instead, and whatever fell lands on it.
+        if (region.minY < VOID_FLOOR_Y) {
+            boundingBoxList.push(new BoundingBox(
+                region.minX, VOID_FLOOR_Y - 1.0, region.minZ,
+                region.maxX, VOID_FLOOR_Y, region.maxZ
+            ));
         }
 
         return boundingBoxList;
@@ -909,6 +959,7 @@ export default class World {
 
         if (oldTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
 
         if (oldBlock && oldBlock.onBlockRemoved && (type === 0 || oldTypeId !== type)) {
@@ -966,15 +1017,27 @@ export default class World {
         }
 
         let prevTypeId = this.getBlockAt(x, y, z);
-        if (prevTypeId === type && this.getBlockDataAt(x, y, z) === data) {
+        let prevData = this.getBlockDataAt(x, y, z);
+        if (prevTypeId === type && prevData === data) {
             return;
         }
 
         let section = chunk.getSection(y >> 4);
         section.setBlockAt(x & 15, y & 15, z & 15, type, data);
 
+        // A data-only update (a block flipping its own on/off state, sent by the
+        // server) is not a new block, so onBlockAdded never runs for it. Blocks
+        // that react to their state, like the speaker, get told here instead.
+        if (type !== 0 && type === prevTypeId && prevData !== data) {
+            const changedBlock = Block.getById(type);
+            if (changedBlock && typeof changedBlock.onBlockDataChanged === "function") {
+                changedBlock.onBlockDataChanged(this, x, y, z, data);
+            }
+        }
+
         if (prevTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
         if (type !== 0 && type !== prevTypeId) {
             let newBlock = Block.getById(type);
@@ -988,6 +1051,8 @@ export default class World {
                 }
             }
         }
+
+        chunk.updateHeightForBlockChange(x & 15, y, z & 15, type);
 
         this.updateLight(EnumSkyBlock.SKY, x, y, z, x, y, z);
         this.updateLight(EnumSkyBlock.BLOCK, x, y, z, x, y, z);
@@ -1215,6 +1280,11 @@ export default class World {
 
     getOffGridFieldAt(x, y, z) {
         for (const field of this.getOffGridFields()) {
+            // A posed field has left the world grid, so its cells must not claim
+            // the block positions they were captured from. getBlockAt and the
+            // ray tracer skip posed fields for the same reason; otherwise a block
+            // change for where a contraption used to be would be swallowed by it.
+            if (field.isPosed()) continue;
             if (field.covers(x, y, z)) {
                 return field;
             }
@@ -1246,6 +1316,103 @@ export default class World {
         return this.getBlockAt(x + face.x, y + face.y, z + face.z);
     }
 
+    static paintTintKey(dimension, x, y, z) {
+        return `${dimension},${x},${y},${z}`;
+    }
+
+    // The palette index a cell was painted with, or 0 when it is unpainted. A
+    // contraption carries this with each of its cells when it is assembled.
+    getBlockTintIndex(x, y, z, dimension = this.dimension) {
+        const index = this.paintTints.get(World.paintTintKey(dimension, x, y, z));
+        return index === undefined ? 0 : index;
+    }
+
+    // The color a painted block is multiplied by, or white when it is unpainted.
+    // Only the dimension the player is in is drawn, so the Nether keeps its own
+    // colors at the same coordinates.
+    getBlockTint(x, y, z) {
+        if (this.paintTints.size === 0) {
+            return 0xffffff;
+        }
+        const index = this.paintTints.get(World.paintTintKey(this.dimension, x, y, z));
+        return index === undefined ? 0xffffff : PaintPalette.getColor(index);
+    }
+
+    setBlockTint(x, y, z, index, dimension = this.dimension) {
+        if (index === undefined || index === null || PaintPalette.isUndyed(index)) {
+            this.clearBlockTint(x, y, z, dimension);
+            return;
+        }
+
+        const key = World.paintTintKey(dimension, x, y, z);
+        if (this.paintTints.get(key) === index) {
+            return;
+        }
+
+        this.paintTints.set(key, index);
+        // A color for another dimension is only remembered; it starts showing
+        // when the player travels there.
+        if (dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
+    }
+
+    clearBlockTint(x, y, z, dimension = this.dimension) {
+        if (this.paintTints.delete(World.paintTintKey(dimension, x, y, z))
+            && dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
+    }
+
+    setRopes(list) {
+        this.ropes.clear();
+        for (const entry of Array.isArray(list) ? list : []) {
+            const rope = Rope.normalize(entry);
+            if (rope !== null) {
+                this.ropes.set(rope.id, rope);
+            }
+        }
+        this.ropeVersion++;
+    }
+
+    addRope(entry) {
+        const rope = Rope.normalize(entry);
+        if (rope === null) {
+            return false;
+        }
+
+        if (this.ropes.has(rope.id)) {
+            return true;
+        }
+
+        this.ropes.set(rope.id, rope);
+        this.ropeVersion++;
+        return true;
+    }
+
+    removeRope(id) {
+        if (!this.ropes.delete(String(id))) {
+            return false;
+        }
+
+        this.ropeVersion++;
+        return true;
+    }
+
+    getRopesAttachedTo(dimension, x, y, z) {
+        const attached = [];
+        for (const rope of this.ropes.values()) {
+            if (rope.dimension !== dimension) continue;
+
+            const first = rope.x1 === x && rope.y1 === y && rope.z1 === z;
+            const second = rope.x2 === x && rope.y2 === y && rope.z2 === z;
+            if (first || second) {
+                attached.push(rope);
+            }
+        }
+        return attached;
+    }
+
     getChunkSectionAt(chunkX, layerY, chunkZ) {
         const chunk = this.getChunkAt(chunkX, chunkZ);
         if (!chunk) {
@@ -1261,6 +1428,18 @@ export default class World {
 
     onBlockChanged(x, y, z) {
         this.setModified(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+
+        // Bodies that settled to sleep still have to notice a block being placed
+        // into them or the floor being dug out from under them.
+        if (!this.entities || this.entities.length === 0) {
+            return;
+        }
+
+        for (const entity of this.entities) {
+            if (entity && typeof entity.onBlockChanged === "function") {
+                entity.onBlockChanged(x, y, z);
+            }
+        }
     }
 
     setModified(minX, minY, minZ, maxX, maxY, maxZ) {
@@ -1813,6 +1992,9 @@ export default class World {
             let index = this.entities.indexOf(entity);
             if (index !== -1) {
                 this.entities.splice(index, 1);
+            }
+            if (typeof entity.onEntityRemoved === "function") {
+                entity.onEntityRemoved();
             }
             if (entity.renderer && entity.renderer.group) {
                 this.group.remove(entity.renderer.group);

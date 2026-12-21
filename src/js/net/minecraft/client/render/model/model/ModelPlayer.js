@@ -4,17 +4,24 @@ import ModelBase from "../ModelBase.js";
 
 export default class ModelPlayer extends ModelBase {
 
+    // How far the body drops for the sitting pose, so the hips meet the seat the
+    // player is on. Anything hung above the model (a nametag) uses it too.
+    static SEATED_LIFT = 0.55;
+
     
-    constructor() {
+    constructor(slim = false) {
         super();
 
         this.swingProgress = 0;
         this.hasItemInHand = false;
         this.isSneaking = false;
+        this.isSitting = false;
 
         let width = 64;
         let height = 32;
 
+
+        this.slim = null;
 
         this.head = new ModelRenderer("head", width, height)
             .setTextureOffset(0, 0)
@@ -25,14 +32,12 @@ export default class ModelPlayer extends ModelBase {
             .addBox(-4.0, 0.0, -2.0, 8, 12, 4);
 
         this.leftArm = new ModelRenderer("left_arm", width, height)
-            .setTextureOffset(40, 16)
-            .setRotationPoint(-5.0, 2.0, 0.0)
-            .addBox(-1.0, -2.0, -2.0, 4, 12, 4, 0, true);
+            .setRotationPoint(-5.0, 2.0, 0.0);
 
         this.rightArm = new ModelRenderer("right_arm", width, height)
-            .setTextureOffset(40, 16)
-            .setRotationPoint(-3.0, 2.0, -2.0)
-            .addBox(-3.0, -2.0, -2.0, 4, 12, 4);
+            .setRotationPoint(-3.0, 2.0, -2.0);
+
+        this.setSlim(slim);
 
         this.rightLeg = new ModelRenderer("right_leg", width, height)
             .setTextureOffset(0, 16)
@@ -43,6 +48,30 @@ export default class ModelPlayer extends ModelBase {
             .setTextureOffset(0, 16)
             .setRotationPoint(2.0, 12.0, 0.0)
             .addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true);
+    }
+
+    
+    setSlim(slim) {
+        slim = Boolean(slim);
+        if (slim === this.slim) return this;
+        this.slim = slim;
+
+        // Slim skins store three pixel wide arms, so each box loses one column on
+        // the side facing away from the shoulder: the arms stay attached to the
+        // body and only their outer silhouette gets thinner.
+        const armWidth = slim ? 3 : 4;
+
+        this.leftArm.cubes = [];
+        this.leftArm
+            .setTextureOffset(40, 16)
+            .addBox(-1.0, -2.0, -2.0, armWidth, 12, 4, 0, true);
+
+        this.rightArm.cubes = [];
+        this.rightArm
+            .setTextureOffset(40, 16)
+            .addBox(1.0 - armWidth, -2.0, -2.0, armWidth, 12, 4);
+
+        return this;
     }
 
     rebuild(tessellator, group) {
@@ -135,6 +164,25 @@ export default class ModelPlayer extends ModelBase {
             this.rightLeg.rotationPointY = 12.0;
             this.leftLeg.rotationPointY = 12.0;
             this.head.rotationPointY = 0.0;
+        }
+
+        if (this.isSitting) {
+            // Sitting: both thighs swing forward a quarter turn and splay a
+            // little, and the arms come forward to rest on the knees. The whole
+            // body also drops, so the hips meet the seat the player is on
+            // instead of hanging above it with the legs stuck out.
+            this.rightLeg.rotateAngleX = -Math.PI / 2;
+            this.leftLeg.rotateAngleX = -Math.PI / 2;
+            this.rightLeg.rotateAngleY = 0.15;
+            this.leftLeg.rotateAngleY = -0.15;
+            this.rightLeg.rotateAngleZ = 0.0;
+            this.leftLeg.rotateAngleZ = 0.0;
+
+            this.rightArm.rotateAngleX = -0.35;
+            this.leftArm.rotateAngleX = -0.35;
+            this.body.rotateAngleX = 0.1;
+
+            stack.translateY(-ModelPlayer.SEATED_LIFT);
         }
 
         this.rightArm.rotateAngleZ += Math.cos(timeAlive * 0.09) * 0.05 + 0.05;

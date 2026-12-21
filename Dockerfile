@@ -87,8 +87,22 @@ COPY catalog.json openapi.json api-docs.html ./
 # generated assetManifest.js is present.
 COPY libraries/ ./libraries/
 COPY --from=assets /app/src/js/ ./src/js/
+# scripts/build-assets.js writes src/resources.js (the embedded texture/sound
+# bundle) and the renderer models import it as "../../../../resources.js", so
+# without this copy the server died on boot with ERR_MODULE_NOT_FOUND. The
+# hand-written ES modules beside the raw assets (version, splash texts, loading
+# tips) are imported the same way and are not part of src/js; only the .js files
+# are copied, since the 72 MB of raw textures/sounds they sit next to are not
+# read from disk at runtime (the browser gets them from public/).
+COPY --from=assets /app/src/resources.js ./src/resources.js
+COPY --from=assets /app/src/resources/*.js ./src/resources/
 COPY server.js ./
 COPY backup-server.js ./
+# Default server configuration. serverconfig.conf is gitignored because it can
+# hold deployment-specific op lists, so copy it whenever the checkout has one
+# and always ship the example. The server reads /data/serverconfig.conf first
+# and seeds it from this copy on the first boot of an empty volume.
+COPY serverconfig*.conf ./
 
 # Named volume target. secrets.json is generated here on first boot, so it is
 # never baked into the image; persisting /data keeps logins valid across rebuilds.
@@ -103,9 +117,10 @@ ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 VOLUME ["/data"]
 EXPOSE 6006 6007 6008 8000
 
-# The container runs the whole game stack, so the site on 8000 is the check.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
-    CMD node -e "fetch('http://127.0.0.1:'+(process.env.SITE_PORT||8000)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# Deliberately no HEALTHCHECK. Traefik/Dokploy only routes to containers Docker
+# reports as healthy, so any health check keeps a freshly deployed container out
+# of rotation until its first passing probe and delays the first request by that
+# much. The platform's own port check is enough to tell whether the app is up.
 
 # Dokploy deploys this image as ONE application and routes every domain to the
 # same container (see the Traefik service URLs); it does not run the separate

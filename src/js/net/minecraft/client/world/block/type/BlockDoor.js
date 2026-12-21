@@ -146,15 +146,15 @@ export default class BlockDoor extends Block {
 
     isPowered(world, x, y, z) {
         const neighbors = [
-            [x + 1, y, z],
-            [x - 1, y, z],
-            [x, y, z + 1],
-            [x, y, z - 1],
-            [x, y - 1, z],
-            [x, y + 1, z],
+            [x + 1, y, z, EnumBlockFace.WEST],
+            [x - 1, y, z, EnumBlockFace.EAST],
+            [x, y, z + 1, EnumBlockFace.NORTH],
+            [x, y, z - 1, EnumBlockFace.SOUTH],
+            [x, y - 1, z, EnumBlockFace.TOP],
+            [x, y + 1, z, EnumBlockFace.BOTTOM],
         ];
 
-        for (const [nx, ny, nz] of neighbors) {
+        for (const [nx, ny, nz, neighborFace] of neighbors) {
             const blockId = world.getBlockAt(nx, ny, nz);
             if (blockId === undefined || blockId === null || blockId === -1) continue;
 
@@ -162,7 +162,7 @@ export default class BlockDoor extends Block {
             if (!block) continue;
 
             if (typeof block.getPower === 'function') {
-                if (block.getPower(world, nx, ny, nz) > 0) return true;
+                if (block.getPower(world, nx, ny, nz, neighborFace) > 0) return true;
             } else if (block.isPowerSource) {
                 return true;
             }
@@ -222,6 +222,13 @@ export default class BlockDoor extends Block {
         } else if (world.getBlockAt(x, y - 1, z) === this.doorBottomId) {
             world.setBlockAt(x, y - 1, z, 0);
         }
+    }
+
+    // Read from the state the door ended up in, so an opened door reports the
+    // opening sound and a closed one the closing sound.
+    getInteractSound(world, x, y, z) {
+        const data = world ? world.getBlockDataAt(x, y, z) : 0;
+        return (data & 8) !== 0 ? 'random.door_open' : 'random.door_close';
     }
 
     onMouseButton(world, x, y, z, button) {

@@ -228,7 +228,11 @@ export default class BearingDrive {
                 continue;
             }
 
-            const machine = block.isShaftPart === true || block.isMechanicalBearing === true;
+            // A tire is a shaft part so it can be powered, but it is also a part
+            // of a machine like any other block: a bearing still picks it up and
+            // turns the wheel with the hull it is bolted to.
+            const machine = (block.isShaftPart === true && block.isTire !== true)
+                || block.isMechanicalBearing === true;
             if (!machine && cells.length < BearingDrive.MAX_CELLS) {
                 cells.push({
                     x: cell.x,

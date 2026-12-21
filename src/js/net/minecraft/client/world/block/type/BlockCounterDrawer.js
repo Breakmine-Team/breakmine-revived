@@ -49,4 +49,8 @@ export default class BlockCounterDrawer extends BlockChest {
     getContainerTitle() {
         return "Drawer Counter";
     }
+
+    isDoubleChestCapable() {
+        return false;
+    }
 }

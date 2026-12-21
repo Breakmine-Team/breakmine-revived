@@ -520,6 +520,50 @@ export default class SoundManager {
         }
     }
 
+    // A plain PC-speaker / BIOS style tone, synthesized rather than sampled so
+    // it always sounds on the first press (no buffer to wait for) and lasts
+    // exactly as long as asked.
+    playBeep(durationMs = 300, frequency = 1000, volume = 0.35) {
+        if (this.disabled) {
+            return;
+        }
+
+        const context = this.audioListener ? this.audioListener.context : null;
+        if (!context) {
+            return;
+        }
+
+        try {
+            if (context.state === 'suspended') {
+                context.resume().catch(() => {});
+            }
+
+            const now = context.currentTime;
+            const duration = Math.max(0.02, Number(durationMs) / 1000);
+            const peak = Math.max(0, Math.min(1, Number(volume) || 0)) * 0.5;
+            if (peak <= 0) {
+                return;
+            }
+
+            // A square wave is what a motherboard speaker actually emits.
+            const oscillator = context.createOscillator();
+            oscillator.type = 'square';
+            oscillator.frequency.value = Number(frequency) || 1000;
+
+            const gain = context.createGain();
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(peak, now + 0.005);
+            gain.gain.setValueAtTime(peak, now + duration - 0.01);
+            gain.gain.linearRampToValueAtTime(0, now + duration);
+
+            oscillator.connect(gain);
+            gain.connect(this.getMasterGain(context));
+            oscillator.start(now);
+            oscillator.stop(now + duration);
+        } catch (e) {
+        }
+    }
+
     playCaveSound(volume = 0.5) {
         if (this.disabled || this._soundsUnavailable) {
             return;

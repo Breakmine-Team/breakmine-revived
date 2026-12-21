@@ -15,6 +15,11 @@ export default class ItemBluestoneDustPlacer extends ItemGeneric {
         return 'bluestone';
     }
 
+    // Which wire this item places. Subclasses override it.
+    getPlacedBlock() {
+        return BlockRegistry.BLUESTONE_DUST;
+    }
+
     onUse(world, x, y, z, itemstack, hitFace) {
         if (!world || x === undefined || y === undefined || z === undefined || !itemstack) {
             return;
@@ -28,11 +33,11 @@ export default class ItemBluestoneDustPlacer extends ItemGeneric {
             return;
         }
 
-        world.setBlockAt(x, y, z, BlockRegistry.BLUESTONE_DUST.getId());
-        BlockRegistry.BLUESTONE_DUST.onBlockPlaced(world, x, y, z, hitFace);
+        world.setBlockAt(x, y, z, this.getPlacedBlock().getId());
+        this.getPlacedBlock().onBlockPlaced(world, x, y, z, hitFace);
         if (world && !world.minecraft.player.creative) itemstack.shrink(1);
         world.minecraft.player.swingArm();
-        this.notifyServerPlacement(world, x, y, z, hitFace, BlockRegistry.BLUESTONE_DUST.getId());
+        this.notifyServerPlacement(world, x, y, z, hitFace, this.getPlacedBlock().getId());
     }
 
     notifyServerPlacement(world, x, y, z, hitFace, blockId) {

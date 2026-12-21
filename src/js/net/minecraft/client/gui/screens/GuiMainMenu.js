@@ -267,8 +267,16 @@ export default class GuiMainMenu extends GuiScreen {
         this.camera.rotation.x = -MathHelper.toRadians(rotationX + 180);
         this.camera.rotation.y = -MathHelper.toRadians(rotationY - 180);
         this.camera.updateProjectionMatrix();
-        this.minecraft.worldRenderer.webRenderer.clear();
-        this.minecraft.worldRenderer.webRenderer.render(this.scene, this.camera);
+
+        // The panorama is drawn on the world canvas, which sits behind this
+        // (transparent) GUI canvas. Clear it to an opaque colour first so
+        // nothing the skybox fails to cover can let the last frame of a game
+        // show through behind the menu.
+        const renderer = this.minecraft.worldRenderer.webRenderer;
+        renderer.setClearColor(0x000000, 1);
+        renderer.clear();
+        renderer.render(this.scene, this.camera);
+        renderer.setClearColor(0x000000, 0);
 
 
         this.drawLogo(stack, x, y, logoWidth, logoHeight);
@@ -293,6 +301,9 @@ export default class GuiMainMenu extends GuiScreen {
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
         this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF00FFFF : 0xFFFFFFff);
         
+        // Beta-quality software warning
+        this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0x00000000, false);
+        this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0x00000000, false);
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
 
@@ -348,7 +359,7 @@ export default class GuiMainMenu extends GuiScreen {
     initPanoramaRenderer() {
         this.scene = new THREE.Scene();
 
-        const useAltBg = true; 
+        const useAltBg = false; 
 
         let geometry = new THREE.BoxBufferGeometry(1, 1, 1);
         let materials = [
@@ -394,6 +405,14 @@ export default class GuiMainMenu extends GuiScreen {
         // re-filter the full-screen animated panorama behind this canvas on
         // every frame, which is a large and purely visual-effect-free cost.
         this.minecraft.window.wrapper.insertBefore(this.minecraft.window.canvasWorld, this.minecraft.window.canvas);
+
+        // That canvas still holds whatever the world last drew on it. Erase it
+        // now: until the panorama paints its first frame - and on devices where
+        // it never does - the stale frame would be visible behind the menu.
+        const renderer = this.minecraft.worldRenderer.webRenderer;
+        renderer.setClearColor(0x000000, 1);
+        renderer.clear();
+        renderer.setClearColor(0x000000, 0);
     }
 
     onClose() {

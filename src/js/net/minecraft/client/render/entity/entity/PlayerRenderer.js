@@ -3,6 +3,7 @@ import { createCapeGeometry } from "../../CapeGeometry.js";
 import EntityRenderer from "../EntityRenderer.js";
 import Block from "../../../world/block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
+import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Tessellator from "../../Tessellator.js";
 import * as AuthLib from "../../../network/AuthLib.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
@@ -26,6 +27,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         this.skinTextures = new Map();
         this.pendingSkinLoads = new Map();
+        this.slimSkins = new Map();
         this.lastEntity = null;
 
         this.capeMesh = null;
@@ -59,12 +61,52 @@ export default class PlayerRenderer extends EntityRenderer {
             if (renderer.pendingSkinLoads) {
                 renderer.pendingSkinLoads.delete(username);
             }
+            if (renderer.slimSkins) {
+                renderer.slimSkins.delete(username);
+            }
             if (renderer.lastEntity) {
                 renderer.rebuild(renderer.lastEntity);
             } else {
                 renderer.group.buildMeta = undefined;
             }
         }
+    }
+
+    // A slim skin keeps the classic layout but paints the arms three pixels
+    // wide, which leaves the fourth column of the arm texture transparent.
+    static isSlimSkinImage(image) {
+        if (!image || !image.width || !image.height) return false;
+
+        const scale = image.width / 64;
+        if (scale < 1 || !Number.isInteger(scale)) return false;
+
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = image.width;
+            canvas.height = image.height;
+
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.drawImage(image, 0, 0);
+
+            const column = context.getImageData(47 * scale, 16 * scale, scale, 16 * scale).data;
+            for (let i = 3; i < column.length; i += 4) {
+                if (column[i] !== 0) return false;
+            }
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    getSlimSkinState(entity) {
+        // Your own arms follow the account screen choice; other players are
+        // recognised from the skin that was loaded for them.
+        if (entity === this.worldRenderer.minecraft.player) {
+            return this.worldRenderer.minecraft.settings.isSlimSkin();
+        }
+
+        const username = entity && entity.username ? entity.username : null;
+        return username ? this.slimSkins.get(username) === true : false;
     }
 
     getTextureForEntity(entity) {
@@ -103,6 +145,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 texture.generateMipmaps = false;
 
                 this.skinTextures.set(username, texture);
+                this.slimSkins.set(username, PlayerRenderer.isSlimSkinImage(image));
                 this.pendingSkinLoads.delete(username);
 
                 this.group.buildMeta = undefined;
@@ -116,11 +159,13 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
 
                 this.pendingSkinLoads.delete(username);
+                this.slimSkins.delete(username);
                 this.skinTextures.set(username, this.defaultTexture);
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
             this.pendingSkinLoads.delete(username);
+            this.slimSkins.delete(username);
             this.skinTextures.set(username, this.defaultTexture);
             console.warn(`Failed to load skin for ${username}:`, error);
         }
@@ -131,6 +176,8 @@ export default class PlayerRenderer extends EntityRenderer {
     rebuild(entity) {
         this.heldItemMesh = null;
         this.heldItemTextureName = null;
+
+        this.model.setSlim(this.getSlimSkinState(entity));
 
         let isSelf = entity === this.worldRenderer.minecraft.player;
         let firstPerson = this.worldRenderer.minecraft.settings.thirdPersonView === 0;
@@ -178,6 +225,15 @@ export default class PlayerRenderer extends EntityRenderer {
                         this.heldItemTextureName = block.getRenderType() === BlockRenderType.ITEM
                             ? this.worldRenderer.blockRenderer.getHeldItemTextureName(block, entity)
                             : null;
+
+                        // Sprites are drawn white, so a tinted item (a spawn
+                        // egg, grass) needs the block's tint here as well.
+                        if (this.heldItemTextureName !== null) {
+                            const tint = block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                            if (tint !== 0xffffff) {
+                                itemMesh.material.color?.setHex(tint);
+                            }
+                        }
                     }
                 }
             }
@@ -284,6 +340,7 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = entity.prevSwingProgress + swingProgress * partialTicks;
         this.model.hasItemInHand = !entity.inventory.getItemInSelectedSlot().isEmpty();
         this.model.isSneaking = entity.isSneaking();
+        this.model.isSitting = typeof entity.isSitting === 'function' && entity.isSitting() === true;
 
         if (entity !== this.worldRenderer.minecraft.player) {
             this.firstPersonGroup.visible = false;
@@ -310,8 +367,11 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
+    // The blob is the fallback shadow for when the real shadow map is off; with
+    // shadows turned on the sun already casts the entity's shadow, so drawing
+    // the fake one underneath puts two shadows on the ground.
     renderShadow(entity, partialTicks) {
-        if (!this.worldRenderer.shadowsEnabled) {
+        if (this.worldRenderer.shadowsEnabled) {
             this.shadowGroup.visible = false;
             return;
         }
@@ -363,6 +423,7 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = 0;
         this.model.hasItemInHand = false;
         this.model.isSneaking = false;
+        this.model.isSitting = false;
         this.model.setRotationAngles(player, 0, 0, 0, 0, 0, 0);
         this.handModel.copyTransformOf(this.model.rightArm);
 
@@ -375,6 +436,7 @@ export default class PlayerRenderer extends EntityRenderer {
         let firstPerson = this.worldRenderer.minecraft.settings.thirdPersonView === 0;
 
         meta.firstPerson = firstPerson;
+        meta.slim = this.getSlimSkinState(entity);
         meta.itemInHand = firstPerson ? this.worldRenderer.itemToRender : entity.inventory.getItemInSelectedSlot();
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
@@ -432,7 +494,12 @@ export default class PlayerRenderer extends EntityRenderer {
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;
         let interpolatedZ = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
 
-        this.nametagGroup.position.set(interpolatedX, interpolatedY + 2.0, interpolatedZ);
+        // A seated body is drawn lower, so its nametag drops with it.
+        const nameLift = typeof entity.isSitting === 'function' && entity.isSitting()
+            ? 2.0 - ModelPlayer.SEATED_LIFT
+            : 2.0;
+
+        this.nametagGroup.position.set(interpolatedX, interpolatedY + nameLift, interpolatedZ);
 
         const worldScale = 0.016;
         this.nametagSprite.scale.set(

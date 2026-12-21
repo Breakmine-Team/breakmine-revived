@@ -224,7 +224,12 @@ export default class ShaftDrive {
         let candidate = null;
         for (const member of assembly.members) {
             const block = member.block;
-            if (!block || block.isShaftMotor === true || block.isWaterWheel === true) {
+
+            // Drivers are never snapped apart, and neither is a tire: a wheel is
+            // a load bolted to the hull, so a fight between two motors breaks one
+            // of the shafts between them, not the wheel.
+            if (!block || block.isShaftMotor === true || block.isWaterWheel === true
+                || block.isTire === true) {
                 continue;
             }
 

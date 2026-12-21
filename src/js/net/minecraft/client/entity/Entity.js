@@ -2,6 +2,7 @@ import BoundingBox from "../../util/BoundingBox.js";
 import MathHelper from "../../util/MathHelper.js";
 import Random from "../../util/Random.js";
 import Block from "../world/block/Block.js";
+import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
 export default class Entity {
 
@@ -180,6 +181,17 @@ export default class Entity {
     moveCollide(targetX, targetY, targetZ) {
         this.pushBlocksInPath(targetX, targetZ);
 
+        // The collision floor only catches a fall that crosses it. An entity
+        // that is already under the world (a position saved before the floor
+        // existed, or a teleport) has nothing to catch it, so it is put back on
+        // the floor here instead of falling for ever.
+        const belowFloor = VOID_FLOOR_Y - this.boundingBox.minY;
+        if (belowFloor > 0.0) {
+            this.boundingBox.move(0.0, belowFloor, 0.0);
+            this.motionY = 0.0;
+            this.fallDistance = 0.0;
+        }
+
         let originalTargetX = targetX;
         let originalTargetY = targetY;
         let originalTargetZ = targetZ;
@@ -301,6 +313,26 @@ export default class Entity {
             if (!isColliding) {
                 for (let aABB of collisionBoxes) {
                     targetY = aABB.clipYCollide(movingBox, targetY);
+                }
+
+                // The box was raised by the whole step height instead of the
+                // height of the step itself. Drop it back down onto the surface
+                // it stepped onto, otherwise the entity is left floating and
+                // gravity pulls it down again on the following ticks, which
+                // made walking up slopes (and other small steps) look like a
+                // bounce.
+                let stepDown = -this.stepHeight;
+                for (let aABB of this.world.getCollisionBoxes(
+                    movingBox.expand(0.0, -this.stepHeight, 0.0),
+                    includeOffGrid,
+                    { downward: true }
+                )) {
+                    stepDown = aABB.clipYCollide(movingBox, stepDown);
+                }
+
+                if (stepDown < 0.0) {
+                    movingBox.move(0.0, stepDown, 0.0);
+                    targetY += stepDown;
                 }
             }
             else {

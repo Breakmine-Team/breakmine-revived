@@ -2,7 +2,8 @@ import { Buffer } from '../../../../../libraries/buffer.js';
 import { readLongBE } from './binary.js';
 import { readVarInt, readString, broadcast, ensureReadable, MalformedPacketError } from './protocol.js';
 import { addPlayer, removePlayer, getPlayers, updatePosition, loadPlayerData, findPlayerByUsername, normalizeInventoryState, savePlayerData, isSpectator, isSuperOp } from './players.js';
-import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { removeRopesAt } from './ropes.js';
 import { addItemEntity, removeItemEntity, getItemEntity, getAllItemEntities } from './entities.js';
 import { handleCommand } from './commands.js';
 import {
@@ -12,6 +13,7 @@ import {
     sendServerMods,
     sendSpawnPosition,
     sendChunks,
+    announceClientTerrain,
     sendPlayerPositionLook,
     sendSingleChunk,
     unloadChunk,
@@ -22,6 +24,7 @@ import {
     createEntityTeleportPacket,
     createDestroyEntityPacket,
     createSpawnObjectPacket,
+    createEntityEquipmentPacket,
     sendPlayerListEntry,
     sendPlayerListData,
     createDisconnectPacket,
@@ -29,6 +32,7 @@ import {
     createBlockEffectPacket,
     BLOCK_EFFECT_BREAK,
     BLOCK_EFFECT_PLACE,
+    BLOCK_EFFECT_INTERACT,
     sendSignTextUpdate,
     createEntityMetadataPacket,
     createAnimationPacket
@@ -36,10 +40,12 @@ import {
 import config from './config.js';
 import Logger from './logger.js';
 import { isBanned, describeBan } from './bans.js';
-import getServerWorld from './World.js';
+import getServerWorld, { setBlockActionEmitter } from './World.js';
 import { getBlockAt as getServerBlockAt } from './world.js';
 import { getWeatherState } from './weather.js';
 import { emitBlockAction } from './ServerModLoader.js';
+import { setRadio, clearRadio, setBlockRadio, clearBlockRadio, sendRadioStates } from './radios.js';
+import { RADIO_SOURCE_BLOCK, RADIO_UPDATE_PACKET_ID } from '../util/RadioConstants.js';
 import Block from '../client/world/block/Block.js';
 import { NO_MODULES } from '../util/environment.js';
 import {
@@ -79,6 +85,26 @@ function sanitizeText(text) {
 const FLUID_IDS = new Set([8, 9, 10, 11]);
 function isSolidBlock(blockId) {
     return blockId !== 0 && !FLUID_IDS.has(blockId);
+}
+
+function isLiquidBlockId(blockId) {
+    if (blockId === 0) return false;
+    const block = Block.getById(blockId);
+    return !!block && typeof block.isLiquid === 'function' && block.isLiquid();
+}
+
+// A saved position may only be reused when the player actually fits there: both
+// cells of the body have to be empty and the ground below them solid. A save
+// made while falling, standing in lava, or above a floor that has since been
+// removed would otherwise drop the player straight into the lava sea.
+function isSafeStandingPosition(x, y, z, dimension) {
+    if (y <= 0 || y + 1 >= 256) return false;
+
+    if (getBlockAt(x, y, z, dimension) !== 0) return false;
+    if (getBlockAt(x, y + 1, z, dimension) !== 0) return false;
+
+    const below = getBlockAt(x, y - 1, z, dimension);
+    return isSolidBlock(below) && !isLiquidBlockId(below);
 }
 
 let log = Logger;
@@ -279,6 +305,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
                 existingPlayer.ws.close();
             }
             if (existingPlayer.eid !== null) {
+                clearRadio(existingPlayer);
                 removePlayer(existingPlayer);
                 cleanupPlayerChunks(existingPlayer.eid);
                 existingPlayer.eid = null;
@@ -317,7 +344,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             const px = Math.floor(player.x);
             const py = Math.floor(player.y);
             const pz = Math.floor(player.z);
-            if (isSolidBlock(getBlockAt(px, py, pz, player.dimension)) && isSolidBlock(getBlockAt(px, py + 1, pz, player.dimension))) {
+            if (!isSafeStandingPosition(px, py, pz, player.dimension ?? 0)) {
                 player.x = spawn.x;
                 player.y = spawn.y;
                 player.z = spawn.z;
@@ -375,10 +402,14 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             }));
         }
 
+        // Nothing has been sent yet when the client builds the world itself;
+        // pre-marking the spawn area would hide block changes inside it.
         const sentChunks = new Set();
-        for (let cx = -2; cx <= 2; cx++) {
-            for (let cz = -2; cz <= 2; cz++) {
-                sentChunks.add(`${cx},${cz}`);
+        if (announceClientTerrain(player) === null) {
+            for (let cx = -2; cx <= 2; cx++) {
+                for (let cz = -2; cz <= 2; cz++) {
+                    sentChunks.add(`${cx},${cz}`);
+                }
             }
         }
         playerChunks.set(player.eid, sentChunks);
@@ -419,14 +450,18 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             if (eid === player.eid) continue;
             if (canSee(player, p)) {
                 player.ws.send(createSpawnPlayerPacket(p));
+                sendPlayerEquipment(player, p);
             }
             if (canSee(p, player)) {
                 p.ws.send(createSpawnPlayerPacket(player));
+                sendPlayerEquipment(p, player);
             }
             if (canSee(p, player)) {
                 p.ws.send(sendPlayerListEntry([player], 0));
             }
         }
+
+        sendRadioStates(player);
 
         const allItems = getAllItemEntities();
         for (const item of allItems) {
@@ -466,6 +501,9 @@ function handlePlayPacket(player, packetId, buffer, offset) {
 
         case 0x04: { 
             ensureReadable(buffer, offset, 25);
+            if (Date.now() < (player.teleportGraceUntil || 0)) {
+                break;
+            }
             player.x = buffer.readDoubleBE(offset);
             player.y = buffer.readDoubleBE(offset + 8);
             player.z = buffer.readDoubleBE(offset + 16);
@@ -487,6 +525,9 @@ function handlePlayPacket(player, packetId, buffer, offset) {
 
         case 0x06: { 
             ensureReadable(buffer, offset, 33);
+            if (Date.now() < (player.teleportGraceUntil || 0)) {
+                break;
+            }
             player.x = buffer.readDoubleBE(offset);
             player.y = buffer.readDoubleBE(offset + 8);
             player.z = buffer.readDoubleBE(offset + 16);
@@ -544,6 +585,38 @@ function handlePlayPacket(player, packetId, buffer, offset) {
 
         case 0x0E: { 
             handleUpdateSignText(player, buffer, offset);
+            break;
+        }
+
+        case RADIO_UPDATE_PACKET_ID: {
+            ensureReadable(buffer, offset, 1);
+            const kind = buffer.readUInt8(offset);
+            offset += 1;
+
+            if (kind === RADIO_SOURCE_BLOCK) {
+                ensureReadable(buffer, offset, 4);
+                const x = buffer.readInt32BE(offset);
+                offset += 4;
+
+                let y;
+                let bytes;
+                [y, bytes] = readVarInt(buffer, offset);
+                y = y >>> 0;
+                offset += bytes;
+
+                ensureReadable(buffer, offset, 4);
+                const z = buffer.readInt32BE(offset);
+                offset += 4;
+
+                const [station] = readString(buffer, offset);
+                if (isRadioBlockAt(x, y, z, player.dimension ?? 0)) {
+                    setBlockRadio(player, x, y, z, station);
+                }
+                break;
+            }
+
+            const [station] = readString(buffer, offset);
+            setRadio(player, station);
             break;
         }
 
@@ -698,11 +771,32 @@ function handleOffGridBearingCell(player, buffer, offset) {
     }
 }
 
+setBlockActionEmitter((action, data) => emitBlockAction(action, data));
+
 function getHeldItemId(player) {
     const inventory = player.inventory;
     if (!inventory) return 0;
     const slot = Number(inventory.selectedSlotIndex) || 0;
     return inventory.items?.[slot]?.typeId || 0;
+}
+
+// The hand item is not part of entity metadata, so every other client is told
+// which item a player is holding and where they hold it.
+function sendPlayerEquipment(target, player) {
+    if (!target || target === player) return;
+    if (!target.ws || target.ws.readyState !== 1) return;
+    if ((target.dimension ?? 0) !== (player.dimension ?? 0)) return;
+
+    target.ws.send(createEntityEquipmentPacket(player));
+}
+
+function broadcastPlayerEquipment(player) {
+    if (!player || player.eid === null || player.eid === undefined) return;
+
+    for (const other of getPlayers().values()) {
+        if (other === player) continue;
+        sendPlayerEquipment(other, player);
+    }
 }
 
 function revertBlockForPlayer(player, x, y, z) {
@@ -715,6 +809,12 @@ function isInteractiveBlock(block) {
     return !!block &&
         typeof block.onMouseButton === 'function' &&
         block.onMouseButton !== Block.prototype.onMouseButton;
+}
+
+// Clients may only announce tuning for the radio block they actually clicked.
+function isRadioBlockAt(x, y, z, dimension) {
+    const block = Block.getById(getBlockAt(x, y, z, dimension) || 0);
+    return !!block && block.name === 'radio';
 }
 
 function emitServerBlockAction(action, player, x, y, z, options = {}) {
@@ -770,6 +870,21 @@ function handlePlayerDigging(player, buffer, offset) {
         }
 
         addWorldChange(x, y, z, blockId);
+        clearBlockRadio(player.dimension ?? 0, x, y, z);
+
+        // A rope tied to the broken block has nothing left to hold it up.
+        const removedRopes = removeRopesAt(player.dimension ?? 0, x, y, z);
+        if (removedRopes.length > 0) {
+            const ropePlayers = getPlayers();
+            for (const rope of removedRopes) {
+                const message = JSON.stringify({ type: 'rope:remove', id: rope.id });
+                for (const p of ropePlayers.values()) {
+                    if (p.ws.readyState === 1) {
+                        p.ws.send(message);
+                    }
+                }
+            }
+        }
 
         deleteBlockInventory(`${x},${y},${z}`);
 
@@ -922,7 +1037,14 @@ function handleBlockPlacement(player, buffer, offset) {
             }
 
             try {
-                targetBlock.onMouseButton(serverWorld, x, y, z, 2, heldItemId, player);
+                const interacted = targetBlock.onMouseButton(serverWorld, x, y, z, 2, heldItemId, player);
+
+                // The door plays its sound for the player who clicked it; nearby
+                // players only saw the block change. Replay the sound for them.
+                if (interacted === true && typeof targetBlock.getInteractSound === 'function'
+                    && targetBlock.getInteractSound(serverWorld, x, y, z)) {
+                    broadcastBlockEffect(player, x, y, z, targetId, BLOCK_EFFECT_INTERACT);
+                }
             } catch (e) {
                 log.error('Server', `onMouseButton error at ${x},${y},${z}: ${e.message}`);
             }
@@ -970,6 +1092,33 @@ function handleBlockPlacement(player, buffer, offset) {
         const blockId = heldItemId;
 
         const serverWorld = getServerWorld();
+
+        // Placement packets carry their own coordinates, so the server cannot
+        // rely on the client having aimed at an empty cell. Overwriting a solid
+        // block or flooding one liquid into another would let a packet rewrite
+        // terrain it never clicked (a water bucket dropped onto a floor, water
+        // poured into a lava pool).
+        const existingId = getBlockAt(placeX, placeY, placeZ);
+        if (existingId !== 0) {
+            const existingBlock = Block.getById(existingId);
+            const newBlock = heldItemId > 0 ? Block.getById(heldItemId) : null;
+            const replaceable = !!existingBlock && typeof existingBlock.isReplaceable === 'function'
+                && existingBlock.isReplaceable(serverWorld, placeX, placeY, placeZ);
+            const liquidInto = isLiquidBlockId(existingId)
+                && !!newBlock && typeof newBlock.isLiquid === 'function' && newBlock.isLiquid();
+
+            // The Road Builder builds a road by replacing the ground it crosses,
+            // so pavement is allowed to overwrite an occupied cell. Rejecting it
+            // like any other block undid every road block the client predicted.
+            const laysPavement = heldBlock.isPavement === true || heldBlock.isPavementSlope === true;
+
+            if ((!replaceable || liquidInto) && !laysPavement) {
+                sendBlockChange(player.ws, placeX, placeY, placeZ,
+                    (existingId << 4) | (getBlockMetadata(placeX, placeY, placeZ) & 0xF));
+                return;
+            }
+        }
+
         if (typeof heldBlock.canPlaceAt === 'function' &&
             !heldBlock.canPlaceAt(serverWorld, placeX, placeY, placeZ, direction)) {
             const currentBlockState = (getBlockAt(placeX, placeY, placeZ) << 4) |
@@ -1003,6 +1152,7 @@ function handleBlockPlacement(player, buffer, offset) {
         }
 
         addWorldChange(placeX, placeY, placeZ, blockId, metadata);
+        clearBlockRadio(player.dimension ?? 0, placeX, placeY, placeZ);
 
         const placedBlock = Block.getById(blockId);
         const doorTopId = placedBlock && placedBlock.id === placedBlock.doorBottomId
@@ -1031,7 +1181,11 @@ function handleBlockPlacement(player, buffer, offset) {
 
         safeSaveWorld();
 
-        const blockStates = [[placeX, placeY, placeZ, (blockId << 4) | metadata]];
+        // A placed block may remove itself (the ragdoll block drops a ragdoll),
+        // so announce the state the server world actually ended up with.
+        const finalBlockState = (getBlockAt(placeX, placeY, placeZ) << 4)
+            | (getBlockMetadata(placeX, placeY, placeZ) & 0xF);
+        const blockStates = [[placeX, placeY, placeZ, finalBlockState]];
         if (doorTop) {
             blockStates.push([placeX, placeY + 1, placeZ, (doorTopId << 4) | metadata]);
         }
@@ -1150,6 +1304,9 @@ const BOB_PORTAL_ID = 417;
 const OBSIDIAN_ID = 256;
 const BOB_FRAME_ID = 416;
 const PORTAL_COOLDOWN_MS = 3000;
+// Movement packets already in flight when a dimension change is sent must not
+// drag the player back onto the portal they just came out of.
+const PORTAL_GRACE_MS = 750;
 
 // Every portal frame block lights a portal that leads to its own dimension.
 const PORTAL_FRAMES = [
@@ -1243,12 +1400,23 @@ function checkPortalTravel(player) {
     const py = Math.floor(player.y);
     const pz = Math.floor(player.z);
 
-    if (getBlockAt(px, py, pz, dimension) !== PORTAL_ID && getBlockAt(px, py + 1, pz, dimension) !== PORTAL_ID
-        && getBlockAt(px, py, pz, dimension) !== BOB_PORTAL_ID && getBlockAt(px, py + 1, pz, dimension) !== BOB_PORTAL_ID) {
+    const feetId = getBlockAt(px, py, pz, dimension);
+    const headId = getBlockAt(px, py + 1, pz, dimension);
+    const inPortal = feetId === PORTAL_ID || headId === PORTAL_ID
+        || feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID;
+
+    if (!inPortal) {
+        player.portalArmed = true;
         return;
     }
 
-    const portalId = getBlockAt(px, py, pz, dimension) === BOB_PORTAL_ID || getBlockAt(px, py + 1, pz, dimension) === BOB_PORTAL_ID
+    // A player who arrived standing on a portal (or saved inside one) has to
+    // step out before it can send them back, so arrival never bounces them.
+    if (player.portalArmed === false) {
+        return;
+    }
+
+    const portalId = feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID
         ? BOB_PORTAL_ID
         : PORTAL_ID;
 
@@ -1262,6 +1430,9 @@ function checkPortalTravel(player) {
 function travelToDimension(player, targetDimension) {
     if ((player.dimension ?? 0) === targetDimension) return;
 
+    // Radios are per dimension: the local stream ends when the world changes.
+    clearRadio(player);
+
     const fromDimension = player.dimension ?? 0;
     const scale = targetDimension === NETHER_DIMENSION ? 1 / 8
         : fromDimension === NETHER_DIMENSION ? 8 : 1;
@@ -1270,29 +1441,50 @@ function travelToDimension(player, targetDimension) {
     const ty = Math.max(4, Math.min(Math.floor(player.y), targetDimension === NETHER_DIMENSION ? 100 : 200));
 
     const targetPortalId = targetDimension === BOB_DIMENSION ? BOB_PORTAL_ID : PORTAL_ID;
-    const targetFloorId = targetDimension === BOB_DIMENSION ? BOB_FRAME_ID : OBSIDIAN_ID;
+    const targetFrameId = targetDimension === BOB_DIMENSION ? BOB_FRAME_ID : OBSIDIAN_ID;
 
-    for (let dx = 0; dx < 4; dx++) {
-        for (let dz = 0; dz < 2; dz++) {
-            for (let dy = 0; dy < 5; dy++) {
-                addWorldChange(tx + dx, ty + dy, tz + dz, 0, 0, targetDimension);
+    // Build the same 4 wide x 5 tall frame a player would build by hand, with
+    // the 2x3 portal plane inside it, plus a landing platform in front. The
+    // old code only placed a floor and a floating 2x3 portal wall, which is
+    // why auto-generated portals had no frame and the wrong shape.
+    const left = tx - 1;
+    const right = tx + 2;
+    const bottom = ty - 1;
+    const top = ty + 3;
+
+    for (let x = left; x <= right; x++) {
+        for (let z = tz; z <= tz + 2; z++) {
+            for (let y = ty; y <= top; y++) {
+                addWorldChange(x, y, z, 0, 0, targetDimension);
             }
-            addWorldChange(tx + dx, ty - 1, tz + dz, targetFloorId, 0, targetDimension);
+            addWorldChange(x, bottom, z, targetFrameId, 0, targetDimension);
         }
     }
 
-    for (let dx = 0; dx < 2; dx++) {
-        for (let dy = 0; dy < 3; dy++) {
-            addWorldChange(tx + dx, ty + dy, tz, targetPortalId, 0, targetDimension);
+    for (let x = left; x <= right; x++) {
+        addWorldChange(x, top, tz, targetFrameId, 0, targetDimension);
+    }
+    for (let y = ty; y <= ty + 2; y++) {
+        addWorldChange(left, y, tz, targetFrameId, 0, targetDimension);
+        addWorldChange(right, y, tz, targetFrameId, 0, targetDimension);
+    }
+
+    for (let x = tx; x <= tx + 1; x++) {
+        for (let y = ty; y <= ty + 2; y++) {
+            addWorldChange(x, y, tz, targetPortalId, 0, targetDimension);
         }
     }
 
     player.dimension = targetDimension;
-    player.x = tx + 2.5;
+    // Stand two blocks clear of the portal plane, on the platform, so the
+    // arrival position cannot immediately drop the player back in a portal.
+    player.x = tx + 0.5;
     player.y = ty;
-    player.z = tz + 0.5;
+    player.z = tz + 2.5;
     player.onGround = false;
     player.portalCooldown = Date.now() + PORTAL_COOLDOWN_MS;
+    player.portalArmed = false;
+    player.teleportGraceUntil = Date.now() + PORTAL_GRACE_MS;
 
     playerChunks.set(player.eid, new Set());
     savePlayerData(player);
@@ -1308,6 +1500,11 @@ function travelToDimension(player, targetDimension) {
     checkAndSendChunks(player);
     sendSpawnPosition(player);
     sendPlayerPositionLook(player);
+
+    // The client drops every radio source when the dimension changes, so hand
+    // it the radios that are already tuned here.
+    sendRadioStates(player);
+
     broadcast(createEntityTeleportPacket(player), getPlayers());
 }
 
@@ -1329,6 +1526,27 @@ function checkAndSendChunks(player) {
             unloadChunk(player, cx, cz);
             sentChunks.delete(chunkKey);
         }
+    }
+
+    // With client-side generation the client builds the base terrain itself, so
+    // only chunks holding server-side block changes have to be transferred.
+    if (announceClientTerrain(player) !== null) {
+        const store = getSubChunkStore();
+
+        for (let cx = playerChunkX - renderDistance; cx <= playerChunkX + renderDistance; cx++) {
+            for (let cz = playerChunkZ - renderDistance; cz <= playerChunkZ + renderDistance; cz++) {
+                const chunkKey = `${cx},${cz}`;
+                if (sentChunks.has(chunkKey) || !store.hasChunk(cx, cz)) {
+                    continue;
+                }
+
+                sendSingleChunk(player, cx, cz);
+                sentChunks.add(chunkKey);
+            }
+        }
+
+        playerChunks.set(player.eid, sentChunks);
+        return;
     }
 
     for (let cx = playerChunkX - renderDistance; cx <= playerChunkX + renderDistance; cx++) {
@@ -1365,9 +1583,11 @@ function respawnPlayer(player) {
     savePlayerData(player);
 
     const sentChunks = new Set();
-    for (let cx = -2; cx <= 2; cx++) {
-        for (let cz = -2; cz <= 2; cz++) {
-            sentChunks.add(`${cx},${cz}`);
+    if (announceClientTerrain(player) === null) {
+        for (let cx = -2; cx <= 2; cx++) {
+            for (let cz = -2; cz <= 2; cz++) {
+                sentChunks.add(`${cx},${cz}`);
+            }
         }
     }
     playerChunks.set(player.eid, sentChunks);
@@ -1432,6 +1652,8 @@ export {
     handlePushBlock,
     cleanupPlayerChunks,
     respawnPlayer,
+    safeSaveWorld,
     flushSaveWorld,
+    broadcastPlayerEquipment,
     lightPortal
 };

@@ -299,7 +299,6 @@ export default class Chunk {
         let section = this.getSection(y >> 4);
         let yInSection = y & 15;
 
-        let height = this.getHeightAt(x, z);
         let prevTypeId = section.getBlockAt(x, yInSection, z);
         let prevData = section.getBlockDataAt(x, yInSection, z);
 
@@ -315,16 +314,10 @@ export default class Chunk {
         }
 
         let block = Block.getById(typeId);
-        if (typeId !== 0 && block !== null && block.isSolid()) {
-            if (y >= height) {
-                this.updateHeightMap(x, y + 1, z);
-            }
-        } else if (y === height - 1) {
-            this.updateHeightMap(x, y, z);
-        }
-
         let totalX = this.x * 16 + x;
         let totalZ = this.z * 16 + z;
+
+        this.updateHeightForBlockChange(x, y, z, typeId);
 
         this.world.updateLight(EnumSkyBlock.SKY, totalX, y, totalZ, totalX, y, totalZ);
         this.world.updateLight(EnumSkyBlock.BLOCK, totalX, y, totalZ, totalX, y, totalZ);
@@ -336,6 +329,31 @@ export default class Chunk {
         }
 
         return true;
+    }
+
+    // Keeps the column's surface in step with a block change. Water and every
+    // other see-through block still takes a slice of the skylight, so it raises
+    // the surface like a solid block does. Testing isSolid() alone left a placed
+    // pool with the heightmap - and therefore the light - of the air it
+    // replaced, which renders it a shade brighter than water the terrain
+    // generator lit itself. The packet path calls the same helper so a block
+    // that arrives from the server lights its column like a predicted one.
+    updateHeightForBlockChange(x, y, z, typeId) {
+        if (!this.loaded) {
+            return;
+        }
+
+        let height = this.getHeightAt(x, z);
+        let block = Block.getById(typeId);
+
+        if (typeId !== 0 && block !== null) {
+            let opacity = Math.round(block.getOpacity(this.world, this.x * 16 + x, y, this.z * 16 + z, block) * 255);
+            if (y >= height && (block.isSolid() || opacity > 0)) {
+                this.updateHeightMap(x, y + 1, z);
+            }
+        } else if (y === height - 1) {
+            this.updateHeightMap(x, y, z);
+        }
     }
 
     fillChunk(data, mask, fullChunk) {

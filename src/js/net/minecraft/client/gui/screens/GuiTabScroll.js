@@ -5,7 +5,7 @@ import { BlockRegistry } from "../../world/block/BlockRegistry.js";
 export default class GuiTabScroll {
 
     static BASE_COMMANDS = [
-        "help", "time", "tp", "gamemode", "util", "setblock", "place", "heal", "world", "give", "summon"
+        "help", "time", "tp", "gamemode", "util", "setblock", "fill", "place", "heal", "world", "give", "summon"
     ];
 
     static COMMAND_TREE = {
@@ -234,7 +234,7 @@ export default class GuiTabScroll {
     }
 
     _getEntityNames() {
-        return ["creeper", "player"];
+        return ["creeper", "pig", "cow", "player"];
     }
 
     moveUp() {

@@ -131,6 +131,16 @@ export async function saveWorldIcon(worldKey, pngBytes) {
     await post({ type: 'saveWorldIcon', worldKey, data: payload }, [payload]);
 }
 
+export async function saveWorldEntities(worldKey, bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const payload = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+    await post({ type: 'saveEntities', worldKey, data: payload }, [payload]);
+}
+
+export async function loadWorldEntities(worldKey) {
+    return await post({ type: 'loadEntities', worldKey });
+}
+
 export async function deleteServerWorld(worldKey) {
     if (stopPromise) {
         try {

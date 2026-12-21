@@ -634,6 +634,8 @@ export default class GuiIde extends GuiScreen {
             "// const Base = exports.default;",
             "// const original = Base.prototype.someMethod;",
             "// Base.prototype.someMethod = function (...args) { return original.apply(this, args); };",
+            "// // Another game file the patched one imports is available through api.import:",
+            "// // const GuiButton = api.import('../widgets/GuiButton.js').default;",
             "",
             "return () => {};",
             ""

@@ -10,6 +10,9 @@ export default class BlockPavement extends Block {
         this.hardness = 1.5;
         this.sound = Block.sounds.stone;
         this.inventoryTab = EnumCreativeInventoryTab.BUILDING_BLOCKS;
+        // The Road Builder lays pavement over the ground it crosses, so the
+        // server lets pavement replace an occupied cell (see handlers.js).
+        this.isPavement = true;
     }
 
     getPreferredToolType() {
