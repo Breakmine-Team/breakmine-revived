@@ -164,6 +164,7 @@ export default class OffGridBlockField {
 
 
     covers(x, y, z) {
+        if (this.cells.size === 0) return false;
         return this.cells.has(x + "," + y + "," + z);
     }
 
@@ -201,12 +202,14 @@ export default class OffGridBlockField {
 
     
     getBlockAt(x, y, z) {
+        if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.typeId;
     }
 
     
     getBlockDataAt(x, y, z) {
+        if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.data;
     }

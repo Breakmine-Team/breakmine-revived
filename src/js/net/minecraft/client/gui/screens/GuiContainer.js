@@ -62,7 +62,10 @@ export default class GuiContainer extends GuiScreen {
                     "cursor",
                     block,
                     mouseX,
-                    mouseY
+                    mouseY,
+                    1,
+                    this.minecraft.world,
+                    itemStack
                 );
                 this.minecraft.itemRenderer.zIndex = 0;
             }
@@ -127,6 +130,10 @@ export default class GuiContainer extends GuiScreen {
             }
         }
 
+        // The item on the cursor goes above the slot count text, and its own
+        // count goes above the item.
+        this.minecraft.itemRenderer.renderCursor(stack);
+
         const cursorItem = this.minecraft.player.inventory.itemInCursor;
         if (!cursorItem.isEmpty() && cursorItem.getCount() > 1) {
             const countText = cursorItem.getCount().toString();
@@ -145,9 +152,24 @@ export default class GuiContainer extends GuiScreen {
     mouseClicked(mouseX, mouseY, mouseButton) {
         super.mouseClicked(mouseX, mouseY, mouseButton);
 
+        let clickedSlot = false;
         for (const slot of this.container.slots) {
             if (this.isMouseOverSlot(slot, mouseX, mouseY)) {
                 this.container.onSlotClick(slot, this.minecraft.player, mouseButton);
+                clickedSlot = true;
+            }
+        }
+
+        // Clicking outside the slots discards the stack held on the cursor.
+        if (!clickedSlot) {
+            const inventory = this.minecraft.player.inventory;
+            const cursor = inventory.itemInCursor;
+            if (cursor && !cursor.isEmpty()) {
+                if (!this.minecraft.player.creative) {
+                    this.minecraft.dropItemStack(cursor, cursor.getCount());
+                }
+                inventory.itemInCursor = new ItemStack(0, 0);
+                this.container.dirty = true;
             }
         }
     }
@@ -156,6 +178,30 @@ export default class GuiContainer extends GuiScreen {
         for (let i = 1; i <= 9; i++) {
             if (key === this.minecraft.settings['keyHotbar' + i] && this.hoverSlot !== null) {
                 this.container.swapWithHotbar(this.hoverSlot, this.minecraft.player.inventory, i - 1);
+                return true;
+            }
+        }
+
+        if (key === this.minecraft.settings.keyDrop) {
+            const inventory = this.minecraft.player.inventory;
+            if (this.hoverSlot !== null) {
+                const stack = this.hoverSlot.inventory.getItemInSlot(this.hoverSlot.index);
+                if (stack && !stack.isEmpty()) {
+                    this.minecraft.dropItemStack(stack, 1);
+                    stack.shrink(1);
+                    this.hoverSlot.inventory.setItem(this.hoverSlot.index, stack);
+                    this.container.dirty = true;
+                    return true;
+                }
+            }
+            if (inventory.itemInCursor && !inventory.itemInCursor.isEmpty()) {
+                this.minecraft.dropItemStack(inventory.itemInCursor, 1);
+                inventory.itemInCursor.shrink(1);
+                if (inventory.itemInCursor.isEmpty()) {
+                    inventory.itemInCursor = new ItemStack(0, 0);
+                }
+                this.container.dirty = true;
+                return true;
             }
         }
 
@@ -181,7 +227,8 @@ export default class GuiContainer extends GuiScreen {
                     x + 8,
                     y + 8,
                     isMouseOver ? 1.5 : 1,
-                    this.getSlotItemRenderWorld(slot)
+                    this.getSlotItemRenderWorld(slot),
+                    itemStack
                 );
             }
         }

@@ -41,6 +41,7 @@ export default class BlockRenderer {
     constructor(worldRenderer) {
         this.worldRenderer = worldRenderer;
         this.tessellator = new Tessellator();
+        this.tessellator.useShaderPack = true;
         if (worldRenderer.textureAtlas && worldRenderer.textureAtlas.isLoaded()) {
             this.tessellator.bindTexture(worldRenderer.textureAtlas.getTexture());
         } else {
@@ -63,6 +64,7 @@ export default class BlockRenderer {
         this.paintTint = 0xffffff;
 
         this.rotatingTessellator = new Tessellator();
+        this.rotatingTessellator.useShaderPack = true;
         this.suppressRotation = false;
 
         this.aoCells = new Array(27).fill(undefined);
@@ -253,6 +255,7 @@ export default class BlockRenderer {
         this.paintTint = this.getPaintTint(world, x, y, z);
 
         this.tessellator.setBlockLight(this.getBlockLightLevel(world, x, y, z));
+        this.tessellator.setBlockId(this.getShaderBlockId(block, world, x, y, z));
         this.aoCells.fill(undefined);
         this.aoBlockX = x;
         this.aoBlockY = y;
@@ -876,6 +879,10 @@ export default class BlockRenderer {
         const lightLevel = world === null ? 15 : this.getEffectiveLightLevel(world, x, y + 0.9, z);
         const brightness = 0.9 / 15.0 * lightLevel + 0.1;
 
+        const liquidLight = this.getLightValues(world, x, y + 0.9, z);
+        this.tessellator.setLight(liquidLight[0], liquidLight[1]);
+        this.tessellator.setTint(red, green, blue);
+
         const isLiquidAt = (nx, ny, nz) => world !== null && world.getBlockAt(nx, ny, nz) === liquidId;
 
         const isOpaqueFullCubeAt = (nx, ny, nz) => {
@@ -921,6 +928,7 @@ export default class BlockRenderer {
             this.tessellator.setWaterSurface(false);
             this.tessellator.setTileWrap(null);
         }
+        this.tessellator.liquid = 0;
     }
 
     renderPath(world, block, ambientOcclusion, x, y, z) {
@@ -1105,15 +1113,30 @@ export default class BlockRenderer {
             || block.getColor === Block.prototype.getColor
             ? 0xffffff
             : block.getColor(world, x, y, z, face);
+        const tintExcludesColor = typeof block.tintExcludesColor === 'function'
+            && block.tintExcludesColor() === true;
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        if (tintExcludesColor) {
+            // The tint is applied in the shader to grayscale texels only, so
+            // keep it out of the vertex color that covers the whole face.
+            red = 1.0;
+            green = 1.0;
+            blue = 1.0;
+        }
         const paintTint = this.paintTint;
         if (paintTint !== 0xffffff) {
             red *= (paintTint >> 16 & 255) / 255.0;
             green *= (paintTint >> 8 & 255) / 255.0;
             blue *= (paintTint & 255) / 255.0;
         }
+        this.tessellator.setTintExclude(
+            tintExcludesColor,
+            (color >> 16 & 255) / 255.0,
+            (color >> 8 & 255) / 255.0,
+            (color & 255) / 255.0
+        );
 
         if (!ambientOcclusion) {
             let level;
@@ -1128,11 +1151,19 @@ export default class BlockRenderer {
             }
             let brightness = 0.9 / 15.0 * level + 0.1;
             let shade = brightness * face.getShading();
+            const lightValues = this.getLightValues(world, x, y, z);
+            this.tessellator.setLight(lightValues[0], lightValues[1]);
+            this.tessellator.setTint(red, green, blue);
             this.tessellator.setColor(red * shade, green * shade, blue * shade);
         }
 
         const ao = ambientOcclusion
-            ? {face: face, x: x, y: y, z: z, bbox: boundingBox}
+            ? {
+                face: face, x: x, y: y, z: z, bbox: boundingBox,
+                // Every corner of this face reads the same light cell, so ask
+                // once here instead of once per corner.
+                lightValues: this.getLightValues(world, x + face.x, y + face.y, z + face.z)
+            }
             : null;
 
         this.addFace(world, face, ao, chunkX, chunkY, chunkZ, minX, minY, minZ, maxX, maxY, maxZ, minU, minV, maxU, maxV, red, green, blue, rotation, uSlideOffset, wrapRect,
@@ -1175,11 +1206,14 @@ export default class BlockRenderer {
             blue *= (paintTint & 255) / 255.0;
         }
 
+        this.tessellator.setTint(red, green, blue);
         if (world === null) {
             this.tessellator.setColor(red, green, blue);
         } else {
             let level = this.getEffectiveLightLevel(world, x, y, z);
             let brightness = 0.9 / 15.0 * level + 0.1;
+            const lightValues = this.getLightValues(world, x, y, z);
+            this.tessellator.setLight(lightValues[0], lightValues[1]);
             this.tessellator.setColor(red * brightness, green * brightness, blue * brightness);
         }
 
@@ -1316,6 +1350,9 @@ export default class BlockRenderer {
         let brightness = 0.9 / 15.0 * level + 0.1;
         let shading = brightness * face.getShading();
 
+        const lightValues = ao.lightValues || this.getLightValues(world, cellX, cellY, cellZ);
+        this.tessellator.setLight(lightValues[0], lightValues[1]);
+        this.tessellator.setTint(red, green, blue);
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
     }
 
@@ -1425,7 +1462,47 @@ export default class BlockRenderer {
         let brightness = 0.9 / 15.0 * lightLevelAtThisCorner + 0.1;
         let shading = brightness * face.getShading();
 
+        const lightValues = this.getLightValues(world, x, y, z);
+        this.tessellator.setLight(lightValues[0], lightValues[1]);
+        this.tessellator.setTint(red, green, blue);
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
+    }
+
+    // Block and sky light kept apart, which is what a shaderpack's lightmap
+    // coordinates need. The normal renderer only uses their combined value.
+    getLightValues(world, x, y, z) {
+        if (!world || typeof world.getSavedLightValue !== 'function') {
+            return [15, 15];
+        }
+
+        const blockX = Math.floor(x);
+        const blockY = Math.floor(y);
+        const blockZ = Math.floor(z);
+        const block = world.getSavedLightValue(EnumSkyBlock.BLOCK, blockX, blockY, blockZ) || 0;
+        const sky = world.getSavedLightValue(EnumSkyBlock.SKY, blockX, blockY, blockZ) || 0;
+        return [block, sky];
+    }
+
+    // The id block.properties gives this block, which the pack reads as
+    // mc_Entity.x. Blocks the pack does not list get 0.
+    getShaderBlockId(block, world, x, y, z) {
+        const pack = this.worldRenderer?.shaderPackManager?.getActivePack?.();
+        if (!pack || !block || typeof block.getTextureForFace !== 'function') {
+            return 0;
+        }
+
+        let name = null;
+        try {
+            name = block.getTextureForFace(
+                EnumBlockFace.NORTH,
+                this.getBlockDataAt(world, x, y, z),
+                x, y, z, world
+            );
+        } catch (error) {
+            name = null;
+        }
+
+        return pack.getBlockId(name);
     }
 
     getBlockLightLevel(world, x, y, z) {

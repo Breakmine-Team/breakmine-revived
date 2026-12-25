@@ -5,6 +5,16 @@ import { clickSound } from "../../../../assetManifest.js";
 
 const CAVE_SOUND_ASSET = "sound/random/cave_entity.mp3";
 
+// Per-sound volume scale so a few loud effects can sit lower than the rest.
+const SOUND_VOLUME_SCALE = {
+    'random.pop': 0.35
+};
+
+function scaleSoundVolume(name, volume) {
+    const scale = SOUND_VOLUME_SCALE[name];
+    return scale === undefined ? volume : volume * scale;
+}
+
 const CLOSE_THUNDER_ASSET = "sound/random/close_thunder.ogg";
 const DISTANT_THUNDER_ASSET = "sound/random/distant_thunder.ogg";
 
@@ -133,6 +143,7 @@ export default class SoundManager {
             }
 
             this.loadSoundPool("random.pop");
+            this.loadSoundPool("random.classic_hurt");
         } catch (e) {
             console.warn('SoundManager: Failed to initialize audio, disabling sounds:', e);
             this.audioListener = null;
@@ -220,6 +231,8 @@ export default class SoundManager {
         if (this.disabled || this._soundsUnavailable) {
             return;
         }
+
+        volume = scaleSoundVolume(name, volume);
 
         let pool = this.soundPool[name];
 
@@ -581,6 +594,8 @@ export default class SoundManager {
         if (this.disabled || this._soundsUnavailable) {
             return;
         }
+
+        volume = scaleSoundVolume(name, volume);
 
         let path = name.replace(".", "/");
         let soundSrc = null;

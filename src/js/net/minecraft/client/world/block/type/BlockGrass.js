@@ -27,17 +27,17 @@ export default class BlockGrass extends Block {
             return 0x7cbd6b;
         }
 
-        let temperature = world.getTemperature(x, y, z);
-        let humidity = world.getHumidity(x, y, z);
-        let color = world.minecraft.grassColorizer.getColor(temperature, humidity);
-
-        const snowDist = BlockGrass.getDistanceToSnowBiome(world, x, z);
-        if (snowDist < 5) {
-            const t = (5 - snowDist) / 5; 
-            color = BlockGrass.blendTowardBlue(color, t);
+        if (typeof world.getBiomeAt === 'function') {
+            const biome = world.getBiomeAt(x, z);
+            if (biome && typeof biome.getGrassColor === 'function') {
+                const color = biome.getGrassColor();
+                if (color !== null && color !== undefined) return color;
+            }
         }
 
-        return color;
+        let temperature = world.getTemperature(x, y, z);
+        let humidity = world.getHumidity(x, y, z);
+        return world.minecraft.grassColorizer.getColor(temperature, humidity);
     }
 
     static getDistanceToSnowBiome(world, x, z) {
@@ -100,8 +100,13 @@ export default class BlockGrass extends Block {
                 return 'grass_top';
             case EnumBlockFace.BOTTOM:
                 return 'dirt';
-            default:
-                return (world && world.getBlockAt(x, y + 1, z) === BlockRegistry.SNOW.getId()) ? 'grass_block_snow' : 'grass_side';
+            default: {
+                if (!world) return 'grass_side';
+                const aboveId = world.getBlockAt(x, y + 1, z);
+                return (aboveId === BlockRegistry.SNOW.getId() || aboveId === BlockRegistry.SNOW_LAYER.getId())
+                    ? 'grass_block_snow'
+                    : 'grass_side';
+            }
         }
     }
 

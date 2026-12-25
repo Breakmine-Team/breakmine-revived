@@ -489,6 +489,7 @@ function handlePlayPacket(player, packetId, buffer, offset) {
                 if (player.username === "developer") newname = '§4' + player.username + '§7';
                 if (player.username === "kai") newname = '§b' + player.username + '§7';
                 if (player.username === "LowQualityCoding") newname = '§a</>§f ' + player.username + '§7';
+                if (player.username === "ZxCuh") newname = '§a' + player.username + '§7';
                 if (player.username === "Marw-Programmer") newname = '§a' + player.username + '§7';
                 if (player.username === "Hoofries") newname = '§1' + player.username + '§7';
                 const chatName = isSuperOp(player)
@@ -805,6 +806,16 @@ function revertBlockForPlayer(player, x, y, z) {
     sendBlockChange(player.ws, x, y, z, (blockId << 4) | metadata);
 }
 
+// The client already placed the block in its own world and took the item out
+// of its inventory. A refused placement puts both back: the old block state,
+// and a note that lets the client return the item to its slot.
+function rejectPlacement(player, x, y, z) {
+    revertBlockForPlayer(player, x, y, z);
+    if (player.ws && player.ws.readyState === 1) {
+        player.ws.send(JSON.stringify({ type: 'placeRejected', x, y, z }));
+    }
+}
+
 function isInteractiveBlock(block) {
     return !!block &&
         typeof block.onMouseButton === 'function' &&
@@ -981,7 +992,7 @@ function handleBlockPlacement(player, buffer, offset) {
             return;
         }
 
-        if (heldBlock?.isPavementSlope === true && targetId === heldItemId) {
+        if ((heldBlock?.isPavementSlope === true || heldBlock?.isSnowLayer === true) && targetId === heldItemId) {
             const layerData = (getBlockMetadata(x, y, z) || 0) & 7;
             if (layerData < 7) {
                 const placeAction = emitServerBlockAction('place', player, x, y, z, {
@@ -990,7 +1001,7 @@ function handleBlockPlacement(player, buffer, offset) {
                     metadata: layerData
                 });
                 if (placeAction.canceled) {
-                    revertBlockForPlayer(player, x, y, z);
+                    rejectPlacement(player, x, y, z);
                     return;
                 }
 
@@ -1016,19 +1027,26 @@ function handleBlockPlacement(player, buffer, offset) {
                 return;
             }
 
+            let used = false;
             try {
-                heldBlock.onUseOnBlockServer(serverWorld, x, y, z, player);
+                used = heldBlock.onUseOnBlockServer(serverWorld, x, y, z, player) === true;
             } catch (e) {
                 log.error('Server', `onUseOnBlockServer error at ${x},${y},${z}: ${e.message}`);
             }
-            return;
+            if (used) {
+                return;
+            }
+            // The item did not act on this block, so let block activation run.
         }
 
         const targetBlock = Block.getById(targetId);
+        // A -1 id means the client used the block itself; read the hand item so
+        // blocks like TNT still see flint and steel.
+        const blockHeldItemId = heldItemId < 0 ? getHeldItemId(player) : heldItemId;
         // Sneaking bypasses block activation; the client places normally instead.
         if (!player.isSneaking && isInteractiveBlock(targetBlock)) {
             const interactAction = emitServerBlockAction('interact', player, x, y, z, {
-                currentBlockId: heldItemId,
+                currentBlockId: blockHeldItemId,
                 face: direction
             });
             if (interactAction.canceled) {
@@ -1037,7 +1055,8 @@ function handleBlockPlacement(player, buffer, offset) {
             }
 
             try {
-                const interacted = targetBlock.onMouseButton(serverWorld, x, y, z, 2, heldItemId, player);
+                const clickFace = metadataOverride >= 0 ? metadataOverride : 2;
+                const interacted = targetBlock.onMouseButton(serverWorld, x, y, z, 2, blockHeldItemId, clickFace, player);
 
                 // The door plays its sound for the player who clicked it; nearby
                 // players only saw the block change. Replay the sound for them.
@@ -1065,33 +1084,43 @@ function handleBlockPlacement(player, buffer, offset) {
             return;
         }
 
-        const players = getPlayers();
-        for (const p of players.values()) {
-            const playerMinX = p.x - 0.3;
-            const playerMaxX = p.x + 0.3;
-            const playerMinY = p.y;
-            const playerMaxY = p.y + 1.8;
-            const playerMinZ = p.z - 0.3;
-            const playerMaxZ = p.z + 0.3;
+        const heldBlock = heldItemId > 0 ? Block.getById(heldItemId) : null;
+        const serverWorld = getServerWorld();
 
-            if (placeX < playerMaxX && placeX + 1 > playerMinX &&
-                placeY < playerMaxY && placeY + 1 > playerMinY &&
-                placeZ < playerMaxZ && placeZ + 1 > playerMinZ) {
-                const currentBlockId = getBlockAt(placeX, placeY, placeZ) || 0;
-                const currentMetadata = getBlockMetadata(placeX, placeY, placeZ) || 0;
-                const currentBlockState = (currentBlockId << 4) | currentMetadata;
-                sendBlockChange(player.ws, placeX, placeY, placeZ, currentBlockState);
-                return;
+        // A new block may not overlap a player's body. Only the parts the
+        // placed block really fills count, so a slab's empty half or the gap
+        // under a stair can sit inside a player.
+        const placedBoxes = heldBlock ? Block.getPlacedCollisionBoxes(
+            serverWorld, heldBlock, placeX, placeY, placeZ, direction,
+            player.yaw ?? player.rotationYaw ?? 0,
+            metadataOverride >= 0 ? metadataOverride : null
+        ) : [];
+
+        if (placedBoxes.length > 0) {
+            const players = getPlayers();
+            for (const p of players.values()) {
+                const playerMinX = p.x - 0.3;
+                const playerMaxX = p.x + 0.3;
+                const playerMinY = p.y;
+                const playerMaxY = p.y + 1.8;
+                const playerMinZ = p.z - 0.3;
+                const playerMaxZ = p.z + 0.3;
+
+                for (const box of placedBoxes) {
+                    if (box.minX < playerMaxX && box.maxX > playerMinX &&
+                        box.minY < playerMaxY && box.maxY > playerMinY &&
+                        box.minZ < playerMaxZ && box.maxZ > playerMinZ) {
+                        rejectPlacement(player, placeX, placeY, placeZ);
+                        return;
+                    }
+                }
             }
         }
 
-        const heldBlock = heldItemId > 0 ? Block.getById(heldItemId) : null;
-        if (heldBlock === null || typeof heldBlock.isItem === 'function' && heldBlock.isItem()) {
+        if (heldBlock === null || (typeof heldBlock.isItem === 'function' && heldBlock.isItem())) {
             return;
         }
         const blockId = heldItemId;
-
-        const serverWorld = getServerWorld();
 
         // Placement packets carry their own coordinates, so the server cannot
         // rely on the client having aimed at an empty cell. Overwriting a solid
@@ -1113,17 +1142,14 @@ function handleBlockPlacement(player, buffer, offset) {
             const laysPavement = heldBlock.isPavement === true || heldBlock.isPavementSlope === true;
 
             if ((!replaceable || liquidInto) && !laysPavement) {
-                sendBlockChange(player.ws, placeX, placeY, placeZ,
-                    (existingId << 4) | (getBlockMetadata(placeX, placeY, placeZ) & 0xF));
+                rejectPlacement(player, placeX, placeY, placeZ);
                 return;
             }
         }
 
         if (typeof heldBlock.canPlaceAt === 'function' &&
             !heldBlock.canPlaceAt(serverWorld, placeX, placeY, placeZ, direction)) {
-            const currentBlockState = (getBlockAt(placeX, placeY, placeZ) << 4) |
-                (getBlockMetadata(placeX, placeY, placeZ) & 0xF);
-            sendBlockChange(player.ws, placeX, placeY, placeZ, currentBlockState);
+            rejectPlacement(player, placeX, placeY, placeZ);
             return;
         }
 
@@ -1134,7 +1160,7 @@ function handleBlockPlacement(player, buffer, offset) {
             metadata: getBlockMetadata(placeX, placeY, placeZ) || 0
         });
         if (placeAction.canceled) {
-            revertBlockForPlayer(player, placeX, placeY, placeZ);
+            rejectPlacement(player, placeX, placeY, placeZ);
             return;
         }
 
@@ -1163,6 +1189,19 @@ function handleBlockPlacement(player, buffer, offset) {
             addWorldChange(placeX, placeY + 1, placeZ, doorTopId, metadata);
         }
 
+        // A bed foot also places its head block one cell ahead.
+        let bedHead = null;
+        if (placedBlock && placedBlock.bedFootId !== undefined && blockId === placedBlock.bedFootId) {
+            const bedOffsets = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+            const [bedDx, bedDz] = bedOffsets[metadata & 3];
+            const bedHeadX = placeX + bedDx;
+            const bedHeadZ = placeZ + bedDz;
+            if (getBlockAt(bedHeadX, placeY, bedHeadZ) === 0) {
+                addWorldChange(bedHeadX, placeY, bedHeadZ, placedBlock.bedHeadId, metadata);
+                bedHead = [bedHeadX, placeY, bedHeadZ];
+            }
+        }
+
         if (placedBlock && typeof placedBlock.onBlockAdded === 'function') {
             try {
                 placedBlock.onBlockAdded(serverWorld, placeX, placeY, placeZ);
@@ -1188,6 +1227,9 @@ function handleBlockPlacement(player, buffer, offset) {
         const blockStates = [[placeX, placeY, placeZ, finalBlockState]];
         if (doorTop) {
             blockStates.push([placeX, placeY + 1, placeZ, (doorTopId << 4) | metadata]);
+        }
+        if (bedHead) {
+            blockStates.push([bedHead[0], bedHead[1], bedHead[2], (placedBlock.bedHeadId << 4) | metadata]);
         }
         for (const [bx, by, bz, state] of blockStates) {
             for (const p of players.values()) {
@@ -1655,5 +1697,6 @@ export {
     safeSaveWorld,
     flushSaveWorld,
     broadcastPlayerEquipment,
-    lightPortal
+    lightPortal,
+    emitServerBlockAction
 };

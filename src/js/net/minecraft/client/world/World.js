@@ -110,6 +110,8 @@ export default class World {
             map: this.cloudTexture,
             transparent: true,
             depthTest: true,
+            // Clouds must not block rain that is drawn after them.
+            depthWrite: false,
             alphaTest: true,
             side: THREE.DoubleSide
         });
@@ -380,7 +382,7 @@ export default class World {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.computeVertexNormals();
-        const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: true, side: THREE.DoubleSide });
+        const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide });
         this.fancyClouds = new THREE.Mesh(geometry, material);
         this.fancyClouds.position.y = 192;
         this.fancyClouds.visible = this.minecraft.settings.clouds === 'fancy' && this.worldType !== "hellish";
@@ -1293,20 +1295,24 @@ export default class World {
     }
 
     getBlockAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (field.isPosed()) continue;
-            const fieldTypeId = field.getBlockAt(x, y, z);
-            if (fieldTypeId !== -1) return fieldTypeId;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (field.isPosed()) continue;
+                const fieldTypeId = field.getBlockAt(x, y, z);
+                if (fieldTypeId !== -1) return fieldTypeId;
+            }
         }
         let chunkSection = this.getChunkAtBlock(x, y, z);
         return chunkSection == null ? 0 : chunkSection.getBlockAt(x & 15, y & 15, z & 15);
     }
 
     getBlockDataAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (field.isPosed()) continue;
-            const fieldData = field.getBlockDataAt(x, y, z);
-            if (fieldData !== -1) return fieldData;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (field.isPosed()) continue;
+                const fieldData = field.getBlockDataAt(x, y, z);
+                if (fieldData !== -1) return fieldData;
+            }
         }
         let chunkSection = this.getChunkAtBlock(x, y, z);
         return chunkSection == null ? 0 : chunkSection.getBlockDataAt(x & 15, y & 15, z & 15);
@@ -1686,6 +1692,13 @@ export default class World {
         }
     }
 
+    getBiomeAt(x, z) {
+        let chunk = this.getChunkAtBlock(x, z);
+        if (!chunk || !chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') return null;
+        let biomeId = chunk.getBiomeAt(x & 15, z & 15);
+        return BiomeRegistry.getById(biomeId) || null;
+    }
+
     getTemperature(x, y, z) {
         let chunk = this.getChunkAtBlock(x, z);
         if (!chunk) return 0.75;
@@ -1854,6 +1867,7 @@ export default class World {
 
     updateDynamicLighting() {
         if (!this.minecraft.player) return;
+        if (!this.minecraft.settings || !this.minecraft.settings.dynamicLights) return;
 
         const player = this.minecraft.player;
         const playerX = Math.floor(player.x);
@@ -1864,7 +1878,13 @@ export default class World {
             this.lastPlayerX = playerX;
             this.lastPlayerY = playerY;
             this.lastPlayerZ = playerZ;
-            this.markChunksAroundPlayerDirty();
+
+            // A held item that emits no light does not change any mesh, so
+            // walking with none selected must not rebuild the nearby sections.
+            const stack = player.inventory.getItemInSelectedSlot();
+            if (this.getItemLightValue(stack.getType()) > 0) {
+                this.markChunksAroundPlayerDirty();
+            }
         }
     }
 
@@ -1903,9 +1923,11 @@ export default class World {
     }
 
     getTotalLightAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (!field.isPosed() && field.covers(x, y, z)) {
-                return 15;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (!field.isPosed() && field.covers(x, y, z)) {
+                    return 15;
+                }
             }
         }
 

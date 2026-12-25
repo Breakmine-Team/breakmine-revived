@@ -42,7 +42,7 @@ import NetworkLoginHandler from "./network/handler/NetworkLoginHandler.js";
 import HandshakePacket from "./network/packet/handshake/client/HandshakePacket.js";
 import ProtocolState from "./network/ProtocolState.js";
 import LoginStartPacket from "./network/packet/login/client/LoginStartPacket.js";
-import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon, saveWorldEntities, loadWorldEntities as fetchWorldEntities } from "./integrated/IntegratedServer.js";
+import { startIntegratedServer, stopIntegratedServer, isIntegratedRunning, getIntegratedServerName, deleteServerWorld, serverNameForKey, listServerWorlds, saveWorldIcon, saveWorldEntities, loadWorldEntities as fetchWorldEntities, setIntegratedPaused } from "./integrated/IntegratedServer.js";
 import ChunkProviderGenerateWorker from "./world/provider/ChunkProviderGenerateWorker.js";
 import FileSystem from "./fs/Filesystem.js";
 import Chunk from "./world/Chunk.js";
@@ -72,6 +72,7 @@ import { createErrorWindow } from './gui/WindowDraggable.js';
 import * as AuthLib from "./network/AuthLib.js";
 import { TunnelLib } from "../util/TunnelLib.js";
 import I18n from "./i18n/I18n.js";
+import ItemStack from "./item/ItemStack.js";
 
 export default class Minecraft {
 
@@ -95,10 +96,12 @@ export default class Minecraft {
         this.loadingScreen = null;
         this.world = null;
         this.player = null;
+        this.pendingBlockPlacements = new Map();
         this.currentWorldKey = null;
         this.currentWorldSeed = null;
         this.savedEntitiesWorldKey = null;
         this.isConnectedToIntegratedServer = false;
+        this.integratedPauseSent = false;
         this.playerController = null;
         this.ropeAnchor = null;
         this.serverRules = { allowTNT: true, allowLiquidFlow: true };
@@ -846,6 +849,7 @@ export default class Minecraft {
         networkManager.setNetworkHandler(new NetworkLoginHandler(networkManager));
         networkManager.connect('loopback', 0, { url: 'ws://loopback' });
         this.isConnectedToIntegratedServer = true;
+        this.integratedPauseSent = false;
 
         const mods = this.modLoader ? this.modLoader.getHandshakeMods() : [];
         networkManager.sendPacket(new HandshakePacket(Minecraft.PROTOCOL_VERSION, ProtocolState.LOGIN, mods));
@@ -1264,6 +1268,14 @@ export default class Minecraft {
         const loading = this.loadingScreen !== null;
         const guiOpen = screen !== null;
         const paused = inGame && this.isPaused();
+
+        // The integrated server keeps running in its worker. Tell it to stop
+        // ticking while a singleplayer game is paused; it resumes on its own
+        // when another player is online.
+        if (this.isConnectedToIntegratedServer && paused !== this.integratedPauseSent) {
+            this.integratedPauseSent = paused;
+            setIntegratedPaused(paused);
+        }
 
         let state = "boot";
         if (inGame) {
@@ -1743,7 +1755,7 @@ export default class Minecraft {
         let isLeftClickHeld = !!(this.window.mouseButtons && this.window.mouseButtons[0]);
         let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
-        if (!isLeftClickHeld || hitResult === null) {
+        if (!isLeftClickHeld || hitResult === null || this.player.isBlocking()) {
             this.miningTimer = 0;
             this.lastBlockPos = null;
             return;
@@ -2032,15 +2044,7 @@ export default class Minecraft {
             if (this.player.inventory.getItemInSelectedSlot() !== 0 && this.player.inventory.getItemInSelectedSlot() !== null && this.player.inventory.getItemInSelectedSlot()?.isEmpty() === false) {
                 let itemStack = this.player.inventory.getItemInSelectedSlot();
 
-                if (this.isSingleplayer()) {
-                    let itemEntity = new ItemEntity(this, this.world, itemStack.typeId, this.player.x, this.player.y, this.player.z);
-                    itemEntity.hasPickupDelay = true;
-                    this.world.addEntity(itemEntity);
-                } else {
-                    this.playerController.getNetworkHandler().sendPacket(new ClientDropItemPacket(itemStack.typeId, this.player.x, this.player.y, this.player.z, true));
-                }
-
-                this.soundManager.playSound('random.pop', this.player.x, this.player.y, this.player.z, 1.0, 1.0);
+                this.dropItemStack(itemStack, 1);
 
                 if (itemStack.count > 1) {
                     itemStack.count--;
@@ -2051,6 +2055,13 @@ export default class Minecraft {
                 this.itemRenderer.destroy("inventory");
                 this.itemRenderer.scheduleDirty("hotbar");
             }
+        }
+
+        if (button === this.settings.keySwapOffhand) {
+            if (this.player.spectator) return;
+            this.player.inventory.swapOffhand();
+            this.itemRenderer.destroy("inventory");
+            this.itemRenderer.scheduleDirty("hotbar");
         }
 
         if (button === this.settings.keyOpenInventory) {
@@ -2246,38 +2257,6 @@ export default class Minecraft {
 
                 let heldItem = this.player.inventory.getItemInSelectedSlot();
 
-                if (heldItem && !heldItem.isEmpty() && Block.getById(heldItem.getType())?.isItem()) {
-                    let x = undefined;
-                    let y = undefined;
-                    let z = undefined;
-                    if (hitResult != null) {
-                        x = hitResult.x + hitResult.face.x;
-                        y = hitResult.y + hitResult.face.y;
-                        z = hitResult.z + hitResult.face.z;
-                    }
-                    let itemWorld = this.world;
-                    const itemField = this.getHitField(hitResult);
-                    if (itemField) {
-                        itemWorld = itemField.createLocalWorld();
-                    }
-
-                    let heldBlock = Block.getById(heldItem.getType());
-                    if (hitResult != null && typeof heldBlock?.onUseOnBlockServer === 'function') {
-                        let interactAction = this.emitBlockAction('interact', hitResult.x, hitResult.y, hitResult.z, {
-                            world: itemWorld,
-                            currentBlockId: heldItem.getType(),
-                            face: this.getFaceValue(hitResult.face),
-                            metadata: itemWorld.getBlockDataAt(hitResult.x, hitResult.y, hitResult.z),
-                            offGrid: !!hitResult.fieldCell
-                        });
-                        if (interactAction.canceled) return;
-                    }
-
-                    heldBlock.onUse(itemWorld, x, y, z, heldItem,
-                        hitResult != null ? hitResult.face : undefined);
-                    return;
-                }
-
                 if (hitResult != null) {
                     let x = hitResult.x + hitResult.face.x;
                     let y = hitResult.y + hitResult.face.y;
@@ -2287,24 +2266,44 @@ export default class Minecraft {
                     let queryWorld = field ? field.createLocalWorld() : this.world;
 
                     let blockCheck = Block.getById(queryWorld.getBlockAt(hitResult.x, hitResult.y, hitResult.z));
-                    // Sneaking suppresses block activation, so the click falls
-                    // through to placing the held block against it.
+                    // Block activation comes before item use, so using an item on
+                    // a chest or another interactive block still works.
                     if (!this.player.isSneaking() && this.isInteractiveBlock(blockCheck)) {
                         let interactAction = this.emitBlockAction('interact', hitResult.x, hitResult.y, hitResult.z, {
                             world: queryWorld,
+                            currentBlockId: heldItem && !heldItem.isEmpty() ? heldItem.getType() : 0,
                             face: this.getFaceValue(hitResult.face),
                             metadata: queryWorld.getBlockDataAt(hitResult.x, hitResult.y, hitResult.z),
                             offGrid: !!field
                         });
                         if (interactAction.canceled) return;
 
-                        if (blockCheck.onMouseButton(queryWorld, hitResult.x, hitResult.y, hitResult.z, button)) {
+                        const heldTypeId = heldItem && !heldItem.isEmpty() ? heldItem.getType() : undefined;
+                        if (blockCheck.onMouseButton(queryWorld, hitResult.x, hitResult.y, hitResult.z, button, heldTypeId, hitResult.face)) {
                             if (!field && !this.isSingleplayer()) {
                                 let blockPos = new BlockPosition(hitResult.x, hitResult.y, hitResult.z);
-                                this.playerController.sendBlockPlacementPacket(blockPos, 255, { id: -1 });
+                                this.playerController.sendBlockPlacementPacket(blockPos, 255, { id: -1 }, this.getFaceValue(hitResult.face));
                             }
                             return;
                         }
+                    }
+
+                    // An item is used only after the block declines activation.
+                    if (heldItem && !heldItem.isEmpty() && Block.getById(heldItem.getType())?.isItem()) {
+                        let heldBlock = Block.getById(heldItem.getType());
+                        if (typeof heldBlock?.onUseOnBlockServer === 'function') {
+                            let interactAction = this.emitBlockAction('interact', hitResult.x, hitResult.y, hitResult.z, {
+                                world: queryWorld,
+                                currentBlockId: heldItem.getType(),
+                                face: this.getFaceValue(hitResult.face),
+                                metadata: queryWorld.getBlockDataAt(hitResult.x, hitResult.y, hitResult.z),
+                                offGrid: !!hitResult.fieldCell
+                            });
+                            if (interactAction.canceled) return;
+                        }
+
+                        heldBlock.onUse(queryWorld, x, y, z, heldItem, hitResult.face);
+                        return;
                     }
 
                     let blockedByPlayer;
@@ -2312,8 +2311,13 @@ export default class Minecraft {
                         let cellBounds = field.cellWorldBounds(x, y, z);
                         blockedByPlayer = !!cellBounds && cellBounds.intersects(this.player.boundingBox);
                     } else {
-                        let placedBoundingBox = new BoundingBox(x, y, z, x + 1, y + 1, z + 1);
-                        blockedByPlayer = placedBoundingBox.intersects(this.player.boundingBox);
+                        let heldTypeId = this.player.inventory.getItemInSelectedSlot().getType() || 0;
+                        let heldBlock = Block.getById(heldTypeId);
+                        let placedBoxes = Block.getPlacedCollisionBoxes(
+                            this.world, heldBlock, x, y, z,
+                            hitResult.face, this.player.rotationYaw
+                        );
+                        blockedByPlayer = placedBoxes.some(box => box.intersects(this.player.boundingBox));
                     }
 
                     if (!blockedByPlayer) {
@@ -2326,7 +2330,7 @@ export default class Minecraft {
 
                         let block = Block.getById(typeId);
 
-                        if (!field && block?.isPavementSlope === true && hitResult.face.y === 1) {
+                        if (!field && (block?.isPavementSlope === true || block?.isSnowLayer === true) && hitResult.face.y === 1) {
                             const clickedX = hitResult.x;
                             const clickedY = hitResult.y;
                             const clickedZ = hitResult.z;
@@ -2346,6 +2350,7 @@ export default class Minecraft {
 
                                     if (!this.player.creative) {
                                         this.player.inventory.removeItem(typeId, 1, this.player.inventory.selectedSlotIndex);
+                                        this.rememberBlockPlacement(clickedX, clickedY, clickedZ, typeId, this.player.inventory.selectedSlotIndex);
                                     }
                                     this.player.swingArm();
 
@@ -2407,6 +2412,7 @@ export default class Minecraft {
 
                             if (!this.player.creative) {
                                 this.player.inventory.removeItem(typeId, 1, this.player.inventory.selectedSlotIndex);
+                                this.rememberBlockPlacement(x, y, z, typeId, this.player.inventory.selectedSlotIndex);
                             }
 
                             this.player.swingArm();
@@ -2435,10 +2441,80 @@ export default class Minecraft {
                             }
                         }
                     }
+                } else if (heldItem && !heldItem.isEmpty() && Block.getById(heldItem.getType())?.isItem()) {
+                    Block.getById(heldItem.getType()).onUse(this.world, undefined, undefined, undefined, heldItem, undefined);
                 }
             }
 
             this.worldRenderer.flushRebuild = true;
+        }
+    }
+
+    // Drops items into the world as item entities. Works for singleplayer and
+    // for servers, which get one drop packet for each item.
+    dropItemStack(itemStack, count = itemStack ? itemStack.getCount() : 0) {
+        if (!itemStack || itemStack.isEmpty() || this.player?.spectator) return;
+        const typeId = itemStack.getType();
+        const countToDrop = Math.max(1, Math.min(count, itemStack.getCount()));
+        const player = this.player;
+
+        for (let i = 0; i < countToDrop; i++) {
+            if (this.isSingleplayer()) {
+                let itemEntity = new ItemEntity(this, this.world, typeId, player.x, player.y, player.z);
+                itemEntity.hasPickupDelay = true;
+                this.world.addEntity(itemEntity);
+            } else {
+                this.playerController?.getNetworkHandler?.()?.sendPacket(new ClientDropItemPacket(typeId, player.x, player.y, player.z, true));
+            }
+        }
+
+        this.soundManager.playSound('random.pop', player.x, player.y, player.z, 1.0, 1.0);
+    }
+
+    rememberBlockPlacement(x, y, z, typeId, slot) {
+        const key = x + "," + y + "," + z;
+        const now = Date.now();
+        const list = (this.pendingBlockPlacements.get(key) || [])
+            .filter(entry => now - entry.time < 15000);
+        list.push({ typeId: typeId, slot: slot, time: now });
+        this.pendingBlockPlacements.set(key, list);
+    }
+
+    // The server can refuse a placement the client already predicted (another
+    // player in the way, a block that cannot sit there). The server reverts the
+    // block; this gives the item back to the slot it came from.
+    restoreRejectedPlacement(x, y, z) {
+        const inventory = this.player?.inventory;
+        if (!inventory || !this.pendingBlockPlacements) return;
+
+        const key = x + "," + y + "," + z;
+        const now = Date.now();
+        const list = (this.pendingBlockPlacements.get(key) || [])
+            .filter(entry => now - entry.time < 15000);
+        if (list.length === 0) {
+            this.pendingBlockPlacements.delete(key);
+            return;
+        }
+
+        const entry = list.shift();
+        if (list.length === 0) {
+            this.pendingBlockPlacements.delete(key);
+        } else {
+            this.pendingBlockPlacements.set(key, list);
+        }
+
+        const stack = inventory.getItemInSlot(entry.slot);
+        if (!stack || stack.isEmpty()) {
+            inventory.setItem(entry.slot, new ItemStack(entry.typeId, 1));
+        } else if (stack.getType() === entry.typeId) {
+            stack.grow(1);
+            if (inventory.itemRenderer) {
+                inventory.itemRenderer.rebuildAllItems();
+                inventory.itemRenderer.scheduleDirty("hotbar");
+            }
+            inventory.notifyInventoryChanged();
+        } else {
+            inventory.addItem(entry.typeId, 1);
         }
     }
 
@@ -2478,11 +2554,30 @@ export default class Minecraft {
         this.player.inventory.shiftSelectedSlot(delta);
     }
 
+    // True when this session may pause the game: a local world, or an
+    // integrated server world with no other player online.
+    canPauseGame() {
+        if (!this.isInGame()) {
+            return false;
+        }
+        if (this.isSingleplayer()) {
+            return true;
+        }
+        if (!this.isConnectedToIntegratedServer) {
+            return false;
+        }
+        const handler = this.playerController?.getNetworkHandler?.();
+        const players = handler && typeof handler.getPlayerInfoMap === "function"
+            ? handler.getPlayerInfoMap()
+            : null;
+        return !players || players.size <= 1;
+    }
+
     isPaused() {
+        if (!this.canPauseGame()) {
+            return false;
+        }
         if (this.currentScreen) {
-            if (!this.isSingleplayer()) {
-                return false;
-            }
             if (this.currentScreen.pauseGame === false) {
                 return false;
             }
@@ -2490,7 +2585,7 @@ export default class Minecraft {
                 return true;
             }
         }
-        return !this.hasInGameFocus() && this.loadingScreen === null && this.isSingleplayer();
+        return !this.hasInGameFocus() && this.loadingScreen === null;
     }
 
     setSession(session, save = false) {
@@ -2844,6 +2939,8 @@ export default class Minecraft {
             this.player.ragdollBody = null;
         }
 
+        this.worldRenderer && (this.worldRenderer.deathZoom = 0);
+
         // Put the camera back the way the player had it before ragdolling.
         if (this.ragdollPreviousView !== null) {
             this.settings.thirdPersonView = this.ragdollPreviousView;
@@ -2853,8 +2950,8 @@ export default class Minecraft {
         const box = ragdoll.boundingBox;
 
         // Tell other clients the body is gone instead of leaving a corpse that
-        // nobody simulates behind.
-        if (!ragdoll.isDead) {
+        // nobody simulates behind. A corpse stays in the world.
+        if (!ragdoll.isDead && !ragdoll.isCorpse) {
             ragdoll.sendNetworkState({type: "ragdoll:remove", id: ragdoll.syncId});
             this.world.removeEntityById(ragdoll.id);
         }
@@ -2884,8 +2981,9 @@ export default class Minecraft {
         const inWorld = Array.isArray(this.world.entities)
             && this.world.entities.includes(ragdoll);
 
-        if (!this.player || this.player.isDead || ragdoll.isDead
-            || ragdoll.world !== this.world || !inWorld) {
+        if (!this.player || ragdoll.isDead
+            || ragdoll.world !== this.world || !inWorld
+            || (this.player.isDead && !ragdoll.isCorpse)) {
             this.endPlayerRagdoll();
         }
     }
@@ -2959,7 +3057,20 @@ export default class Minecraft {
             displayName: player.username,
             loot: loot
         });
+        ragdoll.isCorpse = true;
         this.world.addEntity(ragdoll);
+
+        // Watch the corpse fall in third person, with the camera zooming out.
+        // It is restored when the player respawns.
+        this.ragdollPreviousView = this.settings.thirdPersonView;
+        this.settings.thirdPersonView = 1;
+        if (this.worldRenderer) {
+            this.worldRenderer.deathZoom = 0;
+        }
+        this.playerRagdoll = ragdoll;
+        if (this.player) {
+            this.player.ragdollBody = ragdoll;
+        }
 
         // The items now live in the corpse, not in a second copy on respawn.
         if (typeof player.inventory.clear === "function") {
@@ -3042,11 +3153,15 @@ export default class Minecraft {
 
         let damage = this.getAttackDamage();
         entity.damageEntity(damage, this.player.username);
+        const knockback = this.player.sprinting ? 0.6 : 0.4;
+        if (typeof entity.applyKnockback === 'function') {
+            entity.applyKnockback(this.player.x, this.player.z, knockback);
+        }
         this.player.swingArm();
 
         if (!this.isSingleplayer()) {
             const nm = this.playerController.getNetworkHandler().getNetworkManager();
-            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username });
+            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username, fromX: this.player.x, fromZ: this.player.z, knockback });
         }
     }
 
@@ -3105,14 +3220,8 @@ export default class Minecraft {
             return 1;
         }
         let item = Block.getById(heldItem.getType());
-        if (item && item.isTool && item.toolType) {
-            let materialLevel = ItemTool.materials.indexOf(item.material);
-            if (item.toolType === 'sword') {
-                return 1 + materialLevel;
-            }
-            if (item.toolType === 'axe') {
-                return 0.5 + materialLevel;
-            }
+        if (item && item.isTool && item.toolType && typeof item.getAttackDamage === 'function') {
+            return item.getAttackDamage();
         }
         return 1;
     }

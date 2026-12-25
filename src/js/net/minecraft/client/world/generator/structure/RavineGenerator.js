@@ -18,6 +18,7 @@ export default class RavineGenerator extends Generator {
         this.SAND_ID = BlockRegistry.SAND.getId();
         this.GRAVEL_ID = BlockRegistry.GRAVEL.getId();
         this.SNOW_ID = BlockRegistry.SNOW.getId();
+        this.SNOW_LAYER_ID = BlockRegistry.SNOW_LAYER.getId();
         this.WATER_ID = BlockRegistry.WATER.getId();
         this.LAVA_ID = BlockRegistry.LAVA.getId();
         this.BEDROCK_ID = BlockRegistry.BEDROCK.getId();
@@ -28,7 +29,8 @@ export default class RavineGenerator extends Generator {
             this.GRASS_ID,
             this.SAND_ID,
             this.GRAVEL_ID,
-            this.SNOW_ID
+            this.SNOW_ID,
+            this.SNOW_LAYER_ID
         ]);
 
         // Ravine paths are shared by every chunk they touch. Caching the

@@ -8,7 +8,8 @@ export default class InventoryPlayer extends Inventory {
 
         this.selectedSlotIndex = 0;
         this.itemInCursor = new ItemStack(0, 0);
-        this.items = new Array(36).fill(null).map(() => new ItemStack(0, 0));
+        // 0-35: hotbar and backpack, 36-39: armor (helmet, chestplate, leggings, boots), 40: offhand.
+        this.items = new Array(41).fill(null).map(() => new ItemStack(0, 0));
         this.itemRenderer = null;
     }
 
@@ -31,7 +32,11 @@ export default class InventoryPlayer extends Inventory {
             if (!item || item.isEmpty()) {
                 return { typeId: 0, count: 0 };
             }
-            return { typeId: item.getType(), count: item.getCount() };
+            const state = { typeId: item.getType(), count: item.getCount() };
+            if (typeof item.getColor === 'function' && item.getColor() !== null && item.getColor() !== undefined) {
+                state.color = item.getColor();
+            }
+            return state;
         };
 
         return {
@@ -49,13 +54,14 @@ export default class InventoryPlayer extends Inventory {
         this.selectedSlotIndex = Number(state.selectedSlotIndex || 0);
         this.itemInCursor = new ItemStack(
             state.itemInCursor?.typeId || 0,
-            state.itemInCursor?.count || 0
+            state.itemInCursor?.count || 0,
+            state.itemInCursor?.color ?? null
         );
 
         const items = Array.isArray(state.items) ? state.items : [];
-        this.items = new Array(36).fill(null).map((_, index) => {
+        this.items = new Array(41).fill(null).map((_, index) => {
             const slot = items[index];
-            return new ItemStack(slot?.typeId || 0, slot?.count || 0);
+            return new ItemStack(slot?.typeId || 0, slot?.count || 0, slot?.color ?? null);
         });
         this.notifyInventoryChanged();
     }
@@ -63,7 +69,7 @@ export default class InventoryPlayer extends Inventory {
     // Used when the player dies: their things move into the corpse, so the
     // inventory itself must not keep a copy.
     clear() {
-        this.items = new Array(36).fill(null).map(() => new ItemStack(0, 0));
+        this.items = new Array(41).fill(null).map(() => new ItemStack(0, 0));
         this.itemInCursor = new ItemStack(0, 0);
 
         if (this.itemRenderer) {
@@ -104,6 +110,19 @@ export default class InventoryPlayer extends Inventory {
 
     getItemInSlot(slot) {
         return this.items.hasOwnProperty(slot) ? this.items[slot] : new ItemStack(0, 0);
+    }
+
+    swapOffhand() {
+        const mainIndex = this.selectedSlotIndex;
+        const main = this.getItemInSlot(mainIndex).copy();
+        const offhand = this.getItemInSlot(40).copy();
+        this.items[mainIndex] = offhand;
+        this.items[40] = main;
+        if (this.itemRenderer) {
+            this.itemRenderer.rebuildAllItems();
+            this.itemRenderer.scheduleDirty("hotbar");
+        }
+        this.notifyInventoryChanged();
     }
 
     addItem(typeId, count = 1) {

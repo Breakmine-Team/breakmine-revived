@@ -9,6 +9,7 @@ import GuiTextField from "../widgets/GuiTextField.js";
 import GuiTooltip from "../widgets/GuiTooltip.js";
 import GuiControls from "./GuiControls.js";
 import GuiSound from "./GuiSound.js";
+import GuiShaderPacks from "./GuiShaderPacks.js";
 import I18n from "../../i18n/I18n.js";
 import BlockLeave from "../../world/block/type/BlockLeave.js";
 
@@ -148,6 +149,13 @@ export default class GuiOptions extends GuiScreen {
                             { key: "classic", name: "Classic" }
                         ],
                         tooltip: "Modern: Gradual fog\nClassic: Exponential fog"
+                    },
+                    {
+                        id: "shaders",
+                        name: "Shaders...",
+                        type: "action",
+                        tooltip: "Load an Iris shaderpack from a .zip or a folder",
+                        action: () => this.minecraft.displayScreen(new GuiShaderPacks(this))
                     },
                     {
                         name: "Shadows",
@@ -309,6 +317,14 @@ export default class GuiOptions extends GuiScreen {
         super.init();
 
         const settings = this.minecraft.settings;
+
+        // The Shaders row shows which pack is active, so it is named here and
+        // not when the categories are built.
+        const shaderItem = this.items.find(item => item.id === "shaders");
+        if (shaderItem) {
+            const activeName = this.minecraft.worldRenderer?.shaderPackManager?.getActiveName();
+            shaderItem.name = activeName ? `Shaders: ${activeName}` : "Shaders...";
+        }
 
         this.listWidth = Math.min(200, this.width - 20);
         this.listX = Math.floor((this.width - this.listWidth) / 2);

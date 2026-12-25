@@ -19,6 +19,7 @@ export default class GameSettings {
         this.keyDebug = 'F3';
 
         this.keyOpenInventory = 'KeyE';
+        this.keySwapOffhand = 'KeyF';
         for (let slot = 1; slot <= 9; slot++) {
             this['keyHotbar' + slot] = 'Digit' + slot;
         }
@@ -92,6 +93,9 @@ export default class GameSettings {
         this.slimSkin = false;
 
         this.selectedTexturePack = null;
+
+        // Id of the active shaderpack, or null when shaders are off.
+        this.shaderPack = null;
     }
 
     

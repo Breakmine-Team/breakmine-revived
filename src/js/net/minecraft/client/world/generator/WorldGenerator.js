@@ -4,6 +4,9 @@ import CaveGenerator from "./structure/CaveGenerator.js";
 import RavineGenerator from "./structure/RavineGenerator.js";
 import {BlockRegistry} from "../block/BlockRegistry.js";
 import Block from "../block/Block.js";
+import BlockLeave from "../block/type/BlockLeave.js";
+import BlockLog from "../block/type/BlockLog.js";
+import BlockLogBark from "../block/type/BlockLogBark.js";
 import TreeGenerator from "./structure/TreeGenerator.js";
 import BigTreeGenerator from "./structure/BigTreeGenerator.js";
 import Generator from "./Generator.js";
@@ -37,6 +40,7 @@ export default class WorldGenerator extends Generator {
         this.BLUESTONE_ORE_ID = BlockRegistry.BLUESTONE_ORE.getId();
         this.URANIUM_ORE_ID = BlockRegistry.URANIUM_ORE.getId();
         this.SNOW_ID = BlockRegistry.SNOW.getId();
+        this.SNOW_LAYER_ID = BlockRegistry.SNOW_LAYER.getId();
 
         this.COMMON_FLOWER_IDS = [
             BlockRegistry.FLOWER_ROSE.getId(),
@@ -74,20 +78,193 @@ export default class WorldGenerator extends Generator {
         this.populationNoiseGenerator = new NoiseGeneratorOctaves(this.random, 8);
 
         this.biomeGenerator = new NoiseGeneratorOctaves(this.random, 4);
+        this.humidityGenerator = new NoiseGeneratorOctaves(this.random, 4);
 
         this.seaLevel = 120;
+
+        this.RED_SAND_ID = BlockRegistry.RED_SAND.getId();
+        this.TERRACOTTA_ID = BlockRegistry.TERRACOTTA.getId();
+        this.ORANGE_TERRACOTTA_ID = BlockRegistry.ORANGE_TERRACOTTA.getId();
+        this.YELLOW_TERRACOTTA_ID = BlockRegistry.YELLOW_TERRACOTTA.getId();
+        this.BROWN_TERRACOTTA_ID = BlockRegistry.BROWN_TERRACOTTA.getId();
+        this.RED_TERRACOTTA_ID = BlockRegistry.RED_TERRACOTTA.getId();
+        this.WHITE_TERRACOTTA_ID = BlockRegistry.WHITE_TERRACOTTA.getId();
+        this.LIGHT_GRAY_TERRACOTTA_ID = BlockRegistry.LIGHT_GRAY_TERRACOTTA.getId();
+
+        // One band list per world, shared by every mesa column.
+        this.mesaBandNoise = new NoiseGeneratorOctaves(this.random, 1);
+        this.random.setSeed(seed);
+        this.mesaBands = this.buildMesaBands();
+    }
+
+    isTreeBlock(typeId) {
+        if (typeId === 0) return false;
+        const block = Block.getById(typeId);
+        return block instanceof BlockLeave || block instanceof BlockLog || block instanceof BlockLogBark;
+    }
+
+    // True when any tree block stands above the given point in this column.
+    hasTreeAbove(x, z, fromY) {
+        for (let y = fromY; y < 256; y++) {
+            if (this.isTreeBlock(this.world.getBlockAt(x, y, z))) return true;
+        }
+        return false;
+    }
+
+    buildMesaBands() {
+        const bands = new Array(64).fill(this.TERRACOTTA_ID);
+        const rand = this.random;
+
+        // Orange bands with gaps of plain terracotta.
+        for (let i = 0; i < 64; i++) {
+            i += rand.nextInt(5) + 1;
+            if (i < 64) bands[i] = this.ORANGE_TERRACOTTA_ID;
+        }
+
+        let count = rand.nextInt(4) + 2;
+        for (let i = 0; i < count; i++) {
+            let len = rand.nextInt(3) + 1;
+            let start = rand.nextInt(64);
+            for (let l = 0; start + l < 64 && l < len; l++) {
+                bands[start + l] = this.YELLOW_TERRACOTTA_ID;
+            }
+        }
+
+        count = rand.nextInt(4) + 2;
+        for (let i = 0; i < count; i++) {
+            let len = rand.nextInt(3) + 2;
+            let start = rand.nextInt(64);
+            for (let l = 0; start + l < 64 && l < len; l++) {
+                bands[start + l] = this.BROWN_TERRACOTTA_ID;
+            }
+        }
+
+        count = rand.nextInt(4) + 2;
+        for (let i = 0; i < count; i++) {
+            let len = rand.nextInt(3) + 1;
+            let start = rand.nextInt(64);
+            for (let l = 0; start + l < 64 && l < len; l++) {
+                bands[start + l] = this.RED_TERRACOTTA_ID;
+            }
+        }
+
+        // Thin white and light gray bands near the top.
+        count = rand.nextInt(3) + 3;
+        let cursor = 0;
+        for (let i = 0; i < count; i++) {
+            cursor += rand.nextInt(16) + 4;
+            for (let l = 0; cursor + l < 64 && l < 1; l++) {
+                bands[cursor + l] = this.WHITE_TERRACOTTA_ID;
+                if (cursor + l > 1 && rand.nextInt(2) === 0) {
+                    bands[cursor + l - 1] = this.LIGHT_GRAY_TERRACOTTA_ID;
+                }
+                if (cursor + l < 63 && rand.nextInt(2) === 0) {
+                    bands[cursor + l + 1] = this.LIGHT_GRAY_TERRACOTTA_ID;
+                }
+            }
+        }
+
+        return bands;
+    }
+
+    getMesaBandId(x, y, z) {
+        const offset = Math.round(this.mesaBandNoise.perlin(x * 0.001953125, z * 0.001953125) * 2);
+        const index = ((y + offset) % 64 + 64) % 64;
+        return this.mesaBands[index];
+    }
+
+    getMesaSurfaceId() {
+        return this.RED_SAND_ID;
+    }
+
+    getMesaInnerId(x, y, z) {
+        if (y < this.seaLevel - 1) {
+            return this.ORANGE_TERRACOTTA_ID;
+        }
+        return this.getMesaBandId(x, y, z);
     }
 
     getBiomeAt(x, z) {
-        let biomeNoise = this.biomeGenerator.perlin(x * 0.005, z * 0.005);
-        
-        if (biomeNoise < -0.3) {
-            return BiomeRegistry.SNOWY;
-        } else if (biomeNoise < 0.3) {
-            return BiomeRegistry.PLAINS;
-        } else {
-            return BiomeRegistry.FOREST;
+        const R = BiomeRegistry;
+        const t = this.biomeGenerator.perlin(x * 0.005, z * 0.005);
+        const h = this.humidityGenerator.perlin(x * 0.012, z * 0.012);
+
+        // Snowy climates.
+        if (t < -0.3) {
+            if (h < -0.55) return R.FROZEN_OCEAN;
+            if (h < -0.42) return R.FROZEN_RIVER;
+            if (h < -0.28) return R.ICE_MOUNTAINS;
+            if (h < -0.12) return R.ICE_PLAINS;
+            if (h < 0.02) return R.COLD_TAIGA;
+            if (h < 0.14) return R.COLD_TAIGA_HILLS;
+            if (h < 0.26) return R.ICE_PLAINS_SPIKES;
+            if (h < 0.38) return R.COLD_BEACH;
+            if (h < 0.5) return R.COLD_TAIGA_M;
+            return R.ICE_MOUNTAINS;
         }
+
+        // Forest and hill climates.
+        if (t >= 0.3) {
+            if (h < -0.55) return R.EXTREME_HILLS_EDGE;
+            if (h < -0.44) return R.EXTREME_HILLS;
+            if (h < -0.34) return R.EXTREME_HILLS_PLUS;
+            if (h < -0.24) return R.EXTREME_HILLS_M;
+            if (h < -0.16) return R.EXTREME_HILLS_PLUS_M;
+            if (h < -0.08) return R.FOREST_HILLS;
+            if (h < 0.0) return R.FOREST;
+            if (h < 0.08) return R.FLOWER_FOREST;
+            if (h < 0.15) return R.BIRCH_FOREST;
+            if (h < 0.22) return R.BIRCH_FOREST_M;
+            if (h < 0.29) return R.BIRCH_FOREST_HILLS;
+            if (h < 0.36) return R.BIRCH_FOREST_HILLS_M;
+            if (h < 0.44) return R.ROOFED_FOREST;
+            if (h < 0.52) return R.ROOFED_FOREST_M;
+            if (h < 0.6) return R.MEGA_TAIGA;
+            if (h < 0.67) return R.MEGA_TAIGA_HILLS;
+            if (h < 0.74) return R.MEGA_SPRUCE_TAIGA;
+            if (h < 0.81) return R.REDWOOD_TAIGA_HILLS_M;
+            if (h < 0.88) return R.TAIGA_HILLS;
+            return R.TAIGA;
+        }
+
+        // Temperate, dry and hot climates.
+        if (h < -0.62) return R.MESA;
+        if (h < -0.55) return R.MESA_PLATEAU_F;
+        if (h < -0.49) return R.MESA_PLATEAU;
+        if (h < -0.43) return R.MESA_PLATEAU_F_M;
+        if (h < -0.37) return R.MESA_PLATEAU_M;
+        if (h < -0.31) return R.MESA_BRYCE;
+        if (h < -0.25) return R.DESERT_HILLS;
+        if (h < -0.18) return R.DESERT;
+        if (h < -0.11) return R.DESERT_M;
+        if (h < -0.04) return R.SAVANNA_PLATEAU;
+        if (h < 0.04) return R.SAVANNA;
+        if (h < 0.09) return R.SAVANNA_M;
+        if (h < 0.14) return R.SAVANNA_PLATEAU_M;
+        if (h < 0.2) return R.PLAINS;
+        if (h < 0.25) return R.SUNFLOWER_PLAINS;
+        if (h < 0.3) return R.BEACH;
+        if (h < 0.34) return R.STONE_BEACH;
+        if (h < 0.39) return R.SWAMPLAND;
+        if (h < 0.43) return R.SWAMPLAND_M;
+        if (h < 0.48) return R.JUNGLE;
+        if (h < 0.52) return R.JUNGLE_M;
+        if (h < 0.56) return R.JUNGLE_HILLS;
+        if (h < 0.6) return R.JUNGLE_EDGE;
+        if (h < 0.64) return R.JUNGLE_EDGE_M;
+        if (h < 0.68) return R.TAIGA;
+        if (h < 0.71) return R.TAIGA_M;
+        if (h < 0.75) return R.MUSHROOM_ISLAND;
+        if (h < 0.79) return R.MUSHROOM_ISLAND_SHORE;
+        if (h < 0.84) return R.RIVER;
+        if (h < 0.9) return R.OCEAN;
+        return R.DEEP_OCEAN;
+    }
+
+    getBiomeBlockId(key, fallbackId) {
+        if (!key) return fallbackId;
+        const block = BlockRegistry[key];
+        return block && typeof block.getId === 'function' ? block.getId() : fallbackId;
     }
 
     newChunk(world, chunkX, chunkZ, ChunkClass) {
@@ -134,30 +311,51 @@ export default class WorldGenerator extends Generator {
 
         let absoluteX = chunkX * 16;
         let absoluteZ = chunkZ * 16;
-        let amount = Math.floor((this.populationNoiseGenerator.perlin(absoluteX * 0.5, absoluteZ * 0.5) / 8 + this.random.nextDouble() * 4 + 4) / 3);
-        if (amount < 0) {
-            amount = 0;
-        }
-        if (this.random.nextInt(10) === 0) {
-            amount++;
-        }
-
-        let bigTree = this.random.nextInt(10) === 0;
         let treeSeed = this.random.seed;
+        const centerBiome = this.getBiomeAt(absoluteX + 8, absoluteZ + 8);
+        let treeAttempts = centerBiome ? (centerBiome.trees ?? 0) : 0;
+        if (treeAttempts < 0) treeAttempts = 0;
 
-        for (let i = 0; i < amount; i++) {
+        for (let i = 0; i < treeAttempts; i++) {
             let totalX = absoluteX + this.random.nextInt(16) + 8;
             let totalZ = absoluteZ + this.random.nextInt(16) + 8;
             let totalY = this.world.getHeightAt(totalX, totalZ);
+            if (totalY <= 0 || totalY >= 255) continue;
 
             let biome = this.getBiomeAt(totalX, totalZ);
-            if (biome === BiomeRegistry.FOREST) {
-                let tg = bigTree ? new BigTreeGenerator(this.world, treeSeed) : new TreeGenerator(this.world, treeSeed, "oak");
-                tg.generateAtBlock(totalX, totalY, totalZ);
-            } else if (biome === BiomeRegistry.SNOWY) {
-                let tg = new TreeGenerator(this.world, treeSeed, "spruce");
-                tg.generateAtBlock(totalX, totalY, totalZ);
+            const treeType = biome ? biome.tree : null;
+            if (!treeType) continue;
+
+            const roll = this.random.nextInt(100);
+            let tg;
+            if (treeType === 'oak') {
+                tg = roll < 10
+                    ? new BigTreeGenerator(this.world, treeSeed, 'oak')
+                    : new TreeGenerator(this.world, treeSeed, 'oak');
+            } else if (treeType === 'birch') {
+                tg = new TreeGenerator(this.world, treeSeed, 'birch');
+            } else if (treeType === 'spruce') {
+                tg = new TreeGenerator(this.world, treeSeed, roll < 35 ? 'spruce_tall' : 'spruce');
+            } else if (treeType === 'mega_spruce') {
+                tg = roll < 35
+                    ? new TreeGenerator(this.world, treeSeed, 'mega_spruce')
+                    : new TreeGenerator(this.world, treeSeed, 'spruce');
+            } else if (treeType === 'jungle') {
+                if (roll < 10) tg = new BigTreeGenerator(this.world, treeSeed, 'oak');
+                else if (roll < 35) tg = new TreeGenerator(this.world, treeSeed, 'mega_jungle');
+                else tg = new TreeGenerator(this.world, treeSeed, 'jungle');
+            } else if (treeType === 'acacia') {
+                tg = roll < 80
+                    ? new TreeGenerator(this.world, treeSeed, 'acacia')
+                    : new TreeGenerator(this.world, treeSeed, 'oak');
+            } else if (treeType === 'dark_oak') {
+                tg = new TreeGenerator(this.world, treeSeed, 'dark_oak');
+            } else if (treeType === 'swamp_oak') {
+                tg = new TreeGenerator(this.world, treeSeed, 'oak');
+            } else {
+                tg = new TreeGenerator(this.world, treeSeed, 'oak');
             }
+            tg.generateAtBlock(totalX, totalY, totalZ);
         }
 
         let houseGenerator = new UndergroundHouseGenerator(this.world, this.random.seed);
@@ -213,7 +411,8 @@ export default class WorldGenerator extends Generator {
                 if (this.world.getBlockAt(plantX, plantY, plantZ) !== 0) continue;
                 
                 let biome = this.getBiomeAt(plantX, plantZ);
-                if (biome === BiomeRegistry.SNOWY) continue;
+                if (biome && biome.isSnowy()) continue;
+                if (this.hasTreeAbove(plantX, plantZ, plantY)) continue;
 
                 let plantId;
                 if (isDoubleType && this.random.nextInt(2) === 0) {
@@ -270,7 +469,8 @@ export default class WorldGenerator extends Generator {
                 if (this.world.getBlockAt(plantX, plantY, plantZ) !== 0) continue;
 
                 let biome = this.getBiomeAt(plantX, plantZ);
-                if (biome === BiomeRegistry.SNOWY) continue;
+                if (biome && biome.isSnowy()) continue;
+                if (this.hasTreeAbove(plantX, plantZ, plantY)) continue;
 
                 this.world.setBlockAt(plantX, plantY, plantZ, this.GRASS_PLANT_ID);
             }
@@ -282,31 +482,30 @@ export default class WorldGenerator extends Generator {
                 let worldZ = absoluteZ + z;
                 let biome = this.getBiomeAt(worldX, worldZ);
 
-                if (biome === BiomeRegistry.SNOWY) {
-                    let blockBelow = 0;
-                    for (let y = this.seaLevel; y < 256; y++) {
-                        let blockAbove = this.world.getBlockAt(worldX, y + 1, worldZ);
-                        if (blockAbove !== 0) {
-                            blockBelow = blockAbove;
+                if (biome && biome.isSnowy()) {
+                    let underTree = false;
+                    for (let y = 255; y >= this.seaLevel; y--) {
+                        let blockId = this.world.getBlockAt(worldX, y, worldZ);
+                        if (blockId === 0) continue;
+
+                        if (this.isTreeBlock(blockId)) {
+                            underTree = true;
                             continue;
                         }
-                        let blockId = blockBelow;
-                        
-                        if (blockId !== 0) {
-                            let block = Block.getById(blockId);
-                            if (block && block.isSolid && block.isSolid()) {
-                                if (blockId !== this.LEAVE_ID && 
-                                    blockId !== this.LOG_ID && 
-                                    blockId !== this.SNOW_ID) {
-                                    if (typeof this.world.setBlockAtNoEvents === "function") {
-                                        this.world.setBlockAtNoEvents(worldX, y + 1, worldZ, this.SNOW_ID);
-                                    } else {
-                                        this.world.setBlockAt(worldX, y + 1, worldZ, this.SNOW_ID);
-                                    }
-                                }
+                        if (underTree) continue;
+
+                        // Only cover the top block of the column.
+                        if (this.world.getBlockAt(worldX, y + 1, worldZ) !== 0) continue;
+
+                        let block = Block.getById(blockId);
+                        if (block && block.isSolid && block.isSolid()
+                            && blockId !== this.SNOW_ID && blockId !== this.SNOW_LAYER_ID) {
+                            if (typeof this.world.setBlockAtNoEvents === "function") {
+                                this.world.setBlockAtNoEvents(worldX, y + 1, worldZ, this.SNOW_LAYER_ID, 0);
+                            } else {
+                                this.world.setBlockAt(worldX, y + 1, worldZ, this.SNOW_LAYER_ID, 0);
                             }
                         }
-                        blockBelow = blockAbove;
                     }
                 }
             }
@@ -343,7 +542,7 @@ export default class WorldGenerator extends Generator {
 
                 if (clayY <= 0 || clayY >= 256) continue;
                 let currentId = this.world.getBlockAt(clayX, clayY, clayZ);
-                if (currentId !== this.SAND_ID && currentId !== this.DIRT_ID && currentId !== this.GRAVEL_ID) continue;
+                if (currentId !== this.SAND_ID && currentId !== this.RED_SAND_ID && currentId !== this.DIRT_ID && currentId !== this.GRAVEL_ID) continue;
                 if (this.world.getBlockAt(clayX, clayY + 1, clayZ) !== this.WATER_ID) continue;
 
                 this.world.setBlockAt(clayX, clayY, clayZ, this.CLAY_ID);
@@ -519,9 +718,15 @@ export default class WorldGenerator extends Generator {
                 let gravelPatchNoise = natureNoise2[xzIdx] + this.random.nextFloat() * 0.2 > 3;
                 let stonePatchNoise = (natureNoise3[xzIdx] / 3 + 3 + this.random.nextFloat() * 0.25);
 
+                const columnBiome = this.getBiomeAt(chunkX * 16 + x, chunkZ * 16 + z);
+                const biomeTopId = this.getBiomeBlockId(columnBiome?.topBlock, this.GRASS_ID);
+                const biomeFillerId = this.getBiomeBlockId(columnBiome?.fillerBlock, this.DIRT_ID);
+                const isMesa = columnBiome?.mesa === true;
+
                 let prevStonePatchNoise = -1;
-                let topLayerTypeId = this.GRASS_ID;
-                let innerLayerTypeId = this.DIRT_ID;
+                let mesaSurfaceY = -1;
+                let topLayerTypeId = biomeTopId;
+                let innerLayerTypeId = biomeFillerId;
 
                 this.random.skip(251);
 
@@ -551,8 +756,8 @@ export default class WorldGenerator extends Generator {
                             topLayerTypeId = AIR_ID;
                             innerLayerTypeId = this.STONE_ID;
                         } else if (y >= seaLevel - 4 && y <= seaLevel + 1) {
-                            topLayerTypeId = this.GRASS_ID;
-                            innerLayerTypeId = this.DIRT_ID;
+                            topLayerTypeId = biomeTopId;
+                            innerLayerTypeId = biomeFillerId;
 
                             if (gravelPatchNoise) {
                                 topLayerTypeId = AIR_ID;
@@ -560,8 +765,8 @@ export default class WorldGenerator extends Generator {
                             }
 
                             if (sandPatchNoise) {
-                                topLayerTypeId = this.SAND_ID;
-                                innerLayerTypeId = this.SAND_ID;
+                                topLayerTypeId = isMesa ? this.RED_SAND_ID : this.SAND_ID;
+                                innerLayerTypeId = isMesa ? this.RED_SAND_ID : this.SAND_ID;
                             }
                         }
 
@@ -569,19 +774,34 @@ export default class WorldGenerator extends Generator {
                             topLayerTypeId = this.WATER_ID;
                         }
 
+                        if (isMesa && topLayerTypeId !== AIR_ID && topLayerTypeId !== this.WATER_ID
+                            && topLayerTypeId !== this.GRAVEL_ID) {
+                            topLayerTypeId = this.getMesaSurfaceId();
+                            mesaSurfaceY = y;
+                        }
+
                         prevStonePatchNoise = stonePatchNoise;
 
                         if (y >= seaLevel - 1) {
                             primer.set(x, y, z, topLayerTypeId);
                         } else {
-                            primer.set(x, y, z, innerLayerTypeId);
+                            primer.set(x, y, z, isMesa ? this.getMesaInnerId(x, y, z) : innerLayerTypeId);
                         }
                         continue;
                     }
 
                     if (prevStonePatchNoise > 0) {
                         prevStonePatchNoise--;
-                        primer.set(x, y, z, innerLayerTypeId);
+                        let fillId = innerLayerTypeId;
+                        if (isMesa) {
+                            const capDepth = Math.floor(stonePatchNoise / 3 + 3);
+                            if (mesaSurfaceY >= 0 && y >= mesaSurfaceY - capDepth && y <= mesaSurfaceY) {
+                                fillId = this.RED_SAND_ID;
+                            } else {
+                                fillId = this.getMesaInnerId(x, y, z);
+                            }
+                        }
+                        primer.set(x, y, z, fillId);
                     }
                 }
             }

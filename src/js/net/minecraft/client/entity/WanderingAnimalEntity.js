@@ -55,6 +55,10 @@ export default class WanderingAnimalEntity extends EntityLiving {
         this.lastProgressZ = z;
 
         this.dropGiven = false;
+
+        this.fleeTicks = 0;
+        this.fleeFromX = x;
+        this.fleeFromZ = z;
     }
 
     isInWater() {
@@ -87,12 +91,103 @@ export default class WanderingAnimalEntity extends EntityLiving {
         }
     }
 
+    // Called when the animal is attacked: it runs away from the attacker for
+    // a few seconds before wandering again.
+    startFlee(fromX, fromZ) {
+        if (Number.isFinite(fromX) && Number.isFinite(fromZ)) {
+            this.fleeFromX = fromX;
+            this.fleeFromZ = fromZ;
+        }
+
+        this.fleeTicks = 20 * 3;
+        this.path = null;
+        this.pathIndex = 0;
+        this.aiCooldown = 0;
+        this.progressTimer = 0;
+        this.lastProgressX = this.x;
+        this.lastProgressY = this.y;
+        this.lastProgressZ = this.z;
+    }
+
+    planFleePath() {
+        const target = this.pickFleeTarget();
+        if (target === null) {
+            this.finishWander();
+            return;
+        }
+
+        const path = this.findPath(target);
+        if (path === null || path.length === 0) {
+            this.finishWander();
+            return;
+        }
+
+        this.path = path;
+        this.pathIndex = 0;
+        this.progressTimer = 0;
+        this.lastProgressX = this.x;
+        this.lastProgressY = this.y;
+        this.lastProgressZ = this.z;
+    }
+
+    // Picks a standable spot farther away from the attacker.
+    pickFleeTarget() {
+        let dx = this.x - this.fleeFromX;
+        let dz = this.z - this.fleeFromZ;
+        let length = Math.sqrt(dx * dx + dz * dz);
+
+        if (length < 1e-4) {
+            const angle = Math.random() * Math.PI * 2;
+            dx = Math.cos(angle);
+            dz = Math.sin(angle);
+        } else {
+            dx /= length;
+            dz /= length;
+        }
+
+        const baseY = Math.floor(this.y + 0.05);
+        const distance = this.constructor.WANDER_RADIUS + 3;
+
+        let best = null;
+        let bestScore = -Infinity;
+
+        for (let attempt = 0; attempt < 24; attempt++) {
+            const spread = (Math.random() - 0.5) * 1.4;
+            const cos = Math.cos(spread);
+            const sin = Math.sin(spread);
+            const dirX = dx * cos - dz * sin;
+            const dirZ = dx * sin + dz * cos;
+            const reach = distance * (0.6 + Math.random() * 0.4);
+            const x = Math.round(this.x + dirX * reach);
+            const z = Math.round(this.z + dirZ * reach);
+
+            for (let y = baseY + 2; y >= baseY - 4; y--) {
+                if (this.canStandAt(x, y, z)) {
+                    const awayX = x - this.fleeFromX;
+                    const awayZ = z - this.fleeFromZ;
+                    const score = awayX * awayX + awayZ * awayZ;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = {x, y, z};
+                    }
+                    break;
+                }
+            }
+        }
+
+        return best;
+    }
+
     updateAI() {
         if (this.isDead) {
             return;
         }
 
-        if (this.aiCooldown > 0) {
+        if (this.fleeTicks > 0) {
+            this.fleeTicks--;
+        }
+
+        if (this.aiCooldown > 0 && this.fleeTicks <= 0) {
             this.aiCooldown--;
             this.moveForward = 0.0;
             this.jumping = false;
@@ -100,7 +195,11 @@ export default class WanderingAnimalEntity extends EntityLiving {
         }
 
         if (this.path === null) {
-            this.startWander();
+            if (this.fleeTicks > 0) {
+                this.planFleePath();
+            } else {
+                this.startWander();
+            }
         }
 
         if (this.path === null) {
@@ -133,7 +232,7 @@ export default class WanderingAnimalEntity extends EntityLiving {
         }
 
         this.rotationYaw = MathHelper.toDegrees(Math.atan2(-dx, dz));
-        this.moveForward = 0.55;
+        this.moveForward = this.fleeTicks > 0 ? 0.75 : 0.55;
 
         const groundY = Math.floor(this.y + 0.05);
         const target = this.path[this.pathIndex];
@@ -199,6 +298,12 @@ export default class WanderingAnimalEntity extends EntityLiving {
         this.pathIndex = 0;
         this.moveForward = 0.0;
         this.jumping = false;
+
+        if (this.fleeTicks > 0) {
+            this.progressTimer = 0;
+            return;
+        }
+
         this.aiCooldown = 40 + Math.floor(Math.random() * 120);
     }
 
@@ -377,7 +482,7 @@ export default class WanderingAnimalEntity extends EntityLiving {
     }
 
     getAIMoveSpeed() {
-        return 0.1;
+        return this.fleeTicks > 0 ? 0.19 : 0.1;
     }
 
     moveRelative(forward, up, strafe, friction) {
@@ -443,6 +548,31 @@ export default class WanderingAnimalEntity extends EntityLiving {
         } else {
             this.motionY *= 0.8;
         }
+    }
+
+    damageEntity(amount, attackerName, blockable = true, fromX = null, fromZ = null) {
+        if (this.isDead) {
+            return;
+        }
+
+        super.damageEntity(amount, attackerName, blockable);
+
+        if (this.isDead) {
+            return;
+        }
+
+        let sourceX = fromX;
+        let sourceZ = fromZ;
+        if (!Number.isFinite(sourceX) || !Number.isFinite(sourceZ)) {
+            const attacker = this.minecraft && this.minecraft.player;
+            if (!attacker) {
+                return;
+            }
+            sourceX = attacker.x;
+            sourceZ = attacker.z;
+        }
+
+        this.startFlee(sourceX, sourceZ);
     }
 
     // Subclasses spawn their drops here.

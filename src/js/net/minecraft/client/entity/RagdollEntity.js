@@ -256,6 +256,9 @@ export default class RagdollEntity extends Entity {
         // follows it instead of it being simulated on its own.
         this.isPlayerRagdoll = false;
 
+        // A dead player's corpse stays in the world after respawning.
+        this.isCorpse = false;
+
         // While a player carries the body it follows a moving anchor instead of
         // running physics, and keeps its pose until it is dropped.
         this.held = false;

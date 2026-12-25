@@ -1,14 +1,11 @@
-import BiomeForest from "./BiomeForest.js";
-import BiomePlains from "./BiomePlains.js";
-import BiomeSnowy from "./BiomeSnowy.js";
+import Biome from "./Biome.js";
+import { BIOME_DEFINITIONS } from "./BiomeList.js";
+
+const INSTANCES = [];
 
 export class BiomeRegistry {
 
     static biomes = new Map();
-
-    static FOREST = new BiomeForest();
-    static PLAINS = new BiomePlains();
-    static SNOWY = new BiomeSnowy();
 
     static init = false;
 
@@ -27,14 +24,33 @@ export class BiomeRegistry {
     }
 
     static getAll() {
-        return Array.from(this.biomes.values()).filter(b => typeof b === 'object' && b.id !== undefined);
+        return Array.from(new Set(this.biomes.values()))
+            .filter(b => typeof b === 'object' && b.id !== undefined);
     }
 
     static create() {
-        BiomeRegistry.register(BiomeRegistry.FOREST);
-        BiomeRegistry.register(BiomeRegistry.PLAINS);
-        BiomeRegistry.register(BiomeRegistry.SNOWY);
+        if (BiomeRegistry.init) {
+            return;
+        }
+        for (const biome of INSTANCES) {
+            BiomeRegistry.register(biome);
+        }
 
         BiomeRegistry.init = true;
     }
 }
+
+for (const definition of BIOME_DEFINITIONS) {
+    const biome = new Biome(
+        definition.id,
+        definition.name,
+        definition.temperature,
+        definition.humidity,
+        definition
+    );
+    INSTANCES.push(biome);
+    BiomeRegistry[definition.key] = biome;
+}
+
+// Old names kept as aliases so existing code keeps working.
+BiomeRegistry.SNOWY = BiomeRegistry.ICE_PLAINS;

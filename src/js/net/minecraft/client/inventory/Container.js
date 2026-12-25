@@ -47,6 +47,10 @@ export default class Container {
         let slotItem = slot.inventory.getItemInSlot(slot.index);
         let cursorItem = inventoryPlayer.itemInCursor;
 
+        if (!cursorItem.isEmpty() && typeof slot.accepts === 'function' && !slot.accepts(cursorItem)) {
+            return;
+        }
+
         if (mouseButton === 1) {
             if (!player.creative) return;
             if (!slotItem.isEmpty() && cursorItem.isEmpty()) {

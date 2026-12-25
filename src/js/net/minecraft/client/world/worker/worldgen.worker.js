@@ -43,6 +43,7 @@ const BLOCK_STUBS = {
     30: new BlockStub(30),                         
     55: new BlockStub(55, { opacity: 0.01, lightValue: 15, solid: false }), 
     234: new BlockStub(234),                       
+    593: new BlockStub(593, { opacity: 0, solid: false }),
     418: new BlockStub(418),                       
     419: new BlockStub(419),                       
     420: new BlockStub(420),                       

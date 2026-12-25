@@ -6,6 +6,7 @@ import BlockDirt from "./type/BlockDirt.js";
 import BlockLeave from "./type/BlockLeave.js";
 import BlockWater from "./type/BlockWater.js";
 import BlockSand from "./type/BlockSand.js";
+import BlockSandstone from "./type/BlockSandstone.js";
 import BlockTorch from "./type/BlockTorch.js";
 import BlockBurntTorch from "./type/BlockBurntTorch.js";
 import Sound from "./sound/Sound.js";
@@ -52,6 +53,7 @@ import ItemBurger from "./type/ItemBurger.js";
 import ItemStick from "./type/ItemStick.js";
 import ItemGeneric from "./type/ItemGeneric.js";
 import ItemPickaxe from "./type/ItemPickaxe.js";
+import ItemArmor from "./type/ItemArmor.js";
 import ItemSword from "./type/ItemSword.js";
 import ItemShovel from "./type/ItemShovel.js";
 import ItemAxe from "./type/ItemAxe.js";
@@ -140,8 +142,10 @@ import ItemBluestoneLeverPlacer from "./type/ItemBluestoneLeverPlacer.js";
 import ItemBluestoneDustPlacer from "./type/ItemBluestoneDustPlacer.js";
 import ItemPurplestoneDustPlacer from "./type/ItemPurplestoneDustPlacer.js";
 import BlockSnow from "./type/BlockSnow.js";
+import BlockSnowLayer from "./type/BlockSnowLayer.js";
 import BlockIce from "./type/BlockIce.js";
 import BlockCheese from "./type/BlockCheese.js";
+import BlockBread from "./type/BlockBread.js";
 import BlockMoldyCheese from "./type/BlockMoldyCheese.js";
 import BlockBob from "./type/BlockBob.js";
 import BlockFlintCardoor from "./type/BlockFlintCardoor.js";
@@ -176,6 +180,8 @@ import ItemCompass from "./type/ItemCompass.js";
 import ItemRope from "./type/ItemRope.js";
 import BlockRail from "./type/BlockRail.js";
 import ItemMinecart from "./type/ItemMinecart.js";
+import BlockDecorCube from "./type/BlockDecorCube.js";
+import BlockPresent from "./type/BlockPresent.js";
 
 export class BlockRegistry {
 
@@ -293,7 +299,7 @@ export class BlockRegistry {
             287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
             300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311,
             380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391,
-            392, 393, 394, 395
+            392, 393, 394, 395, 614, 615, 616
         ];
         let verticalSlabIdIndex = 0;
         const nextVerticalSlabId = () => verticalSlabIds[verticalSlabIdIndex++];
@@ -309,6 +315,7 @@ export class BlockRegistry {
         BlockRegistry.BIRCH_LEAVES = new BlockLeave(249, 0, "birch", "Birch Leaves");
         BlockRegistry.JUNGLE_LEAVES = new BlockLeave(250, 0, "jungle", "Jungle Leaves");
         BlockRegistry.ACACIA_LEAVES = new BlockLeave(251, 0, "acacia", "Acacia Leaves");
+        BlockRegistry.DARK_OAK_LEAVES = new BlockLeave(604, 0, "dark_oak", "Dark Oak Leaves");
         BlockRegistry.GLASS = new BlockGlass(20, 12);
         BlockRegistry.BOARDED_GLASS = new BlockGlass(423, 0, true);
         BlockRegistry.WATER = new BlockWater(9, 7);
@@ -506,6 +513,17 @@ export class BlockRegistry {
         BlockRegistry.ACACIA_TABLE = new BlockTable(361, 0, "acacia", BlockRegistry.ACACIA_PLANKS.id, "Acacia");
         BlockRegistry.ACACIA_CHAIR = new BlockChair(332, 0, "acacia", BlockRegistry.ACACIA_PLANKS.id, "Acacia");
         BlockRegistry.ACACIA_BENCH = new BlockBench(337, 0, "acacia", BlockRegistry.ACACIA_PLANKS.id, "Acacia");
+
+        BlockRegistry.DARK_OAK_LOG = new BlockLog(605, 0, "dark_oak", "Dark Oak Log");
+        BlockRegistry.DARK_OAK_LOG_BARK = new BlockLogBark(606, 0, "dark_oak", "Dark Oak Bark");
+        BlockRegistry.DARK_OAK_PLANKS = new BlockWood(607, 0, "dark_oak", "Dark Oak Planks");
+        BlockRegistry.DARK_OAK_STAIRS = new BlockStair(608, 0, 607, "Dark Oak");
+        BlockRegistry.DARK_OAK_SLAB = new BlockSlab(609, 0, "dark_oak_planks", "Dark Oak Slab", Block.sounds.wood, { mass: BlockRegistry.DARK_OAK_PLANKS.mass });
+        BlockRegistry.DARK_OAK_VERTICAL_SLAB = new BlockVerticalSlab(nextVerticalSlabId(), 0, "dark_oak_planks", "Dark Oak Vertical Slab", Block.sounds.wood);
+        BlockRegistry.DARK_OAK_FENCE = new BlockFence(610, 0, "dark_oak", 607);
+        BlockRegistry.DARK_OAK_TABLE = new BlockTable(611, 0, "dark_oak", BlockRegistry.DARK_OAK_PLANKS.id, "Dark Oak");
+        BlockRegistry.DARK_OAK_CHAIR = new BlockChair(612, 0, "dark_oak", BlockRegistry.DARK_OAK_PLANKS.id, "Dark Oak");
+        BlockRegistry.DARK_OAK_BENCH = new BlockBench(613, 0, "dark_oak", BlockRegistry.DARK_OAK_PLANKS.id, "Dark Oak");
         
         BlockRegistry.COBBLE_STONE = new BlockCobblestone(4, 14);
         BlockRegistry.COBBLESTONE_STAIRS = new BlockStair(155, 0, 4, "Cobblestone");
@@ -582,6 +600,8 @@ export class BlockRegistry {
         BlockRegistry.POLE = new BlockPole(321, 0);
         BlockRegistry.RAIL = new BlockRail(564, 0);
         BlockRegistry.ITEM_MINECART = new ItemMinecart(565, 'minecart', 'Minecart');
+        BlockRegistry.PRESENT = new BlockPresent(566, 0);
+        BlockRegistry.BREAD_BLOCK = new BlockBread(567, 0);
         BlockRegistry.SCAFFOLDING = new BlockScaffolding(326, 0);
         BlockRegistry.SNAIL_STATUE = new BlockSnailStatue(327, 0);
 
@@ -598,6 +618,49 @@ export class BlockRegistry {
 
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");
         BlockRegistry.TERRACOTTA = new BlockTerracotta(139, 0, "terracotta", "Terracotta");
+
+        BlockRegistry.RED_SAND = new BlockSand(617, 0, "red_sand", "Red Sand");
+        BlockRegistry.SANDSTONE = new BlockSandstone(594, 0, {
+            name: "Sandstone",
+            sideTexture: "sandstone_normal",
+            topTexture: "sandstone_top",
+            bottomTexture: "sandstone_bottom"
+        });
+        BlockRegistry.CHISELED_SANDSTONE = new BlockSandstone(595, 0, {
+            name: "Chiseled Sandstone",
+            sideTexture: "sandstone_carved",
+            topTexture: "sandstone_top",
+            bottomTexture: "sandstone_bottom"
+        });
+        BlockRegistry.SMOOTH_SANDSTONE = new BlockSandstone(596, 0, {
+            name: "Smooth Sandstone",
+            sideTexture: "sandstone_smooth",
+            topTexture: "sandstone_top",
+            bottomTexture: "sandstone_top"
+        });
+        BlockRegistry.RED_SANDSTONE = new BlockSandstone(597, 0, {
+            name: "Red Sandstone",
+            sideTexture: "red_sandstone",
+            topTexture: "red_sandstone_top",
+            bottomTexture: "red_sandstone_bottom"
+        });
+        BlockRegistry.CHISELED_RED_SANDSTONE = new BlockSandstone(598, 0, {
+            name: "Chiseled Red Sandstone",
+            sideTexture: "chiseled_red_sandstone",
+            topTexture: "red_sandstone_top",
+            bottomTexture: "red_sandstone_bottom"
+        });
+        BlockRegistry.SMOOTH_RED_SANDSTONE = new BlockSandstone(599, 0, {
+            name: "Smooth Red Sandstone",
+            sideTexture: "cut_red_sandstone",
+            topTexture: "red_sandstone_top",
+            bottomTexture: "red_sandstone_top"
+        });
+        const sandstoneOptions = { hardness: 0.8, tool: 'pickaxe', sound: Block.sounds.stone };
+        BlockRegistry.SANDSTONE_STAIRS = new BlockStair(600, 0, BlockRegistry.SANDSTONE.id, "Sandstone", sandstoneOptions);
+        BlockRegistry.SANDSTONE_SLAB = new BlockSlab(601, 0, "sandstone_normal", "Sandstone Slab", Block.sounds.stone, sandstoneOptions);
+        BlockRegistry.RED_SANDSTONE_STAIRS = new BlockStair(602, 0, BlockRegistry.RED_SANDSTONE.id, "Red Sandstone", sandstoneOptions);
+        BlockRegistry.RED_SANDSTONE_SLAB = new BlockSlab(603, 0, "red_sandstone", "Red Sandstone Slab", Block.sounds.stone, sandstoneOptions);
 
         BlockRegistry.WHITE_WOOL = new BlockWool(38, 0, "white_wool", "White Wool");
         BlockRegistry.WHITE_CONCRETE = new BlockConcrete(122, 0, "white_concrete", "White Concrete");
@@ -742,6 +805,9 @@ export class BlockRegistry {
 
         BlockRegistry.ITEM_APPLE = new ItemApple(83, 14);
         BlockRegistry.ITEM_BREAD = new ItemBread(84, 15);
+        BlockRegistry.ITEM_BREAD_SLICE = new ItemFood(618, "bread_slice", "Bread Slice", 2);
+        BlockRegistry.ITEM_CHEESE_SLICE = new ItemFood(619, "cheese_slice", "Cheese Slice", 2);
+        BlockRegistry.BREAD_BLOCK.sliceItemId = BlockRegistry.ITEM_BREAD_SLICE.id;
         BlockRegistry.ITEM_BURGER = new ItemBurger(244, 0);
         BlockRegistry.ITEM_STICK = new ItemStick(85, 16);
 
@@ -793,6 +859,35 @@ export class BlockRegistry {
         }
 
         BlockRegistry.ITEM_ROAD_BUILDER = new ItemRoadBuilder(322, 'golden_shovel', 'Road Builder');
+        const armorSets = [
+            { key: 'LEATHER', tex: 'leather', name: 'Leather', material: 'leather', points: { helmet: 1, chestplate: 3, leggings: 2, boots: 1 } },
+            { key: 'CHAINMAIL', tex: 'chainmail', name: 'Chainmail', material: 'chainmail', points: { helmet: 2, chestplate: 5, leggings: 4, boots: 1 } },
+            { key: 'IRON', tex: 'iron', name: 'Iron', material: 'iron', points: { helmet: 2, chestplate: 6, leggings: 5, boots: 2 } },
+            { key: 'GOLD', tex: 'golden', name: 'Golden', material: 'gold', points: { helmet: 2, chestplate: 5, leggings: 3, boots: 1 } },
+            { key: 'DIAMOND', tex: 'diamond', name: 'Diamond', material: 'diamond', points: { helmet: 3, chestplate: 8, leggings: 6, boots: 3 } },
+            { key: 'NETHERITE', tex: 'netherite', name: 'Netherite', material: 'netherite', points: { helmet: 3, chestplate: 8, leggings: 6, boots: 3 } }
+        ];
+        const armorPieces = [
+            ['HELMET', 'helmet', 'Helmet'],
+            ['CHESTPLATE', 'chestplate', 'Chestplate'],
+            ['LEGGINGS', 'leggings', 'Leggings'],
+            ['BOOTS', 'boots', 'Boots']
+        ];
+        let armorId = 568;
+        for (const set of armorSets) {
+            for (const [pieceKey, piece, pieceName] of armorPieces) {
+                BlockRegistry[`${set.key}_${pieceKey}`] = new ItemArmor(
+                    armorId++,
+                    `${set.tex}_${piece}`,
+                    `${set.name} ${pieceName}`,
+                    set.material,
+                    piece,
+                    set.points[piece]
+                );
+            }
+        }
+        BlockRegistry.TURTLE_HELMET = new ItemArmor(armorId++, 'turtle_helmet', 'Turtle Shell', 'turtle', 'helmet', 2);
+
         BlockRegistry.ITEM_BUCKET_EMPTY = new ItemBucketEmpty(118, 'bucket', 'Empty Bucket');
         BlockRegistry.ITEM_BUCKET_WATER = new ItemBucketWater(119, 'water_bucket', 'Water Bucket');
         BlockRegistry.ITEM_BUCKET_LAVA = new ItemBucketLava(120, 'lava_bucket', 'Lava Bucket');
@@ -834,7 +929,9 @@ export class BlockRegistry {
         BlockRegistry.ITEM_BLUESTONE_LEVER_PLACER = new ItemBluestoneLeverPlacer(180, 0, "Bluestone Lever");
 
         BlockRegistry.SNOW = new BlockSnow(234, 0, "snow", "Snow");
+        BlockRegistry.SNOW_LAYER = new BlockSnowLayer(593, 0, "snow", "Snow Layer");
         BlockRegistry.CHEESE = new BlockCheese(255, 0);
+        BlockRegistry.CHEESE.sliceItemId = BlockRegistry.ITEM_CHEESE_SLICE.id;
         BlockRegistry.BOB = new BlockBob(416, 0);
         BlockRegistry.ICE = new BlockIce(245, 0, "ice", "Ice", 0.5, 0.98);
         BlockRegistry.PACKED_ICE = new BlockIce(246, 0, "packed_ice", "Packed Ice", 0.5, 0.98);
@@ -901,8 +998,10 @@ export class BlockRegistry {
         // machine, so a contraption standing on the ground cannot be assembled
         // with the ground still attached to it.
         const terrainKeys = [
-            'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'SAND', 'GRAVEL', 'CLAY',
-            'BEDROCK', 'SNOW', 'ICE', 'FARMLAND', 'HELLSTONE', 'END_STONE',
+            'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'SAND', 'RED_SAND', 'GRAVEL', 'CLAY',
+            'SANDSTONE', 'CHISELED_SANDSTONE', 'SMOOTH_SANDSTONE',
+            'RED_SANDSTONE', 'CHISELED_RED_SANDSTONE', 'SMOOTH_RED_SANDSTONE',
+            'BEDROCK', 'SNOW', 'SNOW_LAYER', 'ICE', 'FARMLAND', 'HELLSTONE', 'END_STONE',
             'GOLD_ORE', 'DIAMOND_ORE', 'COAL_ORE', 'IRON_ORE', 'EMERALD_ORE',
             'SAPPHIRE_ORE', 'BLUESTONE_ORE', 'URANIUM_ORE', 'RAW_URANIUM'
         ];

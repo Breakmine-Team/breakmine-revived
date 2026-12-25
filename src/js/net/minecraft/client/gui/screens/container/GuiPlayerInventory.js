@@ -6,6 +6,7 @@ import MathHelper from "../../../../util/MathHelper.js";
 import Block from "../../../world/block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../../render/model/ArmorModel.js";
 
 export default class GuiPlayerInventory extends GuiContainerSurvival {
 
@@ -29,6 +30,8 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
 
         this.itemGroup = null;
         this.lastHeldItemId = -1;
+        this.lastArmorSignature = null;
+        this.armorMeshes = [];
     }
 
     init() {
@@ -138,6 +141,12 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
         const player = this.minecraft.player;
         if (!player || !this.itemGroup) return;
 
+        const armorSignature = getArmorSignature(player.inventory);
+        if (armorSignature !== this.lastArmorSignature) {
+            this.lastArmorSignature = armorSignature;
+            attachArmor(this.model, player.inventory, 1, this.armorMeshes, this.minecraft);
+        }
+
         const itemStack = player.inventory.getItemInSelectedSlot();
         const itemId = itemStack.getType();
         const hasItem = !itemStack.isEmpty();
@@ -230,6 +239,8 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
 
     onClose() {
         super.onClose();
+        clearArmor(this.armorMeshes);
+        this.lastArmorSignature = null;
         if (this.glRenderer) {
             this.glRenderer.dispose();
         }

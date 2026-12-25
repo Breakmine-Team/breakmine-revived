@@ -70,7 +70,10 @@ Also try Survivaft!
 The horizons will soon be distant...
 ATTENTION ATTENTION's a good album...
 Shinedown
-Wee-woo! New update's here!`.split('\n');
+Wee-woo! New update's here!
+PecaCS is super cool!
+Luanti <3
+ZxCuh!`.split('\n');
 
     static generateSplash() {
         return this.SPLASHES[Math.floor(Math.random() * this.SPLASHES.length)];

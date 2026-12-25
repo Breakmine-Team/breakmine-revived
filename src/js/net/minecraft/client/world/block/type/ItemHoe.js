@@ -69,10 +69,11 @@ export default class ItemHoe extends ItemTool {
 
     onUseOnBlockServer(world, x, y, z) {
         if (!this.canTill(world, x, y, z)) {
-            return;
+            return false;
         }
 
         world.setBlockAt(x, y, z, BlockRegistry.FARMLAND.getId(), 0);
         BlockRegistry.FARMLAND.onBlockAdded(world, x, y, z);
+        return true;
     }
 }

@@ -21,9 +21,12 @@ export default class BlockLeave extends Block {
     }
 
     getTextureForFace(face) {
-        return BlockLeave.fancyLeaves
-            ? `${this.woodType}_leaves`
-            : `leaves_${this.woodType}_opaque`;
+        if (BlockLeave.fancyLeaves) {
+            return `${this.woodType}_leaves`;
+        }
+        // Dark oak leaves use the old big oak texture name for fast leaves.
+        const fastType = this.woodType === 'dark_oak' ? 'big_oak' : this.woodType;
+        return `leaves_${fastType}_opaque`;
     }
 
     shouldRenderFace(world, x, y, z, face, prefetchedTypeId) {
@@ -67,6 +70,14 @@ export default class BlockLeave extends Block {
     getColor(world, x, y, z, face) {
         if (world === null) {
             return 0 << 16 | 255 << 8 | 0;
+        }
+
+        if (typeof world.getBiomeAt === 'function') {
+            const biome = world.getBiomeAt(x, z);
+            if (biome && typeof biome.getFoliageColor === 'function') {
+                const color = biome.getFoliageColor();
+                if (color !== null && color !== undefined) return color;
+            }
         }
 
         let temperature = world.getTemperature(x, y, z);

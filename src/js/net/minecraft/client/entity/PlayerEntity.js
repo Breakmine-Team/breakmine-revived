@@ -25,6 +25,10 @@ export default class PlayerEntity extends EntityLiving {
         this.health = 20;
         this.isDead = false;
 
+        // Air supply: about 15 seconds underwater before damage starts.
+        this.maxAirSupply = 300;
+        this.airSupply = this.maxAirSupply;
+
         this.typeOfDeath = 'hit the ground too hard';
 
         this.fallDistance = 0;
@@ -42,6 +46,7 @@ export default class PlayerEntity extends EntityLiving {
 
         this.sprinting = false;
         this.flying = false;
+        this.blocking = false;
 
         this.prevFovModifier = 0;
         this.fovModifier = 0;
@@ -75,6 +80,12 @@ export default class PlayerEntity extends EntityLiving {
         // How another player's client reported them sitting. Only their own
         // client simulates a seat, so this is just what we draw them with.
         this.remoteSeat = null;
+
+        // Sleeping in a bed, with the bed cells saved so the player lies on it
+        // until they wake up or the bed is broken.
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
 
         // The Boat Core contraption this player is steering, or null.
         this.boatContraption = null;
@@ -112,6 +123,19 @@ export default class PlayerEntity extends EntityLiving {
             username: this.username,
             inventory: this.inventory.toNetworkState()
         });
+    }
+
+    getArmorPoints() {
+        let points = 0;
+        for (let slot = 36; slot <= 39; slot++) {
+            const stack = this.inventory?.getItemInSlot(slot);
+            if (!stack || stack.isEmpty()) continue;
+            const item = Block.getById(stack.getType());
+            if (item && typeof item.armorPoints === 'number') {
+                points += item.armorPoints;
+            }
+        }
+        return points;
     }
 
     sendHealthUpdate() {
@@ -277,6 +301,135 @@ export default class PlayerEntity extends EntityLiving {
         }
     }
 
+    isSleeping() {
+        return this.sleeping;
+    }
+
+    static isSleepTime(time) {
+        const t = ((Number(time) || 0) % 24000 + 24000) % 24000;
+        return t >= 12541 && t <= 23458;
+    }
+
+    sleepAt(bed) {
+        if (!bed || this.sleeping || this.isDead || this.spectator
+            || this.ragdollBody !== null) {
+            return false;
+        }
+
+        if (this.seat !== null) {
+            this.standUp();
+        }
+
+        const facing = bed.facing & 3;
+        const yaw = facing * 90;
+        const [dx, dz] = [[0, 1], [-1, 0], [0, -1], [1, 0]][facing];
+
+        this.sleeping = true;
+        this.sleepTimer = 0;
+        this.sleepBed = {
+            footX: bed.footX,
+            footY: bed.y,
+            footZ: bed.footZ,
+            headX: bed.footX + dx,
+            headZ: bed.footZ + dz,
+            yaw
+        };
+
+        this.rotationYaw = yaw;
+        this.rotationPitch = 0;
+        this.renderYawOffset = yaw;
+        this.prevRenderYawOffset = yaw;
+        this.rotationYawHead = yaw;
+        this.prevRotationYawHead = yaw;
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+
+        this.followSleeping();
+
+        const time = this.world.time || 0;
+        if (PlayerEntity.isSleepTime(time)) {
+            const morning = (Math.floor(time / 24000) + 1) * 24000;
+            this.skipToMorning(morning);
+        }
+
+        return true;
+    }
+
+    followSleeping() {
+        const sleep = this.sleepBed;
+        if (sleep === null) {
+            return;
+        }
+
+        const footBlock = BlockRegistry.BED;
+        const headBlock = BlockRegistry.BED_HEAD;
+        const isBed = (id) => id === (footBlock && footBlock.id) || id === (headBlock && headBlock.id);
+        const footId = this.world.getBlockAt(sleep.footX, sleep.footY, sleep.footZ);
+        const headId = this.world.getBlockAt(sleep.headX, sleep.footY, sleep.headZ);
+
+        if (!isBed(footId) || !isBed(headId)) {
+            this.wakeUp(false);
+            return;
+        }
+
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+        this.onGround = true;
+
+        // The model is turned flat in the renderer; this height puts the bed
+        // surface under the body.
+        this.setPosition(
+            sleep.footX + 0.5,
+            sleep.footY + 9 / 16 - 1.15,
+            sleep.footZ + 0.5
+        );
+    }
+
+    wakeUp(placeOnBed = true) {
+        if (!this.sleeping) {
+            return;
+        }
+
+        const sleep = this.sleepBed;
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
+
+        if (sleep && placeOnBed) {
+            this.motionX = 0;
+            this.motionY = 0;
+            this.motionZ = 0;
+            this.fallDistance = 0;
+            this.onGround = true;
+            this.setPosition(
+                sleep.footX + 0.5,
+                sleep.footY + 9 / 16 + 0.05,
+                sleep.footZ + 0.5
+            );
+        }
+    }
+
+    skipToMorning(morning) {
+        const mc = this.minecraft;
+        if (!mc) {
+            return;
+        }
+
+        if (typeof mc.isSingleplayer === 'function' && mc.isSingleplayer()) {
+            this.world.time = morning;
+            return;
+        }
+
+        const manager = mc.playerController?.getNetworkHandler?.()?.getNetworkManager?.();
+        if (manager && typeof manager.sendJson === 'function') {
+            manager.sendJson({type: 'sleep', time: morning});
+        }
+    }
+
     // Sit on a chair: the player stops walking and is pinned to the seat until
     // they sneak back up.
     sitAt(seat) {
@@ -407,7 +560,86 @@ export default class PlayerEntity extends EntityLiving {
         this.sendSeatState();
     }
 
+    isBlocking() {
+        return this.blocking === true;
+    }
+
+    // Another player's blocking comes from their own client, just like seats.
+    applyRemoteBlocking(blocking) {
+        if (this === this.minecraft.player) {
+            return;
+        }
+        this.blocking = blocking === true;
+    }
+
+    sendBlockingState() {
+        if (!this.minecraft || typeof this.minecraft.isInGame !== 'function'
+            || !this.minecraft.isInGame() || this.minecraft.isSingleplayer?.() === true) {
+            return;
+        }
+
+        const manager = this.minecraft.playerController?.getNetworkHandler?.()?.getNetworkManager?.();
+        if (!manager || typeof manager.sendJson !== 'function') {
+            return;
+        }
+
+        try {
+            manager.sendJson({type: 'blocking:state', blocking: this.blocking === true});
+        } catch (error) {
+            // A dropped report only leaves the pose missing until the next change.
+        }
+    }
+
+    updateBlocking() {
+        if (this !== this.minecraft.player) {
+            return;
+        }
+
+        const window = this.minecraft.window;
+        const rightHeld = !!(window && window.mouseButtons && window.mouseButtons[2]);
+        const inGame = this.minecraft.currentScreen === null && !this.isDead;
+
+        let hasSword = false;
+        if (inGame && rightHeld) {
+            const main = this.inventory.getItemInSelectedSlot();
+            if (main && !main.isEmpty() && Block.getById(main.getType())?.toolType === 'sword') {
+                hasSword = true;
+            }
+            const offhand = this.inventory.getItemInSlot(40);
+            if (!hasSword && offhand && !offhand.isEmpty()
+                && Block.getById(offhand.getType())?.toolType === 'sword') {
+                hasSword = true;
+            }
+        }
+
+        if (hasSword !== this.blocking) {
+            this.blocking = hasSword;
+            this.sendBlockingState();
+        }
+    }
+
     onLivingUpdate() {
+        this.updateBlocking();
+
+        if (this.sleeping) {
+            if (this === this.minecraft.player) {
+                this.updateKeyboardInput();
+                this.sleepTimer++;
+
+                if (this.isSneaking() || this.jumping
+                    || (this.sleepTimer > 20 && !PlayerEntity.isSleepTime(this.world.time || 0))) {
+                    this.wakeUp();
+                    return;
+                }
+            } else {
+                this.sleepTimer++;
+            }
+
+            this.rotationYawHead = this.rotationYaw;
+            this.followSleeping();
+            return;
+        }
+
         // Repeating the seat report while seated repairs one lost on the way.
         if (this === this.minecraft.player
             && (this.seat !== null || this.ridingEntity !== null)
@@ -555,6 +787,33 @@ export default class PlayerEntity extends EntityLiving {
         this.cameraPitch += (speedY - this.cameraPitch) * 0.8;
 
         this.updateLavaDamage();
+        this.updateAirSupply();
+    }
+
+    // Drowning: the air bar drains while the head is under water. When it runs
+    // out the player takes damage, then it refills to empty and drains again.
+    updateAirSupply() {
+        if (this !== this.minecraft.player || this.creative || this.spectator || this.isDead) {
+            return;
+        }
+
+        if (!this.isHeadInWater()) {
+            this.airSupply = this.maxAirSupply;
+            return;
+        }
+
+        if (this.airSupply > 0) {
+            this.airSupply--;
+            return;
+        }
+
+        this.airSupply--;
+        if (this.airSupply <= -20) {
+            this.airSupply = 0;
+            this.typeOfDeath = 'drowned';
+            this.damageEntitySimple(2);
+            this.minecraft.soundManager.playSoundMono('random.hit', 1.0, 1.0);
+        }
     }
 
     // Lava burns whoever swims in it, every ten ticks. This cannot live in
@@ -863,7 +1122,7 @@ export default class PlayerEntity extends EntityLiving {
                 } else if (this.wasOnGround !== this.onGround && !this.wasOnGround) {
                     if (this.fallDistance > 3) {
                         let damage = this.fallDistance - 3;
-                        this.damageEntitySimple(Math.abs(damage));
+                        this.damageEntitySimple(Math.abs(damage), false);
 
                         this.minecraft.soundManager.playSoundMono('random.hit', 1.0, 1.0);
 
@@ -1032,6 +1291,12 @@ export default class PlayerEntity extends EntityLiving {
                 moveStrafe = moveStrafe * 0.3;
                 moveForward = moveForward * 0.3;
             }
+
+            // Pre-1.9 blocking slows the player more than sneaking does.
+            if (this.blocking) {
+                moveStrafe = moveStrafe * 0.2;
+                moveForward = moveForward * 0.2;
+            }
         }
 
         this.moveForward = moveForward;
@@ -1071,6 +1336,10 @@ export default class PlayerEntity extends EntityLiving {
         // A limp player looks out from just above their body. That is standing
         // height while the body is still upright after the ragdoll toggle, and
         // sinks to the floor as the body falls over.
+        if (this.sleeping) {
+            return 2.0;
+        }
+
         const box = this.ragdollBody && this.ragdollBody.boundingBox;
         if (box) {
             return Math.max(0.2, Math.min(1.62, box.maxY - this.y + 0.12));
@@ -1134,6 +1403,7 @@ export default class PlayerEntity extends EntityLiving {
     die() {
         this.dismount();
         this.standUp();
+        this.wakeUp(false);
 
         if (this === this.minecraft.player) {
             // A limp body is not a death: stop following it before the corpse with
@@ -1159,8 +1429,17 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     respawn() {
+        // Leave the death camera before moving to the spawn point.
+        if (typeof this.minecraft.endPlayerRagdoll === 'function') {
+            this.minecraft.endPlayerRagdoll();
+        }
+
         this.health = 20;
         this.isDead = false;
+        this.airSupply = this.maxAirSupply;
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
         this.ragdollBody = null;
         this.seat = null;
         this.remoteSeat = null;

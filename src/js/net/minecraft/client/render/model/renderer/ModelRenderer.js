@@ -94,19 +94,24 @@ export default class ModelRenderer {
             return new Polygon(vertices, uStart, minV, uEnd, maxV, this.textureWidth, this.textureHeight);
         };
 
+        // A mirrored box is the left-right image of the normal one, so its +X
+        // side uses the -X texture strip and its -X side uses the +X strip.
+        const plusXMinU = mirror ? this.textureOffsetX : this.textureOffsetX + depth + width;
+        const minusXMinU = mirror ? this.textureOffsetX + depth + width : this.textureOffsetX;
+
         polygons[0] = createPolygon(
             [vertexBottom4, vertexBottom2, vertexTop3, vertexTop1],
-            this.textureOffsetX + depth + width,
+            plusXMinU,
             this.textureOffsetY + depth,
-            this.textureOffsetX + depth + width + depth,
+            plusXMinU + depth,
             this.textureOffsetY + depth + height
         );
 
         polygons[1] = createPolygon(
             [vertexBottom1, vertexBottom3, vertexTop2, vertexTop4],
-            this.textureOffsetX,
+            minusXMinU,
             this.textureOffsetY + depth,
-            this.textureOffsetX + depth,
+            minusXMinU + depth,
             this.textureOffsetY + depth + height
         );
 

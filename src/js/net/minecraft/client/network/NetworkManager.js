@@ -306,6 +306,12 @@ export default class NetworkManager {
                     && typeof entity.applyRemoteSeat === 'function') {
                     entity.applyRemoteSeat(payload.seat);
                 }
+            } else if (payload.type === 'blocking:state') {
+                const entity = this.minecraft?.world?.getEntityById?.(payload.eid);
+                if (entity && entity !== this.minecraft.player
+                    && typeof entity.applyRemoteBlocking === 'function') {
+                    entity.applyRemoteBlocking(payload.blocking === true);
+                }
             } else if (payload.type === 'cctv:state') {
                 this.minecraft?.cctvManager?.handleState(payload.camera);
             } else if (payload.type === 'dimension') {
@@ -343,6 +349,8 @@ export default class NetworkManager {
                     this.pendingPlayerState = payload;
                 }
             } else if (payload.type === 'respawn') {
+                // Leave the death camera and limp body before respawning.
+                this.minecraft?.endPlayerRagdoll?.();
                 const player = this.minecraft?.player;
                 if (player) {
                     this._applyPlayerState(player, payload);
@@ -352,6 +360,8 @@ export default class NetworkManager {
                 if (this.minecraft) {
                     this.minecraft.showLoadingScreen("Respawning...");
                 }
+            } else if (payload.type === 'placeRejected') {
+                this.minecraft?.restoreRejectedPlacement?.(payload.x, payload.y, payload.z);
             } else if (payload.type === 'inventory') {
                 const player = this.minecraft?.player;
                 if (player) {
@@ -435,7 +445,10 @@ export default class NetworkManager {
                 if (entity && entity.renderer) {
                     entity.renderer.hurtTimestamp = performance.now();
                     if (payload.damage) {
-                        entity.damageEntity(payload.damage, payload.attacker);
+                        entity.damageEntity(payload.damage, payload.attacker, true, payload.fromX, payload.fromZ);
+                    }
+                    if (typeof entity.applyKnockback === 'function' && payload.fromX !== undefined && payload.fromZ !== undefined) {
+                        entity.applyKnockback(payload.fromX, payload.fromZ, payload.knockback ?? 0.4);
                     }
                 }
             } else if (payload.type === 'cart:state' || payload.type === 'cart:remove'

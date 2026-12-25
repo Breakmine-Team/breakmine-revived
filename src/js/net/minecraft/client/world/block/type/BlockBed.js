@@ -2,6 +2,7 @@ import Block from "../Block.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import BlockRenderType from "../../../../util/BlockRenderType.js";
 
 export default class BlockBed extends Block {
 
@@ -52,6 +53,45 @@ export default class BlockBed extends Block {
             ? EnumCreativeInventoryTab.NOTLISTED
             : EnumCreativeInventoryTab.DECORATION;
         this.noFaceCull = true;
+        this.itemTextureInventory = 'bed_head_top';
+        this.bedFootId = BlockBed.FOOT_ID;
+        this.bedHeadId = BlockBed.HEAD_ID;
+    }
+
+    getRenderType() {
+        return BlockRenderType.ITEM;
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+
+        const player = world?.minecraft?.player;
+        if (!player || typeof player.sleepAt !== 'function') {
+            return false;
+        }
+
+        if (player.isDead || player.spectator) {
+            return false;
+        }
+
+        if (player.isSleeping?.() === true || player.isSitting?.() === true) {
+            return true;
+        }
+
+        const data = typeof world.getBlockDataAt === 'function'
+            ? world.getBlockDataAt(x, y, z) : 0;
+        const facing = data & 3;
+        const [dx, dz] = BlockBed.OFFSETS[facing];
+
+        const footX = this.isHead ? x - dx : x;
+        const footZ = this.isHead ? z - dz : z;
+
+        return player.sleepAt({
+            y, facing, footX, footZ,
+            blockId: this.id
+        }) === true;
     }
 
     isSolid() {
@@ -96,7 +136,12 @@ export default class BlockBed extends Block {
         return super.shouldRenderFace(world, x, y, z, face, prefetchedTypeId);
     }
 
-    getTextureForFace(face, data = 0) {
+    getTextureForFace(face, data = 0, x, y, z, world) {
+        // An item, a dropped bed or the held one draws as a flat bed icon.
+        if (!world || data === undefined || world.getBlockAt(x, y, z) !== this.id) {
+            return 'bed_head_top';
+        }
+
         const isHead = this.isHead;
         const top = isHead ? "bed_head_top" : "bed_feet_top";
         const side = isHead ? "bed_head_side" : "bed_feet_side";

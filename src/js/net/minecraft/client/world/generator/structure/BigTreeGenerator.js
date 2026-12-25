@@ -2,11 +2,22 @@ import Generator from "../Generator.js";
 import {BlockRegistry} from "../../block/BlockRegistry.js";
 import Block from "../../block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
+import BlockLog from "../../block/type/BlockLog.js";
+import BlockLogBark from "../../block/type/BlockLogBark.js";
 
 export default class BigTreeGenerator extends Generator {
 
-    constructor(world, seed) {
+    constructor(world, seed, woodType = "oak") {
         super(world, seed);
+
+        this.woodType = woodType;
+        if (woodType === 'oak') {
+            this.logBlock = BlockRegistry.LOG;
+            this.leaveBlock = BlockRegistry.LEAVE;
+        } else {
+            this.logBlock = BlockRegistry[`${woodType.toUpperCase()}_LOG`] || BlockRegistry.LOG;
+            this.leaveBlock = BlockRegistry[`${woodType.toUpperCase()}_LEAVES`] || BlockRegistry.LEAVE;
+        }
 
         this.heightLimit = 0;
         this.heightAttenuation = 0.617;
@@ -22,7 +33,24 @@ export default class BigTreeGenerator extends Generator {
         this.nodes = [];
     }
 
+    hasNearbyTrunk(x, y, z) {
+        for (let dx = -2; dx <= 2; dx++) {
+            for (let dz = -2; dz <= 2; dz++) {
+                for (let dy = -4; dy <= 8; dy++) {
+                    const typeId = this.world.getBlockAt(x + dx, y + dy, z + dz);
+                    if (typeId === 0) continue;
+                    const block = Block.getById(typeId);
+                    if (block instanceof BlockLog || block instanceof BlockLogBark) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     generateAtBlock(x, y, z) {
+        if (this.hasNearbyTrunk(x, y, z)) return false;
         let seed = this.random.nextLong();
         this.random.setSeed(seed);
 
@@ -110,7 +138,7 @@ export default class BigTreeGenerator extends Generator {
             coords[heightIndex] = Math.floor(minCoords[heightIndex] + indexBlock * height);
 
             let typeId = this.world.getBlockAt(coords[0], coords[1], coords[2]);
-            if (typeId !== 0 && typeId !== BlockRegistry.LEAVE.getId()) {
+            if (typeId !== 0 && typeId !== this.leaveBlock.getId()) {
                 break;
             }
 
@@ -232,7 +260,7 @@ export default class BigTreeGenerator extends Generator {
     generateLeafNode(x, y, z) {
         for (let startY = y; startY < y + this.offsetY; startY++) {
             let size = this.leafSize(startY - y);
-            this.generateNodeByType(x, startY, z, size, 1, BlockRegistry.LEAVE.getId());
+            this.generateNodeByType(x, startY, z, size, 1, this.leaveBlock.getId());
         }
     }
 
@@ -264,7 +292,7 @@ export default class BigTreeGenerator extends Generator {
                     coords[typeIndex2] = origin[typeIndex2] + radius;
 
                     let typeAt = this.world.getBlockAt(coords[0], coords[1], coords[2]);
-                    if (typeAt !== 0 && typeAt !== BlockRegistry.LEAVE.getId() && !this.isPlant(typeAt)) {
+                    if (typeAt !== 0 && typeAt !== this.leaveBlock.getId() && !this.isPlant(typeAt)) {
                         radius++;
                     } else {
                         this.world.setBlockAt(coords[0], coords[1], coords[2], typeId);
@@ -302,7 +330,7 @@ export default class BigTreeGenerator extends Generator {
         let coordsMin = [x, minY, z];
         let coordsMax = [x, maxY, z];
 
-        let logTypeId = BlockRegistry.LOG.getId();
+        let logTypeId = this.logBlock.getId();
         this.setBlocks(coordsMin, coordsMax, logTypeId);
 
         if (this.trunkSize === 2) {
@@ -368,7 +396,7 @@ export default class BigTreeGenerator extends Generator {
 
             let y = minCoords[1] - this.coords[1];
             if (this.leafNodeNeedsBase(y)) {
-                this.setBlocks(minCoords, maxCoords, BlockRegistry.LOG.getId());
+                this.setBlocks(minCoords, maxCoords, this.logBlock.getId());
             }
         }
     }

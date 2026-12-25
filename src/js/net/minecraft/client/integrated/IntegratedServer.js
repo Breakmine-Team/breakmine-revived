@@ -113,6 +113,13 @@ export function getIntegratedServerName() {
     return integrated.serverName;
 }
 
+// Stop or resume the integrated server tick loop. The server keeps ticking
+// while another player is online, so a pause only freezes a solo world.
+export function setIntegratedPaused(paused) {
+    if (!worker) return;
+    worker.postMessage({ type: 'pause', paused: !!paused });
+}
+
 
 
 

@@ -32,6 +32,11 @@ export default class IngameOverlay extends Gui {
         this.textureHeart = minecraft.resources['gui/full.png'];
         this.textureHeartHalf = minecraft.resources['gui/half.png'];
         this.textureHeartEmpty = minecraft.resources['gui/container.png'];
+        this.textureArmor = minecraft.resources['gui/armor_full.png'];
+        this.textureArmorHalf = minecraft.resources['gui/armor_half.png'];
+        this.textureArmorEmpty = minecraft.resources['gui/armor_empty.png'];
+        this.textureAir = minecraft.resources['gui/air.png'];
+        this.textureAirBursting = minecraft.resources['gui/air_bursting.png'];
 
         this.ticksRendered = 0;
 
@@ -106,7 +111,15 @@ export default class IngameOverlay extends Gui {
         }
 
         if (!this.minecraft.player.creative && !this.minecraft.player.spectator && !cameraView) {
-            this.renderHealth(stack, this.window.width / 2 - 91, this.window.height - 22 - 9)
+            const healthY = this.window.height - 22 - 9;
+            this.renderHealth(stack, this.window.width / 2 - 91, healthY)
+            const armorPoints = this.minecraft.player.getArmorPoints?.() || 0;
+            if (armorPoints > 0) {
+                this.renderArmor(stack, this.window.width / 2 - 91, healthY - 9, armorPoints);
+            }
+            if (this.minecraft.player.airSupply < this.minecraft.player.maxAirSupply) {
+                this.renderAirBubbles(stack, this.window.width / 2 + 91, healthY);
+            }
         }
 
         this.renderStatusText(stack);
@@ -410,19 +423,20 @@ export default class IngameOverlay extends Gui {
         const health = this.minecraft.player.health;
         const size = 9;
         const maxHearts = 10;
-        const fullHearts = Math.floor(health / 2);
+        const halfHearts = Math.max(0, Math.min(maxHearts * 2,
+            Math.floor(Number.isFinite(health) ? health : 0)));
+        const fullHearts = Math.floor(halfHearts / 2);
+        const hasHalfHeart = halfHearts % 2 === 1;
     
         for (let i = 0; i < maxHearts; i++) {
-            this.drawSprite(stack, this.textureHeartEmpty, 0, 0, size, size, x + i * size, y, size, size);
+            this.drawSprite(stack, this.textureHeartEmpty, 0, 0, size, size, x + i * (size - 1), y, size, size);
         }
     
         for (let i = 0; i < fullHearts; i++) {
-            this.drawSprite(stack, this.textureHeart, 0, 0, size, size, x + i * size, y, size, size);
+            this.drawSprite(stack, this.textureHeart, 0, 0, size, size, x + i * (size - 1), y, size, size);
         }
     
-        const fractionalHealth = health % 1;
-    
-        if (fractionalHealth > 0 && fractionalHealth <= 0.5) {
+        if (hasHalfHeart) {
             const halfHeartPosition = fullHearts;
             this.drawSprite(
                 stack,
@@ -431,11 +445,57 @@ export default class IngameOverlay extends Gui {
                 0,
                 size,
                 size,
-                x + halfHeartPosition * size,
+                x + halfHeartPosition * (size - 1),
                 y,
                 size,
                 size
             );
+        }
+    }
+
+    renderArmor(stack, x, y, points) {
+        const size = 9;
+        const maxIcons = 10;
+        const clamped = Math.min(20, Math.max(0, points));
+        const fullIcons = Math.floor(clamped / 2);
+
+        for (let i = 0; i < maxIcons; i++) {
+            this.drawSprite(stack, this.textureArmorEmpty, 0, 0, size, size, x + i * (size - 1), y, size, size);
+        }
+        for (let i = 0; i < fullIcons; i++) {
+            this.drawSprite(stack, this.textureArmor, 0, 0, size, size, x + i * (size - 1), y, size, size);
+        }
+        if (clamped % 2 === 1 && fullIcons < maxIcons) {
+            this.drawSprite(stack, this.textureArmorHalf, 0, 0, size, size, x + fullIcons * (size - 1), y, size, size);
+        }
+    }
+
+    renderAirBubblesOld(stack, x, y) {
+        const player = this.minecraft.player;
+        const maxAir = Math.max(1, player.maxAirSupply || 300);
+        const air = Math.max(0, player.airSupply || 0);
+        const bubbles = Math.max(0, Math.min(10, Math.ceil(air * 10 / maxAir)));
+        const size = 9;
+
+        for (let i = 0; i < bubbles; i++) {
+            const bx = x + 181 - i * size;
+            const popping = i === 0 && (player.airSupply || 0) < 0;
+            const texture = popping ? this.textureAirBursting : this.textureAir;
+            if (texture) {
+                this.drawSprite(stack, texture, 0, 0, size, size, bx, y, size, size);
+                continue;
+            }
+        }
+    }
+
+    renderAirBubbles(stack, x, y, points) {
+        const size = 9;
+        const maxIcons = 10;
+        const clamped = Math.min(20, Math.max(0, points));
+        const fullIcons = Math.floor(clamped / 2);
+
+        for (let i = 0; i < maxIcons; i++) {
+            this.drawSprite(stack, this.textureAir, 0, 0, size, size, x - i * (size - 1) - size, y, size, size);
         }
     }
 
@@ -581,7 +641,7 @@ export default class IngameOverlay extends Gui {
                 let typeId = itemStack.getType();
                 let block = Block.getById(typeId);
                 if (block !== null) {
-                    this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness);
+                    this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness, this.minecraft.world, itemStack);
                 }
 
             }

@@ -10,6 +10,7 @@ export default class TranslucentMeshBatcher {
         this.uvs = new Float32Array(this.maxVertices * 2);
         this.normals = new Float32Array(this.maxVertices * 3);
         this.waters = new Float32Array(this.maxVertices);
+        this.liquids = new Float32Array(this.maxVertices);
         this.tileRects = new Float32Array(this.maxVertices * 4);
         this.indices = new Uint32Array(this.maxIndices);
         this.sortedIndices = new Uint32Array(this.maxIndices);
@@ -27,6 +28,7 @@ export default class TranslucentMeshBatcher {
         // Water shading is driven by these: a flag that opts a vertex into the
         // ripple/reflection code and the atlas rect it has to stay inside.
         this.geometry.setAttribute('aWater', new THREE.BufferAttribute(this.waters, 1).setUsage(THREE.DynamicDrawUsage));
+        this.geometry.setAttribute('aLiquid', new THREE.BufferAttribute(this.liquids, 1).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('aTileRect', new THREE.BufferAttribute(this.tileRects, 4).setUsage(THREE.DynamicDrawUsage));
 
         this.indexAttribute = new THREE.BufferAttribute(this.indices, 1).setUsage(THREE.DynamicDrawUsage);
@@ -213,6 +215,16 @@ export default class TranslucentMeshBatcher {
             }
         } else {
             this.waters.fill(0, vOffset, vOffset + vertexCount);
+        }
+
+        let liquidAttr = geo.getAttribute('aLiquid');
+        if (liquidAttr) {
+            const liquidArray = TranslucentMeshBatcher.rawArray(liquidAttr);
+            for (let i = 0; i < vertexCount; i++) {
+                this.liquids[vOffset + i] = liquidArray ? liquidArray[i] : liquidAttr.getX(i);
+            }
+        } else {
+            this.liquids.fill(0, vOffset, vOffset + vertexCount);
         }
 
         let rectAttr = geo.getAttribute('aTileRect');
@@ -418,6 +430,11 @@ export default class TranslucentMeshBatcher {
         waterAttr.updateRange.offset = 0;
         waterAttr.updateRange.count = this.currentVertex;
         waterAttr.needsUpdate = true;
+
+        let liquidAttr = this.geometry.getAttribute('aLiquid');
+        liquidAttr.updateRange.offset = 0;
+        liquidAttr.updateRange.count = this.currentVertex;
+        liquidAttr.needsUpdate = true;
 
         let rectAttr = this.geometry.getAttribute('aTileRect');
         rectAttr.updateRange.offset = 0;

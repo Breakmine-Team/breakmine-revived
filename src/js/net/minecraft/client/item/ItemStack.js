@@ -1,8 +1,11 @@
 export default class ItemStack {
 
-    constructor(typeId = 0, count = 1) {
+    constructor(typeId = 0, count = 1, color = null) {
         this.typeId = typeId === null ? 0 : typeId;
         this.count = count;
+        // Per-stack tint, used by dyed leather armor. Null means the item's
+        // own default color.
+        this.color = color === undefined ? null : color;
     }
 
     getType() {
@@ -17,6 +20,18 @@ export default class ItemStack {
         this.count = count;
     }
 
+    getColor() {
+        return this.color;
+    }
+
+    setColor(color) {
+        this.color = color === undefined ? null : color;
+    }
+
+    hasColor() {
+        return this.color !== null && this.color !== undefined;
+    }
+
     isEmpty() {
         return this.typeId === 0 || this.count <= 0;
     }
@@ -27,12 +42,13 @@ export default class ItemStack {
 
     split(count) {
         if (count >= this.count) {
-            let stack = new ItemStack(this.typeId, this.count);
+            let stack = new ItemStack(this.typeId, this.count, this.color);
             this.count = 0;
             this.typeId = 0;
+            this.color = null;
             return stack;
         } else {
-            let stack = new ItemStack(this.typeId, count);
+            let stack = new ItemStack(this.typeId, count, this.color);
             this.count -= count;
             return stack;
         }
@@ -47,6 +63,7 @@ export default class ItemStack {
         if (this.count <= 0) {
             this.count = 0;
             this.typeId = 0;
+            this.color = null;
         }
     }
 
@@ -58,10 +75,10 @@ export default class ItemStack {
         if (other === null || other === undefined) {
             return this.typeId === 0;
         }
-        return this.typeId === other.typeId;
+        return this.typeId === other.typeId && this.color === other.color;
     }
 
     copy() {
-        return new ItemStack(this.typeId, this.count);
+        return new ItemStack(this.typeId, this.count, this.color);
     }
 }

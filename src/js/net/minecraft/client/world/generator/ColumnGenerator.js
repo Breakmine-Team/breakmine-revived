@@ -78,6 +78,13 @@ class PopulateWorldStub {
         this.targetZ = 0;
         this.worldType = "normal";
         this.seedLong = null;
+        // Blocks placed by earlier populate calls in this 3x3 pass, even in
+        // neighbouring chunks, so a tree can see trees placed before it.
+        this.placed = new Map();
+    }
+
+    clearPlaced() {
+        this.placed.clear();
     }
 
     // Neighbouring columns are the unpopulated base terrain, exactly like the
@@ -88,6 +95,11 @@ class PopulateWorldStub {
 
     getBlockAt(x, y, z) {
         if (y < 0 || y >= 256) return 0;
+        const key = x + "," + y + "," + z;
+        if (this.placed.has(key)) return this.placed.get(key);
+        if ((x >> 4) === this.targetX && (z >> 4) === this.targetZ) {
+            return this.blocks[(y << 8) | ((z & 15) << 4) | (x & 15)];
+        }
         const blocks = this.baseBlocks(x, z);
         if (!blocks) return 0;
         return blocks[(y << 8) | ((z & 15) << 4) | (x & 15)];
@@ -95,6 +107,7 @@ class PopulateWorldStub {
 
     setBlockAt(x, y, z, typeId) {
         if (y < 0 || y >= 256) return;
+        this.placed.set(x + "," + y + "," + z, typeId);
         if ((x >> 4) !== this.targetX || (z >> 4) !== this.targetZ) return;
         this.blocks[(y << 8) | ((z & 15) << 4) | (x & 15)] = typeId;
     }
@@ -177,6 +190,7 @@ export function generateColumnBlocks(worldType, seedText, chunkX, chunkZ) {
     populateStub.seedLong = seedLong;
     populateGenerator.world = populateStub;
 
+    populateStub.clearPlaced();
     for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
             populateGenerator.populateChunk(chunkX + dx, chunkZ + dz);

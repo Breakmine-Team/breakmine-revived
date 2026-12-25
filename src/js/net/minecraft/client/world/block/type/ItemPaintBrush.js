@@ -69,6 +69,21 @@ export default class ItemPaintBrush extends Item {
             return;
         }
 
+        // Paint changes the block, so mods that intercept block actions must be
+        // able to cancel it before the color is applied.
+        if (minecraft && typeof minecraft.emitBlockAction === 'function') {
+            const interactAction = minecraft.emitBlockAction('interact', targetX, targetY, targetZ, {
+                world: world,
+                currentBlockId: this.id,
+                face: typeof minecraft.getFaceValue === 'function' ? minecraft.getFaceValue(hitFace) : null,
+                metadata: typeof world.getBlockDataAt === 'function' ? world.getBlockDataAt(targetX, targetY, targetZ) : 0,
+                offGrid: !!world.isFieldLocalWorld
+            });
+            if (interactAction && interactAction.canceled) {
+                return;
+            }
+        }
+
         world.setBlockTint(targetX, targetY, targetZ, this.colorIndex);
 
         // A contraption owns its cells, so the color is kept on the cell and

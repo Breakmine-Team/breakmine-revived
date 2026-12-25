@@ -1,4 +1,6 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
+import Block from "../world/block/Block.js";
+import { getLiquidBlockHeight } from "./LiquidMeshHelper.js";
 
 const RAIN_RADIUS = 3;              // 7x7 block footprint centred on the player
 const DROPS_PER_COLUMN = 10;
@@ -60,6 +62,13 @@ export default class WeatherRenderer {
         this.geometry.setIndex(new THREE.BufferAttribute(this.indices, 1));
 
         this.texture = minecraft.getThreeTexture('misc/rain.png');
+        if (this.texture) {
+            // Keep rain pixels sharp instead of blurring and blending the edges.
+            this.texture.magFilter = THREE.NearestFilter;
+            this.texture.minFilter = THREE.NearestFilter;
+            this.texture.generateMipmaps = false;
+            this.texture.needsUpdate = true;
+        }
 
         this.material = new THREE.MeshBasicMaterial({
             map: this.texture || null,
@@ -113,6 +122,15 @@ export default class WeatherRenderer {
                 const blockY = (layer << 4) + y;
                 if (world.isSolidBlockAt(x, blockY, z)) {
                     return blockY + 1;
+                }
+                // Rain stops on a liquid surface, so no drop draws inside water.
+                const typeId = world.getBlockAt(x, blockY, z);
+                if (typeId !== 0) {
+                    const block = Block.getById(typeId);
+                    if (block && typeof block.isLiquid === 'function' && block.isLiquid()) {
+                        const height = getLiquidBlockHeight(world, x, blockY, z, typeId);
+                        return blockY + (height > 0 ? height : 1);
+                    }
                 }
             }
         }
@@ -193,7 +211,12 @@ export default class WeatherRenderer {
         }
 
         const strength = world.rainStrength || 0;
-        const visible = strength > 0.01 && world.worldType !== "hellish";
+        let visible = strength > 0.01 && world.worldType !== "hellish";
+        // Under water the rain is hidden instead of showing up in the water.
+        if (visible && (this.minecraft.worldRenderer?.isCameraInsideLiquid?.()
+            || this.minecraft.player?.isHeadInWater?.())) {
+            visible = false;
+        }
         this.mesh.visible = visible;
 
         if (!visible) {

@@ -5,6 +5,7 @@ import GuiPlayerTexture from "../screens/container/GuiPlayerTexture.js";
 import MathHelper from "../../../util/MathHelper.js";
 import * as AuthLib from "../../network/AuthLib.js";
 import { createCapeGeometry } from "../../render/CapeGeometry.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../render/model/ArmorModel.js";
 
 export default class GuiPlayerPreview {
 
@@ -45,6 +46,9 @@ export default class GuiPlayerPreview {
         this.capeTexture = null;
         this.capeUsername = null;
         this.baseYaw = 0;
+
+        this.armorMeshes = [];
+        this.lastArmorSignature = null;
     }
 
     init(skinImage = null) {
@@ -95,6 +99,8 @@ export default class GuiPlayerPreview {
             this.scene.add(this.modelGroup);
             this.modelReady = true;
             this.lastRenderTime = -Infinity;
+            this.armorMeshes = [];
+            this.lastArmorSignature = null;
 
             this.modelOffsetY = this.measureSilhouetteOffset();
         } catch (e) {
@@ -365,6 +371,13 @@ export default class GuiPlayerPreview {
         // Rendering the preview is a second WebGL pass every frame. Cap it at
         // 30 Hz and reuse the previous frame in between: the menu redraws the
         // 2D canvas anyway, so the blit below still runs every frame.
+        const inventory = this.minecraft?.player?.inventory;
+        const armorSignature = getArmorSignature(inventory);
+        if (armorSignature !== this.lastArmorSignature) {
+            this.lastArmorSignature = armorSignature;
+            attachArmor(this.model, inventory, 1, this.armorMeshes, this.minecraft);
+        }
+
         const now = performance.now();
         if (now - this.lastRenderTime >= GuiPlayerPreview.FRAME_INTERVAL_MS) {
             this.lastRenderTime = now;
@@ -417,6 +430,8 @@ export default class GuiPlayerPreview {
         }
 
         this.clearCape();
+        clearArmor(this.armorMeshes);
+        this.lastArmorSignature = null;
         this.modelGroup.clear();
         this.playerMeshes = [];
         this.scene = null;

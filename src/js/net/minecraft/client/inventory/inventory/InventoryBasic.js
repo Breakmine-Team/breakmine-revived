@@ -14,7 +14,11 @@ export default class InventoryBasic extends Inventory {
             if (!item || item.isEmpty()) {
                 return { typeId: 0, count: 0 };
             }
-            return { typeId: item.getType(), count: item.getCount() };
+            const state = { typeId: item.getType(), count: item.getCount() };
+            if (typeof item.getColor === 'function' && item.getColor() !== null && item.getColor() !== undefined) {
+                state.color = item.getColor();
+            }
+            return state;
         };
 
         return {
@@ -32,7 +36,7 @@ export default class InventoryBasic extends Inventory {
         const size = Number(state.size || items.length || 0);
         this.items = new Array(size).fill(null).map((_, index) => {
             const slot = items[index];
-            return new ItemStack(slot?.typeId || 0, slot?.count || 0);
+            return new ItemStack(slot?.typeId || 0, slot?.count || 0, slot?.color ?? null);
         });
 
         for (const key of Object.keys(state)) {

@@ -31,6 +31,16 @@ export default class ContainerCreative extends Container {
         }
 
         this.survivalSlots = [];
+        const armorSlot = (index, x, y, armorSlot) => new Slot(playerInventory, index, x, y, stack => {
+            const item = Block.getById(stack.getType());
+            return !!item && item.armorSlot === armorSlot;
+        });
+        // Armor and offhand slots around the player preview on the survival tab.
+        this.survivalSlots.push(armorSlot(36, 54, 6, 'helmet'));
+        this.survivalSlots.push(armorSlot(37, 108, 6, 'chestplate'));
+        this.survivalSlots.push(armorSlot(38, 54, 33, 'leggings'));
+        this.survivalSlots.push(armorSlot(39, 108, 33, 'boots'));
+        this.survivalSlots.push(new Slot(playerInventory, 40, 35, 20));
         for (let y = 0; y < 3; ++y) {
             for (let x = 0; x < 9; ++x) {
                 this.survivalSlots.push(new Slot(playerInventory, 9 + y * 9 + x, 9 + x * 18, 54 + y * 18));

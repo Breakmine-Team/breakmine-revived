@@ -16,6 +16,8 @@ export default class ModelPlayer extends ModelBase {
         this.hasItemInHand = false;
         this.isSneaking = false;
         this.isSitting = false;
+        this.isBlocking = false;
+        this.isSleeping = false;
 
         let width = 64;
         let height = 32;
@@ -119,6 +121,15 @@ export default class ModelPlayer extends ModelBase {
             this.rightArm.rotateAngleX = this.rightArm.rotateAngleX * 0.5 - (Math.PI / 10);
         }
 
+        if (this.isBlocking) {
+            this.rightArm.rotateAngleX = -1.35;
+            this.rightArm.rotateAngleY = 0.55;
+            this.rightArm.rotateAngleZ = -0.35;
+            this.leftArm.rotateAngleX = -0.95;
+            this.leftArm.rotateAngleY = -0.35;
+            this.leftArm.rotateAngleZ = 0.25;
+        }
+
         if (this.swingProgress > -9990.0) {
             let swingProgress = this.swingProgress;
 
@@ -183,6 +194,20 @@ export default class ModelPlayer extends ModelBase {
             this.body.rotateAngleX = 0.1;
 
             stack.translateY(-ModelPlayer.SEATED_LIFT);
+        }
+
+        if (this.isSleeping) {
+            // Lying flat on a bed with the limbs straight.
+            this.rightLeg.rotateAngleX = 0.0;
+            this.leftLeg.rotateAngleX = 0.0;
+            this.rightLeg.rotateAngleY = 0.0;
+            this.leftLeg.rotateAngleY = 0.0;
+            this.rightArm.rotateAngleX = 0.0;
+            this.leftArm.rotateAngleX = 0.0;
+            this.rightArm.rotateAngleZ = 0.0;
+            this.leftArm.rotateAngleZ = 0.0;
+            this.body.rotateAngleX = 0.0;
+            stack.rotateX(-Math.PI / 2);
         }
 
         this.rightArm.rotateAngleZ += Math.cos(timeAlive * 0.09) * 0.05 + 0.05;

@@ -253,11 +253,64 @@ export default class EntityLiving extends Entity {
         this.targetYaw = yaw; 
     }
 
-    damageEntitySimple(amount) {
+    isBlocking() {
+        return false;
+    }
+
+    // Sword blocking halves blockable damage (pre-1.9), after the armor check.
+    // Fall damage is not blockable.
+    applyArmorReduction(amount, blockable = true) {
+        if (blockable && this.isBlocking()) {
+            amount *= 0.5;
+        }
+        if (typeof this.getArmorPoints !== 'function') {
+            return amount;
+        }
+        const points = Math.min(20, this.getArmorPoints() || 0);
+        if (points <= 0) {
+            return amount;
+        }
+        return amount * (1 - points / 25);
+    }
+
+    // Shove this entity away from the point (fromX, fromZ). The engine moves
+    // bodies by negative horizontal motion, so the push is subtracted.
+    applyKnockback(fromX, fromZ, strength = 0.4) {
+        if (!Number.isFinite(fromX) || !Number.isFinite(fromZ)) {
+            return;
+        }
+        const dx = this.x - fromX;
+        const dz = this.z - fromZ;
+        const distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance < 1e-4) {
+            return;
+        }
+        const push = Math.max(0, Number(strength) || 0);
+        if (push <= 0) {
+            return;
+        }
+        this.motionX -= (dx / distance) * push;
+        this.motionZ -= (dz / distance) * push;
+        this.motionY = Math.max(this.motionY, 0.36 * Math.min(1, push / 0.4));
+    }
+
+    playHurtSound(damage) {
+        if (!(damage > 0) || this === this.minecraft?.player) {
+            return;
+        }
+        const soundManager = this.minecraft?.soundManager;
+        if (soundManager && typeof soundManager.playSound === 'function') {
+            soundManager.playSound('random.classic_hurt', this.x, this.y + 0.5, this.z, 1.0, 1.0);
+        }
+    }
+
+    damageEntitySimple(amount, blockable = true) {
         if (this.isDead) {
             return;
         }
-        this.health -= amount;
+        const damage = this.applyArmorReduction(amount, blockable);
+        this.health -= damage;
+        this.playHurtSound(damage);
         this.hurtTime = 10;
         if (this.renderer) {
             this.renderer.hurtTimestamp = performance.now();
@@ -274,11 +327,13 @@ export default class EntityLiving extends Entity {
         }
     }
 
-    damageEntity(amount, attackerName) {
+    damageEntity(amount, attackerName, blockable = true) {
         if (this.isDead) {
             return;
         }
-        this.health -= amount;
+        const damage = this.applyArmorReduction(amount, blockable);
+        this.health -= damage;
+        this.playHurtSound(damage);
         this.hurtTime = 10;
         if (this.renderer) {
             this.renderer.hurtTimestamp = performance.now();

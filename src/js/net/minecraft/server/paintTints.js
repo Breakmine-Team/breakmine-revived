@@ -75,6 +75,17 @@ function setPaintTint(x, y, z, color, dimension = 0) {
     return { dimension: dim, x: px, y: py, z: pz, color: index };
 }
 
+function getPaintTint(x, y, z, dimension = 0) {
+    const px = toXZ(x);
+    const py = toY(y);
+    const pz = toXZ(z);
+    const dim = toDimension(dimension);
+    if (px === null || py === null || pz === null || dim === null) {
+        return 0;
+    }
+    return tints.get(key(dim, px, py, pz)) || 0;
+}
+
 function clearPaintTint(x, y, z, dimension = 0) {
     return tints.delete(key(dimension, x, y, z));
 }
@@ -141,6 +152,7 @@ function savePaintTints(worldDir) {
 
 export {
     setPaintTint,
+    getPaintTint,
     clearPaintTint,
     hasPaintTints,
     listPaintTints,

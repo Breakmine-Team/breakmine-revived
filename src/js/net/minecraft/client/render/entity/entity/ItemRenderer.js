@@ -53,8 +53,8 @@ export default class ItemRenderer extends EntityRenderer {
             if (this.mesh) {
                 this.geometry = this.mesh.geometry;
                 this.mesh.position.set(0, 0.2, 0);
-                this.mesh.renderOrder = 10000;
-                this.mesh.material.depthWrite = false;
+                this.mesh.material.depthTest = true;
+                this.mesh.material.depthWrite = true;
             }
         } else {
             this.group.visible = false;

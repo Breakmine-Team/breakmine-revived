@@ -6,6 +6,7 @@ import BlockRenderType from "../../../../util/BlockRenderType.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Tessellator from "../../Tessellator.js";
 import * as AuthLib from "../../../network/AuthLib.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../model/ArmorModel.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 const skinLoadVersions = new Map();
@@ -38,6 +39,8 @@ export default class PlayerRenderer extends EntityRenderer {
         this.heldItemTextureName = null;
         this.firstPersonGroup = new THREE.Object3D();
         this.worldRenderer.overlay.add(this.firstPersonGroup);
+
+        this.armorMeshes = [];
 
         this.nametagGroup = new THREE.Object3D();
         this.nametagSprite = null;
@@ -187,6 +190,8 @@ export default class PlayerRenderer extends EntityRenderer {
 
         if (firstPerson && hasItem && isSelf) {
             super.rebuild(entity);
+            // No armor on the hand that is shown in first person.
+            clearArmor(this.armorMeshes);
 
             this.firstPersonGroup.clear();
             let itemGroup = new THREE.Object3D();
@@ -208,6 +213,21 @@ export default class PlayerRenderer extends EntityRenderer {
         } else {
             this.tessellator.bindTexture(this.getTextureForEntity(entity));
             super.rebuild(entity);
+            clearArmor(this.armorMeshes);
+
+            // Clone the bare arm before the armor goes on, so the first-person
+            // hand does not show the armor sleeve.
+            this.firstPersonGroup.clear();
+            this.handModel = this.model.rightArm.clone();
+            this.firstPersonGroup.add(this.handModel.bone);
+
+            let handMesh = this.handModel.bone.children[0];
+            if (handMesh) {
+                handMesh.material = this.tessellator.unlitMaterial.clone();
+                handMesh.material.depthTest = false;
+            }
+
+            attachArmor(this.model, entity.inventory, entity.getEntityBrightness?.() ?? 1, this.armorMeshes, this.worldRenderer.minecraft);
 
             if (hasItem) {
                 let block = Block.getById(itemId);
@@ -217,9 +237,8 @@ export default class PlayerRenderer extends EntityRenderer {
 
                     if (group.children.length > 0) {
                         let itemMesh = group.children[group.children.length - 1];
-                        itemMesh.material.depthTest = false;
-                        itemMesh.material.depthWrite = false;
-                        itemMesh.renderOrder = 1;
+                        itemMesh.material.depthTest = true;
+                        itemMesh.material.depthWrite = true;
 
                         this.heldItemMesh = itemMesh;
                         this.heldItemTextureName = block.getRenderType() === BlockRenderType.ITEM
@@ -229,7 +248,10 @@ export default class PlayerRenderer extends EntityRenderer {
                         // Sprites are drawn white, so a tinted item (a spawn
                         // egg, grass) needs the block's tint here as well.
                         if (this.heldItemTextureName !== null) {
-                            const tint = block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                            const stackColor = typeof itemStack.getColor === 'function' ? itemStack.getColor() : null;
+                            const tint = stackColor !== null && stackColor !== undefined
+                                ? stackColor
+                                : block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
                             if (tint !== 0xffffff) {
                                 itemMesh.material.color?.setHex(tint);
                             }
@@ -238,13 +260,34 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
             }
 
-            this.firstPersonGroup.clear();
-            this.handModel = this.model.rightArm.clone();
-            this.firstPersonGroup.add(this.handModel.bone);
+            const offhandStack = entity.inventory.getItemInSlot(40);
+            if (offhandStack && !offhandStack.isEmpty()) {
+                const offBlock = Block.getById(offhandStack.getType());
+                if (offBlock !== null) {
+                    let offGroup = this.model.leftArm.bone;
+                    this.worldRenderer.blockRenderer.renderBlockInHandThirdPerson(offGroup, offBlock, entity.getEntityBrightness());
 
-            let mesh = this.handModel.bone.children[0];
-            mesh.material = this.tessellator.unlitMaterial.clone();
-            mesh.material.depthTest = false;
+                    if (offGroup.children.length > 0) {
+                        let offMesh = offGroup.children[offGroup.children.length - 1];
+                        offMesh.material.depthTest = true;
+                        offMesh.material.depthWrite = true;
+
+                        if (offBlock.getRenderType() === BlockRenderType.ITEM) {
+                            const offTextureName = this.worldRenderer.blockRenderer.getHeldItemTextureName(offBlock, entity);
+                            if (offTextureName !== null) {
+                                const stackColor = typeof offhandStack.getColor === 'function' ? offhandStack.getColor() : null;
+                                const tint = stackColor !== null && stackColor !== undefined
+                                    ? stackColor
+                                    : offBlock.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                                if (tint !== 0xffffff) {
+                                    offMesh.material.color?.setHex(tint);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
         }
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
@@ -341,6 +384,8 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.hasItemInHand = !entity.inventory.getItemInSelectedSlot().isEmpty();
         this.model.isSneaking = entity.isSneaking();
         this.model.isSitting = typeof entity.isSitting === 'function' && entity.isSitting() === true;
+        this.model.isSleeping = typeof entity.isSleeping === 'function' && entity.isSleeping() === true;
+        this.model.isBlocking = typeof entity.isBlocking === 'function' && entity.isBlocking() === true;
 
         if (entity !== this.worldRenderer.minecraft.player) {
             this.firstPersonGroup.visible = false;
@@ -438,6 +483,9 @@ export default class PlayerRenderer extends EntityRenderer {
         meta.firstPerson = firstPerson;
         meta.slim = this.getSlimSkinState(entity);
         meta.itemInHand = firstPerson ? this.worldRenderer.itemToRender : entity.inventory.getItemInSelectedSlot();
+        const offhand = entity.inventory.getItemInSlot(40);
+        meta.offhand = offhand && !offhand.isEmpty() ? offhand.getType() : 0;
+        meta.armor = getArmorSignature(entity.inventory);
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
         if (capeService?.getVersion) {

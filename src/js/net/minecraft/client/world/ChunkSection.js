@@ -1,5 +1,6 @@
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import createChunkMeshWorld from "./ChunkMeshWorld.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 
 const FACE_SOLID_INDEX = {
@@ -182,6 +183,11 @@ export default class ChunkSection {
             };
         }
 
+        // Face culling, ambient occlusion and light read the cells around each
+        // block many times, so the section and its border are read once into
+        // flat arrays and every lookup below reads those instead.
+        const meshWorld = createChunkMeshWorld(this, this.world);
+
         const animationTick = ChunkSection.animationTick();
         const overlays = typeof this.world.getOffGridFields === "function"
             ? this.world.getOffGridFields()
@@ -221,7 +227,7 @@ export default class ChunkSection {
 
                     const translucent = block.isTranslucent();
                     const rotation = renderer.blockRenderer.getBlockRotation(
-                        this.world, block, absoluteX, absoluteY, absoluteZ, animationTick
+                        meshWorld, block, absoluteX, absoluteY, absoluteZ, animationTick
                     );
 
                     if (rotation !== null) {
@@ -230,10 +236,10 @@ export default class ChunkSection {
                             block,
                             translucent,
                             staticParts: renderer.blockRenderer.getStaticParts(
-                                block, this.world, absoluteX, absoluteY, absoluteZ
+                                block, meshWorld, absoluteX, absoluteY, absoluteZ
                             ),
                             groups: renderer.blockRenderer.getRotatingGroups(
-                                block, this.world, absoluteX, absoluteY, absoluteZ
+                                block, meshWorld, absoluteX, absoluteY, absoluteZ
                             )
                         };
                         (translucent ? translucentRotating : opaqueRotating).push(entry);
@@ -256,7 +262,7 @@ export default class ChunkSection {
                     const absoluteY = sectionY + blockData.y;
                     const absoluteZ = sectionZ + blockData.z;
                     renderer.blockRenderer.renderParts(
-                        this.world, blockData.staticParts,
+                        meshWorld, blockData.staticParts,
                         absoluteX, absoluteY, absoluteZ, false, true, blockData.block, ambientOcclusion
                     );
                 }
@@ -289,7 +295,7 @@ export default class ChunkSection {
                 const absoluteZ = sectionZ + blockData.z;
 
                 renderer.blockRenderer.renderBlock(
-                    this.world, blockData.block, ambientOcclusion,
+                    meshWorld, blockData.block, ambientOcclusion,
                     absoluteX, absoluteY, absoluteZ, null
                 );
             }
@@ -305,7 +311,7 @@ export default class ChunkSection {
                 let meshes = [];
                 for (let i = 0; i < partGroups.length; i++) {
                     const mesh = renderer.blockRenderer.buildRotatingMesh(
-                        this.world, blockData.block, ambientOcclusion,
+                        meshWorld, blockData.block, ambientOcclusion,
                         absoluteX, absoluteY, absoluteZ, isTranslucentRenderPhase, partGroups[i],
                         groups !== null ? i : -1
                     );
@@ -323,7 +329,7 @@ export default class ChunkSection {
                         );
                     }
                     renderer.blockRenderer.renderBlock(
-                        this.world, blockData.block, ambientOcclusion,
+                        meshWorld, blockData.block, ambientOcclusion,
                         absoluteX, absoluteY, absoluteZ
                     );
                     continue;

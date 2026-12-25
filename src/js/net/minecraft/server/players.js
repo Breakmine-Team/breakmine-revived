@@ -32,10 +32,14 @@ function normalizeItem(item) {
         return { typeId: 0, count: 0 };
     }
 
-    return {
+    const normalized = {
         typeId: item.typeId ?? 0,
         count: item.count ?? 0
     };
+    if (Number.isInteger(item.color)) {
+        normalized.color = item.color & 0xffffff;
+    }
+    return normalized;
 }
 
 function normalizeInventoryState(inventory) {
@@ -56,7 +60,7 @@ function normalizeInventoryState(inventory) {
     }
 
     const items = Array.isArray(inventory.items) ? inventory.items.map(normalizeItem) : [];
-    while (items.length < 36) {
+    while (items.length < 41) {
         items.push({ typeId: 0, count: 0 });
     }
 

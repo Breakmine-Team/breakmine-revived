@@ -14,6 +14,16 @@ export default class ContainerSurvival extends Container {
         this.minecraft = player.minecraft;
         let playerInventory = player.inventory;
 
+        const armorSlot = (index, x, y, armorSlot) => new Slot(playerInventory, index, x, y, stack => {
+            const item = Block.getById(stack.getType());
+            return !!item && item.armorSlot === armorSlot;
+        });
+        this.addSlot(armorSlot(36, 8, 8, 'helmet'));
+        this.addSlot(armorSlot(37, 8, 26, 'chestplate'));
+        this.addSlot(armorSlot(38, 8, 44, 'leggings'));
+        this.addSlot(armorSlot(39, 8, 62, 'boots'));
+        this.addSlot(new Slot(playerInventory, 40, 77, 62));
+
         let offset = 46;
         this.addSlot(new Slot(playerInventory, offset + 0, 100 - 12 + 10, 26 - 8)); 
         this.addSlot(new Slot(playerInventory, offset + 1, 100 + 6 + 10, 26 - 8));  

@@ -284,7 +284,7 @@ export default class GuiMainMenu extends GuiScreen {
         const isSinglefile = typeof process !== 'undefined' && process.env && process.env.SINGLEFILE_BUILD === 'true' ||
                              window.location.protocol === 'file:';
         if (isSinglefile) {
-            this.drawRightString(stack, "Play at breakmine.com!", this.width - 2, 26, 0xFFFFFFff);
+            this.drawRightString(stack, "Play at breakmine.com!", this.width - 2, 26, 0x00000000, false);
         }
 
         //const discordText = "Join Discord";
@@ -292,18 +292,18 @@ export default class GuiMainMenu extends GuiScreen {
         //const discordMouseOver = mouseX > this.width - 2 - this.discordLinkWidth && mouseY > this.height - 31 && mouseY < this.height - 21;
         //this.drawRightString(stack, discordText, this.width - 2, this.height - 30, discordMouseOver ? 0x5865F2ff : 0xFFFFFFff);
 
-        this.drawRightString(stack, "Built on " + Minecraft.TIMESTAMP, this.width - 2, this.height - 20, 0xFFFFFFff);
+        this.drawRightString(stack, "Built on " + Minecraft.TIMESTAMP, this.width - 2, this.height - 20, 0x00000000, false);
 
-        this.drawString(stack, "Breakmine " + Minecraft.VERSION, 2, this.height - 10, 0xFFFFFFff);
+        this.drawString(stack, "Breakmine " + Minecraft.VERSION, 2, this.height - 10, 0x00000000, false);
 
-        this.drawString(stack, "Patchwork " + Version.PATCHWORK_VERSION, 2, this.height - 20, 0xFFFFFFff);
+        this.drawString(stack, "Patchwork " + Version.PATCHWORK_VERSION, 2, this.height - 20, 0x00000000, false);
 
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
-        this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF00FFFF : 0xFFFFFFff);
+        this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF0000FF : 0x00000000, false);
         
         // Beta-quality software warning
-        this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0x00000000, false);
-        this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0x00000000, false);
+        this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0xFFFFFFff, true);
+        this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0xFFFFFFff, true);
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
 

@@ -263,6 +263,12 @@ export default class Block {
         return 0xffffff;
     }
 
+    // When true, the tint from getColor() only goes on the grayscale parts of
+    // the block texture. Colored pixels keep their own color.
+    tintExcludesColor() {
+        return false;
+    }
+
     getParticleColor(world, x, y, z) {
         return this.getColor(world, x, y, z, this.getParticleTextureFace());
     }
@@ -482,6 +488,130 @@ export default class Block {
 
     onMouseButton(world, x, y, z, button) {
         return false;
+    }
+
+    // Click face as a direction number: 0 bottom, 1 top, 2 north, 3 south,
+    // 4 west, 5 east. Accepts a number or an EnumBlockFace.
+    static faceDirection(face) {
+        if (typeof face === "number") return face;
+        if (!face) return 0;
+        if (face.y === 1) return 1;
+        if (face.y === -1) return 0;
+        if (face.z === -1) return 2;
+        if (face.z === 1) return 3;
+        if (face.x === -1) return 4;
+        if (face.x === 1) return 5;
+        return 0;
+    }
+
+    // Collision boxes (in world coordinates) of `block` placed at x,y,z.
+    // They use the placement metadata and the block's own shape, so a slab's
+    // empty half or the gap under a stair does not count. A door bottom also
+    // includes its top half in the cell above.
+    static getPlacedCollisionBoxes(world, block, x, y, z, face, yaw = 0, dataOverride = null) {
+        if (!block || !world) return [];
+
+        const direction = Block.faceDirection(face);
+        let data = 0;
+        if (dataOverride !== null && dataOverride !== undefined) {
+            data = dataOverride;
+        } else if (typeof block.getPlacementMetadata === "function") {
+            data = block.getPlacementMetadata(world, x, y, z, direction, yaw);
+            if (typeof data !== "number" || !Number.isFinite(data)) {
+                const directions = [EnumBlockFace.BOTTOM, EnumBlockFace.TOP, EnumBlockFace.NORTH, EnumBlockFace.SOUTH, EnumBlockFace.WEST, EnumBlockFace.EAST];
+                data = block.getPlacementMetadata(world, x, y, z, directions[direction] ?? EnumBlockFace.TOP, yaw);
+            }
+            if (typeof data !== "number" || !Number.isFinite(data)) {
+                data = 0;
+            }
+        }
+        data &= 15;
+
+        const cells = new Map();
+        const key = (cx, cy, cz) => cx + "," + cy + "," + cz;
+        cells.set(key(x, y, z), { x, y, z, id: block.id, data });
+
+        if (block.id === block.doorBottomId && block.doorTopId !== undefined) {
+            cells.set(key(x, y + 1, z), { x, y: y + 1, z, id: block.doorTopId, data });
+        }
+
+        const shapeWorld = Block.createShapeWorld(world, cells);
+        const boxes = [];
+        for (const cell of cells.values()) {
+            Block.addCellCollisionBoxes(block, shapeWorld, cell, boxes);
+        }
+        return boxes;
+    }
+
+    // A light view of `world` that shows `cells` instead of the real blocks
+    // there, so a block shape can read the metadata it is about to get.
+    static createShapeWorld(world, cells) {
+        const getCell = (x, y, z) => cells.get(x + "," + y + "," + z);
+        const getBlockAt = (x, y, z) => {
+            const cell = getCell(x, y, z);
+            return cell ? cell.id : world.getBlockAt(x, y, z);
+        };
+        const getBlockDataAt = (x, y, z) => {
+            const cell = getCell(x, y, z);
+            return cell ? cell.data : world.getBlockDataAt(x, y, z);
+        };
+        const overrides = {
+            getBlockAt,
+            getBlockDataAt,
+            getBlockAtFace: (x, y, z, face) => getBlockAt(x + face.x, y + face.y, z + face.z),
+            isSolidBlockAt: (x, y, z) => {
+                const id = getBlockAt(x, y, z);
+                const other = id ? Block.getById(id) : null;
+                return other !== null && !other.multipart && other.isSolid();
+            }
+        };
+        return new Proxy(world, {
+            get(target, prop) {
+                if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
+                    return overrides[prop];
+                }
+                const value = target[prop];
+                return typeof value === "function" ? value.bind(target) : value;
+            }
+        });
+    }
+
+    static addCellCollisionBoxes(block, world, cell, boxes) {
+        const { x, y, z } = cell;
+        const toWorld = (bb) => new BoundingBox(
+            x + bb.minX, y + bb.minY, z + bb.minZ,
+            x + bb.maxX, y + bb.maxY, z + bb.maxZ
+        );
+
+        if (block.multipart && block.usesMultipartShape()) {
+            const multipart = block.getMultipart(world, x, y, z);
+            if (Array.isArray(multipart) && multipart.length > 0) {
+                for (const part of multipart) {
+                    const bb = Block.getPartBoundingBox(part);
+                    if (bb) boxes.push(toWorld(bb));
+                }
+                return;
+            }
+        }
+
+        if (block.isLiquid()) return;
+
+        const collision = typeof block.getCollisionBoundingBoxFor === "function"
+            ? block.getCollisionBoundingBoxFor(world, x, y, z, null)
+            : block.getCollisionBoundingBox(world, x, y, z);
+        if (collision) {
+            boxes.push(toWorld(collision));
+            return;
+        }
+
+        if (block.isSolid()) {
+            boxes.push(new BoundingBox(x, y, z, x + 1, y + 1, z + 1));
+            return;
+        }
+
+        if (block.isHalf(world, x, y, z)) {
+            boxes.push(new BoundingBox(x, y, z, x + 1, y + 0.5, z + 1));
+        }
     }
 
     static getById(typeId) {

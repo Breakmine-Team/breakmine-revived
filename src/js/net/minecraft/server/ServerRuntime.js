@@ -1,7 +1,7 @@
-import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
+import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, setWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
 import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
-import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment } from './handlers.js';
+import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment, emitServerBlockAction } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
 import { tickMobSpawning } from './mobs.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
@@ -12,7 +12,7 @@ import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
 import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll, isRagdollReportSuppressed } from './ragdolls.js';
 import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
-import { setPaintTint, listPaintTints } from './paintTints.js';
+import { setPaintTint, getPaintTint, listPaintTints } from './paintTints.js';
 import Rope from '../util/Rope.js';
 import { addRope, getRope, removeRope, listRopes } from './ropes.js';
 import { storeCart, getCart, removeCart, listCarts } from './carts.js';
@@ -27,6 +27,7 @@ let autosaveInterval = null;
 let playerSaveInterval = null;
 let latencyInterval = null;
 let started = false;
+let paused = false;
 let lastWeatherVersion = -1;
 
 const MAX_CAPE_DATA_URL_LENGTH = 512 * 1024;
@@ -58,10 +59,34 @@ function sendPaintTints(target) {
 function handlePaintMessage(player, payload) {
     if (!player || player.eid == null) return;
 
+    const x = Math.trunc(Number(payload.x));
+    const y = Math.trunc(Number(payload.y));
+    const z = Math.trunc(Number(payload.z));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+
     // The server decides which dimension the painter is in; a client cannot
     // paint a cell of another dimension by sending its own number.
     const dimension = player.dimension ?? 0;
-    const entry = setPaintTint(payload.x, payload.y, payload.z, payload.color, dimension);
+
+    // Paint changes the block, so server mods that intercept block actions
+    // must be able to cancel it. The client already showed the color locally,
+    // so send the real color back when the action is canceled.
+    const interactAction = emitServerBlockAction('interact', player, x, y, z, { face: null });
+    if (interactAction.canceled) {
+        if (player.ws && player.ws.readyState === 1) {
+            player.ws.send(JSON.stringify({
+                type: 'paint',
+                dimension: dimension,
+                x: x,
+                y: y,
+                z: z,
+                color: getPaintTint(x, y, z, dimension)
+            }));
+        }
+        return;
+    }
+
+    const entry = setPaintTint(x, y, z, payload.color, dimension);
     if (entry === null) return;
 
     broadcastPaint(entry);
@@ -224,6 +249,33 @@ function sendSeatStates(target) {
     for (const peer of getPlayers().values()) {
         if (peer.eid == null || peer.eid === target.eid) continue;
         if (peer.seat) target.ws.send(seatStateMessage(peer));
+    }
+}
+
+// Sword blocking is also simulated by the player's own client. The server only
+// passes on whether they hold a block, so other clients draw the block pose.
+function blockingStateMessage(player) {
+    return JSON.stringify({type: 'blocking:state', eid: player.eid, blocking: player.blocking === true});
+}
+
+function handleBlockingState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    player.blocking = payload.blocking === true;
+
+    const message = blockingStateMessage(player);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendBlockingStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const peer of getPlayers().values()) {
+        if (peer.eid == null || peer.eid === target.eid) continue;
+        if (peer.blocking === true) target.ws.send(blockingStateMessage(peer));
     }
 }
 
@@ -709,11 +761,18 @@ function probeLatency(player) {
 
 
 
+// Pause only the world tick. The server keeps ticking while more than one
+// player is online, so a shared world never freezes for the others.
+export function setServerPaused(value) {
+    paused = value === true;
+}
+
 export function initServer() {
     if (started) {
         return;
     }
     started = true;
+    paused = false;
 
     const currentWorld = config.requestedServer || loadCurrentWorld();
     config.reload(currentWorld);
@@ -726,6 +785,9 @@ export function initServer() {
     serverWorld.seedScheduledTicks(getSubChunkStore());
 
     tickInterval = setInterval(() => {
+        if (paused && getPlayerCount() <= 1) {
+            return;
+        }
         try {
             setActiveDimension(0);
             serverWorld.onTick();
@@ -798,7 +860,10 @@ export function onConnection(ws, req) {
         isSneaking: false,
 
         // What everyone else draws this player sitting with, or null.
-        seat: null
+        seat: null,
+
+        // True while the player holds a sword block, for the pose on other clients.
+        blocking: false
     };
 
     const handleMessage = (message, isBinary) => {
@@ -864,6 +929,10 @@ export function onConnection(ws, req) {
                 handleSeatState(player, payload);
             } else if (payload && payload.type === 'seat:request') {
                 sendSeatStates(player);
+            } else if (payload && payload.type === 'blocking:state') {
+                handleBlockingState(player, payload);
+            } else if (payload && payload.type === 'blocking:request') {
+                sendBlockingStates(player);
             } else if (payload && payload.type === 'cart:state') {
                 handleCartState(player, payload);
             } else if (payload && payload.type === 'cart:remove') {
@@ -935,13 +1004,22 @@ export function onConnection(ws, req) {
                 savePlayerData(player);
             } else if (payload && payload.type === 'respawn' && player) {
                 respawnPlayer(player);
+            } else if (payload && payload.type === 'sleep' && player) {
+                const wakeTime = Number(payload.time);
+                if (Number.isFinite(wakeTime)) {
+                    const wrapped = ((Math.floor(wakeTime) % 24000) + 24000) % 24000;
+                    setWorldTime(wrapped, player.dimension ?? 0);
+                }
             } else if (payload && payload.type === 'attack' && player) {
                 const targetId = payload.target;
                 const damage = payload.damage || 2;
                 const attacker = player.username;
                 if (targetId != null) {
                     const players = getPlayers();
-                    const hurtPacket = JSON.stringify({ type: 'hurt', eid: targetId, damage, attacker });
+                    const hurtPacket = JSON.stringify({
+                        type: 'hurt', eid: targetId, damage, attacker,
+                        fromX: payload.fromX, fromZ: payload.fromZ, knockback: payload.knockback
+                    });
                     for (const [eid, p] of players) {
                         if (eid !== player.eid && p.ws.readyState === 1) {
                             p.ws.send(hurtPacket);
@@ -994,6 +1072,7 @@ export function stopServer() {
         return;
     }
     started = false;
+    paused = false;
 
     if (tickInterval !== null) clearInterval(tickInterval);
     if (autosaveInterval !== null) clearInterval(autosaveInterval);

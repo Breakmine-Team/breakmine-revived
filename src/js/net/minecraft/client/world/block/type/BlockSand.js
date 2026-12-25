@@ -6,9 +6,10 @@ export default class BlockSand extends Block {
 
     static FALL_DURATION_MS = 120;
 
-    constructor(id, textureSlotId) {
+    constructor(id, textureSlotId, textureName = "sand", displayName = "Sand") {
         super(id, textureSlotId);
-        this.description = "Sand";
+        this.textureName = textureName;
+        this.description = displayName;
         this.hardness = 0.5;
 
         this.sound = Block.sounds.sand;
@@ -20,7 +21,7 @@ export default class BlockSand extends Block {
     }
 
     getTextureForFace(face) {
-        return 'sand';
+        return this.textureName;
     }
 
     // Drops to the first solid block below. Local worlds animate it, servers

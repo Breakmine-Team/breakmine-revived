@@ -7,7 +7,7 @@
 import { Buffer } from '../../../../../../libraries/buffer.js';
 import { readLongBE } from '../../server/binary.js';
 import fs from '../fs/ServerFs.js';
-import { initServer, onConnection, stopServer } from '../../server/ServerRuntime.js';
+import { initServer, onConnection, stopServer, setServerPaused } from '../../server/ServerRuntime.js';
 import * as serverWorld from '../../server/world.js';
 import * as serverPlayers from '../../server/players.js';
 import * as serverEntities from '../../server/entities.js';
@@ -332,6 +332,10 @@ async function handleMessage(msg) {
                 stopServerInternal();
                 await new Promise((resolve) => setTimeout(resolve, 30));
                 post({ type: 'ack', reqId: msg.reqId });
+                break;
+
+            case 'pause':
+                setServerPaused(msg.paused === true);
                 break;
 
             case 'listWorlds':

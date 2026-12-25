@@ -6,6 +6,7 @@ import GuiScreen from "../../GuiScreen.js";
 import GuiTextField from "../../widgets/GuiTextField.js";
 import Block from "../../../world/block/Block.js";
 import { BlockRegistry } from "../../../world/block/BlockRegistry.js";
+import GuiPlayerPreview from "../../widgets/GuiPlayerPreview.js";
 
 export default class GuiContainerCreative extends GuiContainer {
 
@@ -53,6 +54,7 @@ export default class GuiContainerCreative extends GuiContainer {
         this.tabsPerPage = 7;
         this.selectedTabIndex = 1;
         this.allTabs = [];
+        this.playerPreview = null;
 
         GuiContainerCreative.loadBookmarks();
     }
@@ -79,6 +81,13 @@ export default class GuiContainerCreative extends GuiContainer {
         this.buttonList.push(this.searchField);
 
         this.loadAllTabs();
+
+        if (this.playerPreview) {
+            this.playerPreview.dispose();
+        }
+        this.playerPreview = new GuiPlayerPreview(this.minecraft);
+        this.playerPreview.setBaseYaw(22);
+        this.playerPreview.init();
 
         const itemCount = this.container.itemList.length;
         const visibleRows = 5; 
@@ -152,6 +161,22 @@ export default class GuiContainerCreative extends GuiContainer {
             return {destX, sourceX: 156};
         }
         return {destX, sourceX: 26};
+    }
+
+    drawScreen(stack, mouseX, mouseY, partialTicks) {
+        super.drawScreen(stack, mouseX, mouseY, partialTicks);
+
+        if (this.isSurvivalTab() && this.playerPreview?.modelReady) {
+            this.playerPreview.draw(stack, this.x + 74, this.y + 7, mouseX, mouseY, partialTicks, 0.5);
+        }
+    }
+
+    onClose() {
+        if (this.playerPreview) {
+            this.playerPreview.dispose();
+            this.playerPreview = null;
+        }
+        super.onClose();
     }
 
     mouseClicked(mouseX, mouseY, button) {

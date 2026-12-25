@@ -18,6 +18,8 @@ import SignTextRenderer from "./SignTextRenderer.js";
 import WeatherRenderer from "./WeatherRenderer.js";
 import BlockAnimationRenderer from "./BlockAnimationRenderer.js";
 import RopeRenderer from "./RopeRenderer.js";
+import ShaderPackManager from "./shader/ShaderPackManager.js";
+import { getLiquidBlockHeight } from "./LiquidMeshHelper.js";
 
 
 
@@ -179,6 +181,8 @@ export default class WorldRenderer {
 
         this.camera = new THREE.PerspectiveCamera(0, 1, 0.001, 1000);
         this.camera.rotation.order = 'ZYX';
+        this.deathZoom = 0;
+        this.lastOrientTime = 0;
         this.camera.up = new THREE.Vector3(0, 0, 1);
 
         this.frustum = new THREE.Frustum();
@@ -270,6 +274,8 @@ export default class WorldRenderer {
 
         this.blockRenderer = new BlockRenderer(this);
 
+        this.shaderPackManager = new ShaderPackManager(this);
+
         this.blockAnimationRenderer = new BlockAnimationRenderer(minecraft);
         this.scene.add(this.blockAnimationRenderer.group);
         
@@ -292,6 +298,7 @@ export default class WorldRenderer {
         this.prevEquippedProgress = 0;
         this.itemToRender = new ItemStack(0, 0);
         this.firstPersonItemRenderer = new FirstPersonItemRenderer(this);
+        this.offhandItemRenderer = new FirstPersonItemRenderer(this, true);
 
         this.prevFogBrightness = 0;
         this.fogBrightness = 0;
@@ -404,10 +411,13 @@ export default class WorldRenderer {
             alphaTest: 0.1,
             side: THREE.DoubleSide
         });
-        this.blockBreakMesh = new THREE.Mesh(this.blockBreakGeometry, this.blockBreakMaterial);
+        // A group of boxes, one for each bounding box of the block being
+        // mined, so non-cube shapes show damage on every part.
+        this.blockBreakMesh = new THREE.Group();
         this.blockBreakMesh.visible = false;
         this.blockBreakMesh.frustumCulled = false;
         this.blockBreakMesh.renderOrder = 10000;
+        this.blockBreakMeshBoxesKey = null;
         this.overlay.add(this.blockBreakMesh);
 
         this.translucentMaterial = new THREE.MeshBasicMaterial({
@@ -493,6 +503,9 @@ export default class WorldRenderer {
         }
         
         this.rebuildAll();
+
+        // Re-apply the shaderpack chosen in Options once the renderer is ready.
+        await this.shaderPackManager.restore();
     }
 
     
@@ -508,6 +521,14 @@ export default class WorldRenderer {
         // Water needs this frame's camera transform, so place it first.
         this.orientCamera(partialTicks);
         this.updateWaterUniforms();
+
+        // When a shaderpack is active the world is drawn into its render
+        // target first, then its final program presents the frame. This runs
+        // after the camera is placed, so the uniforms match this frame.
+        const shaderPipeline = this.shaderPackManager?.getActivePipeline?.() || null;
+        if (shaderPipeline) {
+            shaderPipeline.begin(this.webRenderer);
+        }
 
         let player = this.minecraft.player;
         let cameraChunkX = Math.floor(player.x) >> 4;
@@ -618,39 +639,43 @@ export default class WorldRenderer {
 
         this.translucentBatcher.clear();
 
-        for (let [index, chunk] of this.minecraft.world.getChunkProvider().getChunks()) {
-            if (!chunk.group.visible) continue;
-            
-            for (let y in chunk.sections) {
-                let section = chunk.sections[y];
-                if (!section.group.visible || section.isEmpty()) continue;
+        // A shaderpack draws its own water and translucent blocks, so those
+        // meshes stay in the scene instead of going through the batcher.
+        if (!shaderPipeline) {
+            for (let [index, chunk] of this.minecraft.world.getChunkProvider().getChunks()) {
+                if (!chunk.group.visible) continue;
 
-                // Sections kept visible only so they keep casting shadows are
-                // off-screen; batching them would just draw hidden geometry.
-                if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
-                
-                for (let child of section.group.children) {
-                    if (child.isMesh && child.userData.isTranslucent) {
-                        this.translucentBatcher.addMesh(child);
-                        child.visible = false; 
+                for (let y in chunk.sections) {
+                    let section = chunk.sections[y];
+                    if (!section.group.visible || section.isEmpty()) continue;
+
+                    // Sections kept visible only so they keep casting shadows are
+                    // off-screen; batching them would just draw hidden geometry.
+                    if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
+
+                    for (let child of section.group.children) {
+                        if (child.isMesh && child.userData.isTranslucent) {
+                            this.translucentBatcher.addMesh(child);
+                            child.visible = false;
+                        }
                     }
                 }
             }
-        }
 
-        const world = this.minecraft.world;
-        for (const field of world ? world.getOffGridFields() : []) {
-            for (const region of field.regions.values()) {
-                // Regions outside the visible chunks are hidden before this
-                // pass, so their translucent meshes are not batched either.
-                if (region.group.visible === false) {
-                    continue;
-                }
+            const world = this.minecraft.world;
+            for (const field of world ? world.getOffGridFields() : []) {
+                for (const region of field.regions.values()) {
+                    // Regions outside the visible chunks are hidden before this
+                    // pass, so their translucent meshes are not batched either.
+                    if (region.group.visible === false) {
+                        continue;
+                    }
 
-                for (const child of region.group.children) {
-                    if (child.isMesh && child.userData.isTranslucent) {
-                        this.translucentBatcher.addMesh(child);
-                        child.visible = false;
+                    for (const child of region.group.children) {
+                        if (child.isMesh && child.userData.isTranslucent) {
+                            this.translucentBatcher.addMesh(child);
+                            child.visible = false;
+                        }
                     }
                 }
             }
@@ -674,6 +699,10 @@ export default class WorldRenderer {
 
         this.weatherRenderer.update();
 
+        // The pack's shadow map must match this frame's visible chunks, so it
+        // is built after the chunk pass and just before the scene is drawn.
+        shaderPipeline?.prepareShadowMap?.();
+
         this.webRenderer.render(this.scene, this.camera);
         this.restoreOffGridFields(offGridFields);
 
@@ -681,6 +710,11 @@ export default class WorldRenderer {
         this.webRenderer.render(this.overlay, this.camera);
 
         this.firstPersonItemRenderer.render(this.webRenderer);
+        this.offhandItemRenderer.render(this.webRenderer);
+
+        if (shaderPipeline) {
+            shaderPipeline.end(this.webRenderer, partialTicks);
+        }
 
         this.emitRenderHook('afterRender', { partialTicks });
     }
@@ -1004,9 +1038,31 @@ export default class WorldRenderer {
             z = cctvView.z;
         }
 
+        // A limp body moves the camera to the body itself so the view follows
+        // the ragdoll instead of the spot where the player stood.
+        const followBody = player.ragdollBody;
+        if (followBody && followBody.boundingBox && !cctvView) {
+            const box = followBody.boundingBox;
+            x = (box.minX + box.maxX) * 0.5;
+            y = (box.minY + box.maxY) * 0.5 + 0.4;
+            z = (box.minZ + box.maxZ) * 0.5;
+        }
+
+        const now = performance.now();
+        const elapsed = this.lastOrientTime > 0
+            ? Math.min(0.1, (now - this.lastOrientTime) / 1000)
+            : 0;
+        this.lastOrientTime = now;
+
         let mode = cctvView ? 0 : this.minecraft.settings.thirdPersonView;
         if (mode !== 0) {
-            let distance = WorldRenderer.THIRD_PERSON_DISTANCE;
+            if (player.isDead && followBody && !cctvView) {
+                this.deathZoom = Math.min(6, this.deathZoom + elapsed * 3);
+            } else {
+                this.deathZoom = 0;
+            }
+
+            let distance = WorldRenderer.THIRD_PERSON_DISTANCE + this.deathZoom;
             let frontView = mode === 2;
 
             let vector = player.getVectorForRotation(pitch, yaw);
@@ -1052,6 +1108,16 @@ export default class WorldRenderer {
         stack.rotation.z = 0;
 
         stack.position.set(x, y, z);
+
+        // Taking damage tilts and shakes the view for a moment.
+        const hurtProgress = Math.max(0, player.hurtTime - partialTicks) / 10;
+        if (hurtProgress > 0) {
+            const intensity = hurtProgress * hurtProgress;
+            const phase = hurtProgress * 32;
+            stack.rotation.z = Math.sin(phase) * intensity * 0.05;
+            stack.rotation.x += Math.sin(phase * 0.5) * intensity * 0.02;
+            stack.position.y += Math.sin(phase * 2) * intensity * 0.02;
+        }
 
         // A seated player is not walking, and the bob would keep replaying the
         // last step's amplitude, which reads as a per-frame camera shake.
@@ -1393,7 +1459,9 @@ export default class WorldRenderer {
         // and culled sections would stop casting shadows into the view. Keep
         // them visible in that case and let three cull each mesh per pass: the
         // main camera drops them, the shadow camera keeps what it can see.
-        const frustumCull = !this.shadowsEnabled;
+        // A shaderpack draws its own shadow map, so it needs the same rule.
+        const shaderPackActive = !!this.shaderPackManager?.getActivePipeline?.();
+        const frustumCull = !(this.shadowsEnabled || shaderPackActive);
 
         for (let [index, chunk] of world.getChunkProvider().getChunks()) {
             let distanceX = Math.abs(cameraChunkX - chunk.x);
@@ -1641,6 +1709,7 @@ export default class WorldRenderer {
         waterUniforms.uWaterReflectivity.value = Number.isFinite(reflectivity) ? reflectivity : 0.4;
         waterUniforms.uWaterWaviness.value = Number.isFinite(waviness) ? waviness : 0.5;
         this.camera.getWorldPosition(waterUniforms.uWaterCameraPos.value);
+        waterUniforms.uWaterInside.value = this.isCameraInsideLiquid() ? 1 : 0;
 
         // backgroundColor is the horizon colour the sky is cleared with, already
         // blended for time of day and weather, which is what water should mirror.
@@ -1649,7 +1718,33 @@ export default class WorldRenderer {
         }
     }
 
-    
+    // True while the camera sits in a liquid block and below its surface. The
+    // liquid shader then draws the inner faces of the liquid.
+    isCameraInsideLiquid() {
+        const world = this.minecraft?.world;
+        const pos = waterUniforms.uWaterCameraPos.value;
+        if (!world || !pos) return false;
+
+        const x = Math.floor(pos.x);
+        const y = Math.floor(pos.y);
+        const z = Math.floor(pos.z);
+        const id = world.getBlockAt(x, y, z);
+        if (id === 0) return false;
+
+        const block = Block.getById(id);
+        if (!block || typeof block.isLiquid !== "function" || !block.isLiquid()) return false;
+
+        let surfaceY = y + 1;
+        for (let cy = y; cy < y + 64; cy++) {
+            if (world.getBlockAt(x, cy, z) !== id) break;
+            if (world.getBlockAt(x, cy + 1, z) === id) continue;
+            surfaceY = cy + Math.max(0, getLiquidBlockHeight(world, x, cy, z, id));
+            break;
+        }
+
+        return pos.y < surfaceY;
+    }
+
     updateShadowBias(sunHeight) {
         this.shadowSunHeight = sunHeight;
 
@@ -1812,9 +1907,13 @@ export default class WorldRenderer {
         let stack = player.renderer.firstPersonGroup;
         stack.visible = false;
         this.firstPersonItemRenderer.cameraGroup.visible = false;
+        this.offhandItemRenderer.cameraGroup.visible = false;
 
         // A limp player holds no arm or item up in front of the camera.
         if (player.ragdollBody) return;
+
+        // A sleeping player lies in bed with no hand in front of the view.
+        if (player.isSleeping?.() === true) return;
 
         if (this.minecraft.cctvManager?.isViewing()) return;
 
@@ -1871,13 +1970,15 @@ export default class WorldRenderer {
             stack.scale.y *= 0.4;
             stack.scale.z *= 0.4;
 
+            const heldBlock = Block.getById(this.itemToRender.getType());
+            const swingType = heldBlock?.toolType === 'knife' ? 'stab' : 'whack';
             this.firstPersonItemRenderer.update(
                 this.itemToRender,
                 player.getEntityBrightness(),
                 equipProgress,
                 swingProgress,
                 partialTicks,
-                { hand: 'main_hand', animation: { type: 'whack' } }
+                { hand: 'main_hand', animation: { type: swingType } }
             );
         } else {
             this.translate(stack, -xOffset * 0.3, yOffset * 0.4, -zOffset * 0.4);
@@ -1894,6 +1995,17 @@ export default class WorldRenderer {
             this.translate(stack, 5.6, 0.0, 0.0);
 
             player.renderer.renderRightHand(player, partialTicks);
+        }
+
+        const offhandStack = player.inventory.getItemInSlot(40);
+        if (offhandStack && !offhandStack.isEmpty()) {
+            this.offhandItemRenderer.update(
+                offhandStack,
+                player.getEntityBrightness(),
+                equipProgress,
+                0,
+                partialTicks
+            );
         }
     }
 
@@ -2107,8 +2219,11 @@ export default class WorldRenderer {
             let cellBounds = field.cellWorldBounds(x, y, z);
             if (cellBounds && cellBounds.intersects(player.boundingBox)) return;
         } else {
-            let placedBoundingBox = new BoundingBox(x, y, z, x + 1, y + 1, z + 1);
-            if (placedBoundingBox.intersects(player.boundingBox)) return;
+            let placedBoxes = Block.getPlacedCollisionBoxes(
+                world, block, x, y, z,
+                hitResult.face, player.rotationYaw
+            );
+            if (placedBoxes.some(box => box.intersects(player.boundingBox))) return;
         }
 
         let prevTypeId = queryWorld.getBlockAt(x, y, z);
@@ -2541,17 +2656,45 @@ export default class WorldRenderer {
             this.blockBreakMaterial.map.needsUpdate = true;
         }
 
-        let width = 1.01;
-        let height = 1.01;
-        let depth = 1.01;
+        let world = this.minecraft.world;
+        let boxes = world.getBlockCollisionBoxesAt(x, y, z);
+        if (boxes.length === 0) {
+            let bbox = block.getBoundingBox(world, x, y, z);
+            if (bbox) {
+                boxes = [{ minX: x + bbox.minX, minY: y + bbox.minY, minZ: z + bbox.minZ,
+                    maxX: x + bbox.maxX, maxY: y + bbox.maxY, maxZ: z + bbox.maxZ }];
+            }
+        }
 
-        this.blockBreakMesh.scale.set(width, height, depth);
-        this.blockBreakMesh.position.set(
-            x + 0.5,
-            y + 0.5,
-            z + 0.5
-        );
-        this.blockBreakMesh.visible = true;
+        let boxesKey = `${x},${y},${z},${typeId}:` + boxes.map(box =>
+            `${box.minX},${box.minY},${box.minZ},${box.maxX},${box.maxY},${box.maxZ}`
+        ).join(';');
+        if (this.blockBreakMeshBoxesKey !== boxesKey) {
+            this.blockBreakMeshBoxesKey = boxesKey;
+            for (let i = this.blockBreakMesh.children.length - 1; i >= 0; i--) {
+                let child = this.blockBreakMesh.children[i];
+                this.blockBreakMesh.remove(child);
+                child.geometry?.dispose();
+            }
+            for (let box of boxes) {
+                let width = box.maxX - box.minX;
+                let height = box.maxY - box.minY;
+                let depth = box.maxZ - box.minZ;
+                if (width <= 0 || height <= 0 || depth <= 0) continue;
+                let geometry = new THREE.BoxGeometry(width + 0.01, height + 0.01, depth + 0.01);
+                let mesh = new THREE.Mesh(geometry, this.blockBreakMaterial);
+                mesh.position.set(
+                    (box.minX + box.maxX) / 2,
+                    (box.minY + box.maxY) / 2,
+                    (box.minZ + box.maxZ) / 2
+                );
+                mesh.renderOrder = 10000;
+                this.blockBreakMesh.add(mesh);
+            }
+        }
+
+        this.blockBreakMesh.position.set(0, 0, 0);
+        this.blockBreakMesh.visible = this.blockBreakMesh.children.length > 0;
     }
 
     translate(stack, x, y, z) {
