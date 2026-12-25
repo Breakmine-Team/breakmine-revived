@@ -181,10 +181,16 @@ class ServerWorld {
             null
         );
         const packet = createSpawnObjectPacket(entity);
+        const dimension = getActiveDimension();
+        const rangeSq = 64 * 64;
         for (const player of getPlayers().values()) {
-            if (player.ws?.readyState === 1) {
-                player.ws.send(packet);
-            }
+            if (player.ws?.readyState !== 1) continue;
+            if ((player.dimension ?? 0) !== dimension) continue;
+            const dx = (player.x ?? 0) - entity.x;
+            const dy = (player.y ?? 0) - entity.y;
+            const dz = (player.z ?? 0) - entity.z;
+            if (dx * dx + dy * dy + dz * dz > rangeSq) continue;
+            player.ws.send(packet);
         }
     }
 

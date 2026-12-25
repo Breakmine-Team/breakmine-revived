@@ -159,6 +159,20 @@ function canSee(viewer, target) {
     return true;
 }
 
+// Entity packets are only useful to a client close enough to see the entity.
+const ENTITY_VIEW_RANGE = 64;
+
+function isEntityInRange(viewer, entity) {
+    if (!viewer || !entity) return false;
+    if (!viewer.ws || viewer.ws.readyState !== 1) return false;
+    if (entity.dimension !== undefined && (viewer.dimension ?? 0) !== (entity.dimension ?? 0)) return false;
+
+    const dx = (viewer.x ?? 0) - (entity.x ?? 0);
+    const dy = (viewer.y ?? 0) - (entity.y ?? 0);
+    const dz = (viewer.z ?? 0) - (entity.z ?? 0);
+    return dx * dx + dy * dy + dz * dz <= ENTITY_VIEW_RANGE * ENTITY_VIEW_RANGE;
+}
+
 
 const playerChunks = new Map();
 
@@ -465,6 +479,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
 
         const allItems = getAllItemEntities();
         for (const item of allItems) {
+            if (!isEntityInRange(player, item)) continue;
             player.ws.send(createSpawnObjectPacket(item));
         }
 
@@ -785,8 +800,7 @@ function getHeldItemId(player) {
 // which item a player is holding and where they hold it.
 function sendPlayerEquipment(target, player) {
     if (!target || target === player) return;
-    if (!target.ws || target.ws.readyState !== 1) return;
-    if ((target.dimension ?? 0) !== (player.dimension ?? 0)) return;
+    if (!isEntityInRange(target, player)) return;
 
     target.ws.send(createEntityEquipmentPacket(player));
 }
@@ -1249,6 +1263,7 @@ function broadcastMovement(player) {
     for (const [eid, p] of players) {
         if (eid === player.eid) continue;
         if (!canSee(p, player)) continue;
+        if (!isEntityInRange(p, player)) continue;
         p.ws.send(packet);
     }
 }
@@ -1259,6 +1274,7 @@ function broadcastEntityMetadata(player) {
     for (const [eid, p] of players) {
         if (eid === player.eid) continue;
         if (!canSee(p, player)) continue;
+        if (!isEntityInRange(p, player)) continue;
         p.ws.send(packet);
     }
 }
@@ -1295,6 +1311,7 @@ function broadcastAnimation(player) {
     for (const [eid, p] of players) {
         if (eid === player.eid) continue;
         if (!canSee(p, player)) continue;
+        if (!isEntityInRange(p, player)) continue;
         p.ws.send(packet);
     }
 }
@@ -1318,9 +1335,9 @@ function handleDropItem(player, buffer, offset) {
     const packet = createSpawnObjectPacket(entity);
     const players = getPlayers();
     for (const p of players.values()) {
-        if (p.ws.readyState === 1) {
-            p.ws.send(packet);
-        }
+        if ((p.dimension ?? 0) !== (player.dimension ?? 0)) continue;
+        if (!isEntityInRange(p, entity)) continue;
+        p.ws.send(packet);
     }
 }
 
@@ -1335,9 +1352,9 @@ function handlePickupItem(player, buffer, offset) {
     const destroyPacket = createDestroyEntityPacket(entityId);
     const players = getPlayers();
     for (const p of players.values()) {
-        if (p.ws.readyState === 1) {
-            p.ws.send(destroyPacket);
-        }
+        if ((p.dimension ?? 0) !== (player.dimension ?? 0)) continue;
+        if (!isEntityInRange(p, entity)) continue;
+        p.ws.send(destroyPacket);
     }
 }
 
@@ -1547,7 +1564,13 @@ function travelToDimension(player, targetDimension) {
     // it the radios that are already tuned here.
     sendRadioStates(player);
 
-    broadcast(createEntityTeleportPacket(player), getPlayers());
+    {
+        const teleportPacket = createEntityTeleportPacket(player);
+        for (const p of getPlayers().values()) {
+            if (p === player || !isEntityInRange(p, player)) continue;
+            p.ws.send(teleportPacket);
+        }
+    }
 }
 
 function checkAndSendChunks(player) {
@@ -1652,7 +1675,13 @@ function respawnPlayer(player) {
     checkAndSendChunks(player);
     sendSpawnPosition(player);
 
-    broadcast(createEntityTeleportPacket(player), getPlayers());
+    {
+        const teleportPacket = createEntityTeleportPacket(player);
+        for (const p of getPlayers().values()) {
+            if (p === player || !isEntityInRange(p, player)) continue;
+            p.ws.send(teleportPacket);
+        }
+    }
 }
 
 // Clients ask for this when the player walks into a push block. The move is

@@ -83,9 +83,9 @@ export default class FirstPersonItemRenderer {
             if (this.generatedItem && node.material.map) {
                 this.spriteTexture = node.material.map;
             }
-            if (node.geometry?.getAttribute('aTileRect')) {
-                Tessellator.applyTileWrap(node.material);
-            }
+            // The clone loses the shader hooks, including the tint filter,
+            // so always put them back.
+            Tessellator.applyTileWrap(node.material);
             node.material.depthTest = true;
             node.material.depthWrite = true;
             node.renderOrder = 1;

@@ -538,6 +538,9 @@ export default class WorldRenderer {
         this.updateChunkMeshing();
         const offGridFields = this.interpolateOffGridFields(partialTicks);
         this.renderChunks(cameraChunkX, cameraChunkZ);
+        if (this.signTextRenderer && this.minecraft.world) {
+            this.signTextRenderer.updateChunkVisibility(this.minecraft.world);
+        }
         this.updateOffGridVisibility();
         this.ropeRenderer.update(this.minecraft.world);
         this.updateChunkBoundaryLines(cameraChunkX, cameraChunkZ);
@@ -1445,6 +1448,12 @@ export default class WorldRenderer {
         let world = this.minecraft.world;
         let renderDistance = this.minecraft.settings.viewDistance;
 
+        if (this.leafDistanceChunkX !== cameraChunkX || this.leafDistanceChunkZ !== cameraChunkZ) {
+            this.leafDistanceChunkX = cameraChunkX;
+            this.leafDistanceChunkZ = cameraChunkZ;
+            this.refreshLeafSectionDistances(world, cameraChunkX, cameraChunkZ);
+        }
+
         const animationNow = typeof performance !== 'undefined' && performance.now
             ? performance.now()
             : Date.now();
@@ -1496,6 +1505,26 @@ export default class WorldRenderer {
                 if (chunk.loaded) {
                     chunk.unload();
                 }
+            }
+        }
+    }
+
+    // Leaves switch between fancy and solid meshes at 2 chunks from the player,
+    // so sections that cross that line are rebuilt when the player's chunk changes.
+    refreshLeafSectionDistances(world, cameraChunkX, cameraChunkZ) {
+        if (!world || typeof world.getChunkProvider !== 'function') return;
+        const radius = ChunkSection.FANCY_LEAF_CHUNK_RADIUS;
+        const chunks = world.getChunkProvider().getChunks();
+        if (!chunks) return;
+
+        for (const chunk of chunks.values()) {
+            if (!chunk || !Array.isArray(chunk.sections)) continue;
+            const distant = Math.max(Math.abs(chunk.x - cameraChunkX), Math.abs(chunk.z - cameraChunkZ)) > radius;
+            for (const section of chunk.sections) {
+                if (!section || !section.containsFancyLeaves) continue;
+                if (section.leafDistant === distant) continue;
+                section.leafDistant = distant;
+                section.isModified = true;
             }
         }
     }

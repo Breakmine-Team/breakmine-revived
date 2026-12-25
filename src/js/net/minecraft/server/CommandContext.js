@@ -14,6 +14,17 @@ import { getWorldTime, setWorldTime, addWorldChange, getBlockAt as getServerBloc
 import { makePacket, writeString } from './protocol.js';
 import config from './config.js';
 
+const ENTITY_VIEW_RANGE = 64;
+
+function isEntityInRange(viewer, entity) {
+    if (!viewer || !entity || viewer.ws?.readyState !== 1) return false;
+    if (entity.dimension !== undefined && (viewer.dimension ?? 0) !== (entity.dimension ?? 0)) return false;
+    const dx = (viewer.x ?? 0) - (entity.x ?? 0);
+    const dy = (viewer.y ?? 0) - (entity.y ?? 0);
+    const dz = (viewer.z ?? 0) - (entity.z ?? 0);
+    return dx * dx + dy * dy + dz * dz <= ENTITY_VIEW_RANGE * ENTITY_VIEW_RANGE;
+}
+
 function canSee(viewer, target) {
     if (isSpectator(target)) {
         return isSpectator(viewer);
@@ -265,7 +276,7 @@ export function createCommandContext(player, commandHandler) {
                 pitch: entity.pitch || 0
             });
             for (const [eid, p] of getPlayers()) {
-                if (p.ws.readyState === 1) {
+                if (isEntityInRange(p, entity)) {
                     p.ws.send(msg);
                 }
             }
@@ -332,7 +343,7 @@ export function syncCommandState(player, context) {
 
         const packet = createEntityTeleportPacket(p);
         for (const [otherEid, other] of getPlayers()) {
-            if (otherEid !== eid && other.ws.readyState === 1 && canSee(other, p)) {
+            if (otherEid !== eid && canSee(other, p) && isEntityInRange(other, p)) {
                 other.ws.send(packet);
             }
         }

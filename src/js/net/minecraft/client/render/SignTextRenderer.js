@@ -287,6 +287,44 @@ export default class SignTextRenderer {
         }
     }
 
+    // Signs and labels are scene meshes that outlive their chunk. Show one
+    // only while the chunk under it is loaded and in view, or the text keeps
+    // floating in the air after the chunk goes away.
+    isChunkLoadedAt(world, x, z) {
+        if (!world) return false;
+        const chunkX = Math.floor(x) >> 4;
+        const chunkZ = Math.floor(z) >> 4;
+        if (typeof world.chunkExists === 'function' && !world.chunkExists(chunkX, chunkZ)) {
+            return false;
+        }
+        const provider = typeof world.getChunkProvider === 'function' ? world.getChunkProvider() : null;
+        if (provider && typeof provider.getChunkAt === 'function') {
+            const chunk = provider.getChunkAt(chunkX, chunkZ);
+            if (!chunk || chunk.loaded === false) return false;
+        }
+        return true;
+    }
+
+    updateChunkVisibility(world) {
+        const visibleAt = (key) => {
+            const parts = key.split(',');
+            const x = Number(parts[0]);
+            const z = Number(parts[2]);
+            if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+            return this.isChunkLoadedAt(world, x, z);
+        };
+
+        for (const [key, meshes] of this.textMeshes) {
+            const visible = visibleAt(key);
+            for (const mesh of meshes) {
+                if (mesh) mesh.visible = visible;
+            }
+        }
+        for (const [key, mesh] of this.blockLabelMeshes) {
+            if (mesh) mesh.visible = visibleAt(key);
+        }
+    }
+
     removeSign(key) {
         const meshes = this.textMeshes.get(key);
         if (meshes) {

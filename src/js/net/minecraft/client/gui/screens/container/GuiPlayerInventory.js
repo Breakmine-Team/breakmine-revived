@@ -164,9 +164,9 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
                     for (let child of this.itemGroup.children) {
                         if (child.isMesh) {
                             child.material = child.material.clone();
-                            if (child.geometry?.getAttribute('aTileRect')) {
-                                Tessellator.applyTileWrap(child.material);
-                            }
+                            // The clone loses the shader hooks, including the
+                            // tint filter, so always put them back.
+                            Tessellator.applyTileWrap(child.material);
                             child.material.depthTest = false;
                             child.material.depthWrite = false;
                             child.material.side = isBlock ? THREE.DoubleSide : THREE.FrontSide;

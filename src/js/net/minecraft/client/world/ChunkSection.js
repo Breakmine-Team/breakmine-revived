@@ -1,5 +1,6 @@
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import BlockLeave from "./block/type/BlockLeave.js";
 import createChunkMeshWorld from "./ChunkMeshWorld.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 
@@ -15,6 +16,8 @@ const FACE_SOLID_INDEX = {
 export default class ChunkSection {
 
     static SIZE = 16;
+    // Sections farther than this many chunks from the player draw leaves solid.
+    static FANCY_LEAF_CHUNK_RADIUS = 1;
 
     constructor(world, chunk, x, y, z) {
         this.world = world;
@@ -53,6 +56,8 @@ export default class ChunkSection {
         this.faceSolidCache = new Array(6).fill(null);
         
         this.translucentMesh = null;
+        this.containsFancyLeaves = false;
+        this.leafDistant = false;
     }
 
     render() {
@@ -183,6 +188,17 @@ export default class ChunkSection {
             };
         }
 
+        const playerChunkX = player ? Math.floor(player.x) >> 4 : this.x;
+        const playerChunkZ = player ? Math.floor(player.z) >> 4 : this.z;
+        const distantLeaves = Math.max(Math.abs(this.x - playerChunkX), Math.abs(this.z - playerChunkZ))
+            > ChunkSection.FANCY_LEAF_CHUNK_RADIUS;
+        const previousSolidLeaves = BlockLeave.solidLeaves;
+        BlockLeave.setSolidLeaves(distantLeaves);
+        this.leafDistant = distantLeaves;
+        this.containsFancyLeaves = false;
+
+        try {
+
         // Face culling, ambient occlusion and light read the cells around each
         // block many times, so the section and its border are read once into
         // flat arrays and every lookup below reads those instead.
@@ -223,6 +239,10 @@ export default class ChunkSection {
                     const block = Block.getById(typeId);
                     if (block === null) {
                         continue;
+                    }
+
+                    if (block.isLeavesBlock === true && BlockLeave.fancyLeaves) {
+                        this.containsFancyLeaves = true;
                     }
 
                     const translucent = block.isTranslucent();
@@ -385,6 +405,9 @@ export default class ChunkSection {
 
         renderPass(opaqueBlocks, opaqueRotating, false);
         renderPass(translucentBlocks, translucentRotating, true);
+        } finally {
+            BlockLeave.setSolidLeaves(previousSolidLeaves);
+        }
     }
     
     

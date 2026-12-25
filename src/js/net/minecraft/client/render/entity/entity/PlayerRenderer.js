@@ -204,9 +204,9 @@ export default class PlayerRenderer extends EntityRenderer {
                 if (itemGroup.children.length > 0) {
                     let mesh = itemGroup.children[0];
                     mesh.material = mesh.material.clone();
-                    if (mesh.geometry?.getAttribute('aTileRect')) {
-                        Tessellator.applyTileWrap(mesh.material);
-                    }
+                    // The clone loses the shader hooks, including the tint
+                    // filter, so always put them back.
+                    Tessellator.applyTileWrap(mesh.material);
                     mesh.material.depthTest = false;
                 }
             }
