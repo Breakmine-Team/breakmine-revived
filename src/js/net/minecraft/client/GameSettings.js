@@ -57,6 +57,7 @@ export default class GameSettings {
         this.fogType = 'modern';
         this.showRealmsButton = false;
         this.experimentalUi = false;
+        this.mcpeMenu = false;
         this.debugOverlay = false;
         this.showChunkBoundaries = false;
         this.showEntityBoundingBoxes = false;

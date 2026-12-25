@@ -6,6 +6,9 @@ export const uiTextures = [
     "gui/accented.png",
     "gui/section.png",
     "gui/gui.png",
+    "gui/mcpe/button_normal.png",
+    "gui/mcpe/button_hover.png",
+    "gui/mcpe/button_disabled.png",
     "gui/background.png",
     "gui/icons.png",
     "gui/new_world.png",
@@ -233,7 +236,7 @@ const toolMaterials = ['wooden', 'stone', 'iron', 'diamond', 'golden'];
 const toolTypes = ['pickaxe', 'sword', 'shovel', 'axe', 'hoe', 'knife'];
 
 export const atlasItemTextures = [
-    "apple.png", "bread.png", "bread_slice.png", "cheese_slice.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
+    "apple.png", "bread.png", "bread_slice.png", "cheese_slice.png", "grilled_cheese.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
     "minecart.png",
     "diamond.png", "emerald.png", "sapphire.png", "gold_ingot.png", "uranium_ingot.png", "bucket.png",
     "water_bucket.png", "lava_bucket.png", "oak_sign.png", "oak_door.png", "glass_door.png",

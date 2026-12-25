@@ -20,6 +20,7 @@ import GuiNewVersion from "./GuiNewVersion.js";
 import GuiLoadingIntegratedServer from "./GuiLoadingIntegratedServer.js";
 import GuiPlayerPreview from "../widgets/GuiPlayerPreview.js";
 import GuiExperiments from "./GuiExperiments.js";
+import GuiMcpeButton from "../widgets/GuiMcpeButton.js";
 import { ICON_EXPERIMENTS, ICON_DOWNLOAD } from "../../render/gui/FontIcons.js";
 
 export default class GuiMainMenu extends GuiScreen {
@@ -40,6 +41,11 @@ export default class GuiMainMenu extends GuiScreen {
     init() {
         super.init();
         this.textureLogo = this.getTexture("gui/title/logo_hd.png");
+
+        if (this.minecraft.settings.mcpeMenu) {
+            this.initMcpe();
+            return;
+        }
 
         this.updateButtonAdded = false;
         if (this.updateInfo && this.updateInfo.available) {
@@ -151,6 +157,89 @@ export default class GuiMainMenu extends GuiScreen {
         this.initPlayerPreview();
     }
 
+    initMcpe() {
+        this.updateButtonAdded = false;
+        if (this.updateInfo && this.updateInfo.available) {
+            this.addUpdateButton();
+        } else if (!this.updateInfo) {
+            this.checkForUpdateInBackground();
+        }
+
+        const buttonWidth = Math.min(220, this.width - 40);
+        const buttonHeight = 30;
+        const gap = 2;
+        const startX = Math.floor(this.width / 2 - buttonWidth / 2);
+        const startY = Math.max(70, Math.floor(this.height * 0.42));
+
+        this.buttonList.push(new GuiMcpeButton(this.minecraft, "Singleplayer", startX, startY, buttonWidth, buttonHeight, async () => {
+            const loadingScreen = new GuiLoadingIntegratedServer(this);
+            loadingScreen.setStatus("Initializing singleplayer server...");
+            this.minecraft.displayScreen(loadingScreen);
+
+            const hasSave = await this.minecraft.hasSaveData();
+            if (this.minecraft.currentScreen !== loadingScreen) return;
+            if (hasSave) {
+                this.minecraft.displayScreen(new GuiSelectWorld(this));
+            } else {
+                this.minecraft.displayScreen(new GuiCreateWorld(this));
+            }
+        }));
+
+        this.buttonList.push(new GuiMcpeButton(this.minecraft, "Settings", startX, startY + (buttonHeight + gap), buttonWidth, buttonHeight, () => {
+            this.minecraft.displayScreen(new GuiOptions(this));
+        }));
+
+        const multiplayer = new GuiMcpeButton(this.minecraft, "Multiplayer", startX, startY + (buttonHeight + gap) * 2, buttonWidth, buttonHeight, () => {
+            this.minecraft.displayScreen(new GuiMultiplayer(this));
+        });
+        if (new URLSearchParams(window.location.search).get('dev')) {
+            multiplayer.setEnabled(true);
+        } else {
+            multiplayer.setEnabled(this.minecraft.settings.loggedIn);
+        }
+        this.buttonList.push(multiplayer);
+
+        this.buttonList.push(new GuiMcpeButton(this.minecraft, "Mods", startX, startY + (buttonHeight + gap) * 3, buttonWidth, buttonHeight, () => {
+            this.minecraft.displayScreen(new GuiMods(this.minecraft, this));
+        }));
+
+        const preview = this.getMcpePreviewLayout();
+        if (preview) {
+            const accountWidth = 120;
+            const accountX = Math.floor(preview.x + preview.width / 2 - accountWidth / 2);
+            this.buttonList.push(new GuiMcpeButton(this.minecraft, "Account", accountX, preview.accountY, accountWidth, 24, () => {
+                this.minecraft.displayScreen(new GuiAccount(this));
+            }));
+        }
+
+        this.buttonList.push(this.createExperimentsButton());
+        this.buttonList.push(this.createSinglefileButton());
+
+        this.initPanoramaRenderer();
+        this.initPlayerPreview();
+    }
+
+    getMcpePreviewLayout() {
+        const scale = 2;
+        const width = GuiPlayerPreview.WIDTH * scale;
+        const height = GuiPlayerPreview.HEIGHT * scale;
+        const buttonWidth = Math.min(220, this.width - 40);
+        const buttonRight = this.width / 2 + buttonWidth / 2;
+        const strip = this.width - buttonRight;
+
+        if (strip < width + 8) return null;
+
+        // Centre the whole group (name, preview, Account button) vertically.
+        const nameHeight = 12;
+        const accountHeight = 24;
+        const accountGap = 8;
+        const total = nameHeight + height + accountGap + accountHeight;
+        const x = Math.floor(buttonRight + (strip - width) / 2);
+        const y = Math.max(16, Math.floor((this.height - total) / 2) + nameHeight);
+        const accountY = Math.min(y + height + accountGap, this.height - accountHeight - 4);
+        return { x, y, width, height, scale, accountY };
+    }
+
     createExperimentsButton() {
         const button = new GuiButton(this.minecraft, "", this.width - 22, 2, 20, 20, () => {
             this.minecraft.displayScreen(new GuiExperiments(this));
@@ -190,6 +279,16 @@ export default class GuiMainMenu extends GuiScreen {
 
     drawPlayerPreview(stack, mouseX, mouseY, partialTicks) {
         if (!this.playerPreview) return;
+
+        if (this.minecraft.settings.mcpeMenu) {
+            const layout = this.getMcpePreviewLayout();
+            if (!layout) return;
+
+            this.playerPreview.draw(stack, layout.x, layout.y, mouseX, mouseY, partialTicks, layout.scale);
+            const name = this.playerPreview.getUsername() || "Player";
+            this.drawCenteredString(stack, name, layout.x + layout.width / 2, layout.y - 12, 0xFFFFFFFF);
+            return;
+        }
 
         const scale = 2;
         const width = GuiPlayerPreview.WIDTH * scale;
@@ -281,6 +380,15 @@ export default class GuiMainMenu extends GuiScreen {
 
         this.drawLogo(stack, x, y, logoWidth, logoHeight);
 
+        if (this.minecraft.settings.mcpeMenu) {
+            this.drawString(stack, "Breakmine " + Minecraft.VERSION, 2, this.height - 10, 0xFFFFFFFF);
+            this.drawRightString(stack, "v" + Minecraft.VERSION, this.width - 2, this.height - 10, 0xFFFFFFFF);
+            super.drawScreen(stack, mouseX, mouseY, partialTicks);
+            this.drawPlayerPreview(stack, mouseX, mouseY, partialTicks);
+            this.drawSplash(stack);
+            return;
+        }
+
         const isSinglefile = typeof process !== 'undefined' && process.env && process.env.SINGLEFILE_BUILD === 'true' ||
                              window.location.protocol === 'file:';
         if (isSinglefile) {
@@ -322,6 +430,7 @@ export default class GuiMainMenu extends GuiScreen {
     }
 
     drawSplash(stack) {
+        // DON'T TOUCH THIS UNLESS YOU KNOW WHAT YOU ARE DOING!!!!!
         let f = 1.8 - Math.abs(Math.sin((new Date().getTime() % 1000) / 1000.0 * Math.PI * 2.0) * 0.1);
         f = f * 100.0 / (this.getStringWidth(stack, this.splashText) + 32);
 
@@ -401,14 +510,8 @@ export default class GuiMainMenu extends GuiScreen {
         this.camera = new THREE.PerspectiveCamera(120, 1, 0.1, 1);
         this.camera.rotation.order = 'ZYX';
 
-        // No backdrop-filter here: even blur(0px) makes the compositor
-        // re-filter the full-screen animated panorama behind this canvas on
-        // every frame, which is a large and purely visual-effect-free cost.
         this.minecraft.window.wrapper.insertBefore(this.minecraft.window.canvasWorld, this.minecraft.window.canvas);
 
-        // That canvas still holds whatever the world last drew on it. Erase it
-        // now: until the panorama paints its first frame - and on devices where
-        // it never does - the stale frame would be visible behind the menu.
         const renderer = this.minecraft.worldRenderer.webRenderer;
         renderer.setClearColor(0x000000, 1);
         renderer.clear();

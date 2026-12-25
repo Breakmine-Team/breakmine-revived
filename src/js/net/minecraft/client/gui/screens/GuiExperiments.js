@@ -38,6 +38,12 @@ export default class GuiExperiments extends GuiScreen {
                         settingKey: "experimentalUi",
                         type: "toggle",
                         tooltip: "JPH modding system"
+                    },
+                    {
+                        name: "MCPE Menu",
+                        settingKey: "mcpeMenu",
+                        type: "toggle",
+                        tooltip: "Pocket Edition style main menu"
                     }
                 ]
             }

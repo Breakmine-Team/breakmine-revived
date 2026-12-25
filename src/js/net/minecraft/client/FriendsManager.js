@@ -88,6 +88,7 @@ export default class FriendsManager {
             throw new Error(`${username} is already a friend`);
         }
 
+        // you're too popular
         if (this.friends.length >= MAX_FRIENDS) {
             throw new Error(`Friend list is full (${MAX_FRIENDS})`);
         }

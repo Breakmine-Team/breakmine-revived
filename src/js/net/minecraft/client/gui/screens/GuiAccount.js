@@ -579,6 +579,8 @@ export default class GuiAccount extends GuiScreen {
 
         if (this.friends.length === 0) {
             const messageY = layout.panelTop + 92;
+            // Awww look at you
+            // So lonely
             this.drawCenteredString(stack, "No friends yet", centerX, messageY, 0xFFFFFFFF);
             this.drawCenteredString(stack, "Add someone by username below.", centerX, messageY + 16, 0xFF898989);
             return;

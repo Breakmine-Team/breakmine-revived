@@ -397,6 +397,12 @@ export default class CraftingRegistry {
         this.registerShapedRecipe(BlockRegistry.ITEM_BREAD.id, 1, 3, 1, [
             BlockRegistry.ITEM_WHEAT.id, BlockRegistry.ITEM_WHEAT.id, BlockRegistry.ITEM_WHEAT.id
         ]);
+        // Two bread slices with a cheese slice in the middle make a grilled cheese.
+        this.registerShapedRecipe(BlockRegistry.ITEM_GRILLED_CHEESE.id, 1, 1, 3, [
+            BlockRegistry.ITEM_BREAD_SLICE.id,
+            BlockRegistry.ITEM_CHEESE_SLICE.id,
+            BlockRegistry.ITEM_BREAD_SLICE.id
+        ]);
         if (BlockRegistry.PRESENT && BlockRegistry.ITEM_RED_DYE) {
             this.registerShapedRecipe(BlockRegistry.PRESENT.id, 1, 3, 3, [
                 BlockRegistry.WOOD.id, BlockRegistry.WOOD.id, BlockRegistry.WOOD.id,

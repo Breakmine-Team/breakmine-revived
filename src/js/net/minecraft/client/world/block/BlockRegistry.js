@@ -50,6 +50,7 @@ import ItemPigSpawnEgg from "./type/ItemPigSpawnEgg.js";
 import ItemCowSpawnEgg from "./type/ItemCowSpawnEgg.js";
 import ItemChickenSpawnEgg from "./type/ItemChickenSpawnEgg.js";
 import ItemBurger from "./type/ItemBurger.js";
+import ItemGrilledCheese from "./type/ItemGrilledCheese.js";
 import ItemStick from "./type/ItemStick.js";
 import ItemGeneric from "./type/ItemGeneric.js";
 import ItemPickaxe from "./type/ItemPickaxe.js";
@@ -807,6 +808,7 @@ export class BlockRegistry {
         BlockRegistry.ITEM_BREAD = new ItemBread(84, 15);
         BlockRegistry.ITEM_BREAD_SLICE = new ItemFood(618, "bread_slice", "Bread Slice", 2);
         BlockRegistry.ITEM_CHEESE_SLICE = new ItemFood(619, "cheese_slice", "Cheese Slice", 2);
+        BlockRegistry.ITEM_GRILLED_CHEESE = new ItemGrilledCheese(620, 0);
         BlockRegistry.BREAD_BLOCK.sliceItemId = BlockRegistry.ITEM_BREAD_SLICE.id;
         BlockRegistry.ITEM_BURGER = new ItemBurger(244, 0);
         BlockRegistry.ITEM_STICK = new ItemStick(85, 16);
