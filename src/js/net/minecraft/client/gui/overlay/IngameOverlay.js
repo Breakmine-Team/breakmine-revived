@@ -110,7 +110,7 @@ export default class IngameOverlay extends Gui {
         }
 
         if (!this.minecraft.player.creative && !this.minecraft.player.spectator && !cameraView) {
-            const healthY = this.window.height - 22 - 9;
+            const healthY = this.window.height - 32;
             this.renderHealth(stack, this.window.width / 2 - 91, healthY)
             const armorPoints = this.minecraft.player.getArmorPoints?.() || 0;
             if (armorPoints > 0) {

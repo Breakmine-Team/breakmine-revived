@@ -1489,7 +1489,9 @@ export default class Minecraft {
             this.window.updateFocusState(FocusStateType.REQUEST_LOCK);
         } else {
             this.window.updateFocusState(FocusStateType.REQUEST_EXIT);
+            this.modLoader?.attachGuiHooks?.(screen);
             screen.setup(this, this.window.width, this.window.height);
+            this.modLoader?.emitGuiHook?.(screen, 'open', { screen, minecraft: this });
 
             if (!this.isInGame()) {
                 this.musicManager.playMusic('menu');

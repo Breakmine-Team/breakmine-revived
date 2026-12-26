@@ -16,6 +16,9 @@ import { modDataPath } from "../mod/ModDataKey.js";
 import ModulePatcher from "../mod/ModulePatcher.js";
 import JphFormat from "../mod/JphFormat.js";
 import FontRenderer from "./render/gui/FontRenderer.js";
+import { RegistryMixinManager, createRegistryMixinApi } from "../mod/RegistryMixin.js";
+import { EntityRegistry } from "../mod/EntityRegistry.js";
+import { normalizeGuiId, guiIdFromName, loadBuiltinGui, getBuiltinGuiLoader } from "./gui/GuiRegistry.js";
 
 const ENABLED_MODS_KEY = 'breakmine_enabled_mods';
 const DISABLED_MODS_KEY = 'breakmine_disabled_mods';
@@ -87,6 +90,18 @@ export default class ModLoader {
         this.customTabs = [];           
         this.keybinds = new Map();      
         this._pressedKeybinds = new Map(); 
+        this.blockMixins = new RegistryMixinManager('block', 'Block');
+        this.itemMixins = new RegistryMixinManager('item', 'Item');
+        this.blockMixinApi = createRegistryMixinApi(this.blockMixins, () => this._activeModId, 'Block');
+        this.itemMixinApi = createRegistryMixinApi(this.itemMixins, () => this._activeModId, 'Item');
+        this.guiRegistry = new Map();
+        this._guiIdsByClass = new Map();
+        this.guiHooks = new Map();
+        this._entityRendererClasses = new Map();
+        if (typeof globalThis !== 'undefined') {
+            globalThis.BlockMixin = globalThis.BlockMixin || this.blockMixinApi;
+            globalThis.ItemMixin = globalThis.ItemMixin || this.itemMixinApi;
+        }
     }
 
     registerService(serviceId, service, modId = this._activeModId) {
@@ -758,7 +773,9 @@ export default class ModLoader {
                 blockActions: new Set(),
                 overlayText: new Set(),
                 keybinds: new Set(),
-                services: new Map()
+                services: new Map(),
+                guiHooks: new Set(),
+                guiPatches: new Set()
             };
             this._modRegistrations.set(modId, record);
         }
@@ -769,7 +786,8 @@ export default class ModLoader {
         const record = this._modRegistrations.get(modId);
         this._modRegistrations.delete(modId);
         const revertedPatches = ModulePatcher.revert(modId);
-        if (!record) return revertedPatches;
+        const revertedMixins = this.blockMixins.release(modId) + this.itemMixins.release(modId);
+        if (!record) return revertedPatches + revertedMixins;
 
         for (const name of record.commands) {
             CommandRegistry.unregister(name);
@@ -793,18 +811,29 @@ export default class ModLoader {
                 this.services.delete(serviceId);
             }
         }
+        for (const entry of record.guiHooks) {
+            this._removeGuiHookEntry(entry);
+        }
+        this._revertGuiPatches(record.guiPatches);
         this.clearCustomTabs(modId);
         return record.commands.size + record.hooks.size + record.blockActions.size +
-            record.overlayText.size + record.keybinds.size + record.services.size + revertedPatches;
+            record.overlayText.size + record.keybinds.size + record.services.size +
+            record.guiHooks.size + record.guiPatches.size + revertedPatches + revertedMixins;
     }
 
     _getModApi(modId) {
         const cached = this._modApis.get(modId);
         if (cached) return cached;
         const loader = this;
+        const blockMixinApi = createRegistryMixinApi(this.blockMixins, () => modId, 'Block');
+        const itemMixinApi = createRegistryMixinApi(this.itemMixins, () => modId, 'Item');
         const api = {
             modId,
             isServer: false,
+            BlockMixin: blockMixinApi,
+            ItemMixin: itemMixinApi,
+            blockMixin: blockMixinApi,
+            itemMixin: itemMixinApi,
             get minecraft() { return loader.minecraft; },
             get world() { return loader.minecraft?.world; },
             registerCommand: (name, usage, description, execute, options = {}) =>
@@ -839,6 +868,25 @@ export default class ModLoader {
             getLookedAtBlock: (reach = 5) => globalThis.Mixin?.callFunction('game:getLookedAtBlock', reach),
             registerService: (serviceId, service) => loader.registerService(serviceId, service, modId),
             getService: (serviceId) => loader.getService(serviceId),
+            registerGui: (id, screen, options = {}) => loader.registerModGui(modId, id, screen, options),
+            unregisterGui: (id) => loader.unregisterModGui(modId, id),
+            getGui: (id) => loader.getGuiEntry(id),
+            openGui: (id, ...args) => loader.openGui(id, ...args),
+            openScreen: (screenOrClass, ...args) => loader.openScreen(screenOrClass, ...args),
+            closeGui: () => loader.closeGui(),
+            registerGuiHook: (screenId, phase, handler, options = {}) =>
+                loader.registerGuiHook(screenId, phase, handler, { modId, ...options }),
+            onGui: (screenId, phase, handler, options = {}) =>
+                loader.registerGuiHook(screenId, phase, handler, { modId, ...options }),
+            patchGui: (screenId, patch, options = {}) =>
+                loader.patchGui(screenId, patch, { modId, ...options }),
+            registerEntity: (id, entityClass, rendererClass = null, options = {}) =>
+                loader.registerModEntity(modId, id, entityClass, rendererClass, { modId, ...options }),
+            unregisterEntity: (id) => loader.unregisterModEntity(modId, id),
+            getEntity: (id) => EntityRegistry.get(id, modId),
+            getEntityClass: (id) => EntityRegistry.get(id, modId)?.EntityClass || null,
+            registerEntityRenderer: (entity, renderer) => loader.registerEntityRenderer(modId, entity, renderer),
+            spawnEntity: (id, x, y, z, options = {}) => loader.spawnModEntity(modId, id, x, y, z, options),
             resolveTexture: (key) => loader.resolveTexture(key),
             patchFile: (file, fn) => loader.patchModFile(modId, file, fn),
             loadFileModule: (file) => ModulePatcher.loadModule(file),
@@ -848,6 +896,537 @@ export default class ModLoader {
         };
         this._modApis.set(modId, api);
         return api;
+    }
+
+    applyRegistryMixins() {
+        const blocks = this.blockMixins.applyPending();
+        const items = this.itemMixins.applyPending();
+        if (blocks + items > 0) {
+            console.log(`[Patchwork] Applied ${blocks} block mixin(s) and ${items} item mixin(s)`);
+        }
+        return blocks + items;
+    }
+
+    registerModGui(modId, id, GuiClass, options = {}) {
+        if (typeof GuiClass !== 'function') {
+            throw new Error(`GUI class for '${id}' is invalid.`);
+        }
+        const fullId = normalizeGuiId(id, modId || 'breakmine');
+        if (!fullId) {
+            throw new Error('A GUI id is required.');
+        }
+        const existing = this.guiRegistry.get(fullId);
+        if (existing && existing.modId && modId && existing.modId !== modId) {
+            console.warn(`[Patchwork] GUI '${fullId}' is already registered by '${existing.modId}'.`);
+            return existing;
+        }
+        const entry = modId ? this.mods.get(modId) : null;
+        const modName = entry?.name || modId || 'Mods';
+        const descriptor = { id: fullId, GuiClass, modId, modName, options };
+        this.guiRegistry.set(fullId, descriptor);
+        this._guiIdsByClass.set(GuiClass, fullId);
+        if (entry) {
+            if (!Array.isArray(entry.guiIds)) entry.guiIds = [];
+            if (!entry.guiIds.includes(fullId)) entry.guiIds.push(fullId);
+            if (GuiClass.name) entry.guiClasses.set(GuiClass.name, GuiClass);
+        }
+        return descriptor;
+    }
+
+    unregisterModGui(modId, id) {
+        let fullId = typeof id === 'string' && id.includes(':')
+            ? normalizeGuiId(id)
+            : normalizeGuiId(id, modId || 'breakmine');
+        const descriptor = this.guiRegistry.get(fullId);
+        if (!descriptor) return false;
+        if (modId && descriptor.modId && descriptor.modId !== modId) return false;
+        this.guiRegistry.delete(fullId);
+        if (this._guiIdsByClass.get(descriptor.GuiClass) === fullId) {
+            this._guiIdsByClass.delete(descriptor.GuiClass);
+        }
+        const entry = modId ? this.mods.get(modId) : null;
+        if (entry && Array.isArray(entry.guiIds)) {
+            entry.guiIds = entry.guiIds.filter((guiId) => guiId !== fullId);
+        }
+        return true;
+    }
+
+    getGuiEntry(id) {
+        let fullId = normalizeGuiId(id);
+        if (!fullId) return null;
+        return this.guiRegistry.get(fullId) || null;
+    }
+
+    openScreen(screenOrClass, ...args) {
+        if (!this.minecraft || typeof this.minecraft.displayScreen !== 'function') return null;
+        if (screenOrClass && typeof screenOrClass === 'object') {
+            this.minecraft.displayScreen(screenOrClass);
+            return screenOrClass;
+        }
+        if (typeof screenOrClass === 'function') {
+            const screen = new screenOrClass(...args);
+            this.minecraft.displayScreen(screen);
+            return screen;
+        }
+        return null;
+    }
+
+    openGui(id, ...args) {
+        if (!this.minecraft || typeof this.minecraft.displayScreen !== 'function') return null;
+        const fullId = normalizeGuiId(id);
+        if (!fullId) return null;
+        const descriptor = this.guiRegistry.get(fullId);
+        if (descriptor) {
+            const screen = new descriptor.GuiClass(...args);
+            this.minecraft.displayScreen(screen);
+            return screen;
+        }
+        const loader = getBuiltinGuiLoader(fullId);
+        if (!loader) {
+            console.warn(`[Patchwork] GUI '${fullId}' was not found.`);
+            return null;
+        }
+        return loader().then((mod) => {
+            const ScreenClass = mod?.default;
+            if (!ScreenClass) return null;
+            const screen = new ScreenClass(...args);
+            this.minecraft.displayScreen(screen);
+            return screen;
+        }).catch((err) => {
+            console.error(`[Patchwork] Failed to open GUI '${fullId}':`, err);
+            return null;
+        });
+    }
+
+    closeGui() {
+        if (!this.minecraft || typeof this.minecraft.displayScreen !== 'function') return false;
+        this.minecraft.displayScreen(null);
+        return true;
+    }
+
+    getGuiScreenId(screen) {
+        if (!screen) return '';
+        if (typeof screen === 'string') {
+            return normalizeGuiId(screen);
+        }
+        const ctor = typeof screen === 'function' ? screen : screen.constructor;
+        if (!ctor) return '';
+        const registered = this._guiIdsByClass.get(ctor);
+        if (registered) return registered;
+        return normalizeGuiId(ctor.name);
+    }
+
+    _resolveGuiId(screenId, modId = null) {
+        if (screenId === '*' || screenId === 'all' || screenId === '*:*') return '*';
+        if (typeof screenId === 'function') {
+            return this._guiIdsByClass.get(screenId) || normalizeGuiId(screenId);
+        }
+        const defaultId = normalizeGuiId(screenId);
+        if (typeof screenId !== 'string' || screenId.includes(':') || !modId) return defaultId;
+        if (this.guiRegistry.has(defaultId)) return defaultId;
+        const scopedId = normalizeGuiId(screenId, modId);
+        if (this.guiRegistry.has(scopedId)) return scopedId;
+        return defaultId;
+    }
+
+    registerGuiHook(screenId, phase, handler, options = {}) {
+        if (typeof phase !== 'string' || !phase) {
+            throw new Error('A GUI hook phase is required.');
+        }
+        if (typeof handler !== 'function') {
+            throw new Error(`GUI hook '${phase}' needs a function.`);
+        }
+        const modId = options.modId || this._activeModId || null;
+        const id = this._resolveGuiId(screenId, modId) || '*';
+        const entry = {
+            screenId: id,
+            phase,
+            fn: handler,
+            modId,
+            priority: Number(options.priority) || 0
+        };
+        if (!this.guiHooks.has(id)) this.guiHooks.set(id, []);
+        const list = this.guiHooks.get(id);
+        list.push(entry);
+        list.sort((a, b) => b.priority - a.priority);
+        if (modId) {
+            this._trackRegistration(modId).guiHooks.add(entry);
+        }
+        return entry;
+    }
+
+    _removeGuiHookEntry(entry) {
+        if (!entry) return false;
+        const list = this.guiHooks.get(entry.screenId);
+        if (!list) return false;
+        const index = list.indexOf(entry);
+        if (index === -1) return false;
+        list.splice(index, 1);
+        if (list.length === 0) this.guiHooks.delete(entry.screenId);
+        for (const record of this._modRegistrations.values()) {
+            record.guiHooks.delete(entry);
+        }
+        return true;
+    }
+
+    emitGuiHook(screenOrId, phase, payload = {}) {
+        const screen = payload.screen || (typeof screenOrId === 'object' ? screenOrId : null);
+        const screenId = typeof screenOrId === 'string' || typeof screenOrId === 'function'
+            ? this._resolveGuiId(screenOrId)
+            : this.getGuiScreenId(screenOrId);
+        const event = {
+            ...payload,
+            screen,
+            screenId,
+            minecraft: this.minecraft,
+            cancelled: payload.cancelled === true
+        };
+        const entries = [
+            ...(this.guiHooks.get('*') || []),
+            ...(this.guiHooks.get(screenId) || [])
+        ]
+            .filter((entry) => entry.phase === phase)
+            .sort((a, b) => b.priority - a.priority);
+        for (const entry of entries) {
+            try {
+                const result = entry.fn(event);
+                if (result === false) event.cancelled = true;
+            } catch (err) {
+                console.warn(`[Patchwork] GUI hook '${phase}' for '${screenId}' failed:`, err);
+            }
+        }
+        return event;
+    }
+
+    attachGuiHooks(screen) {
+        if (!screen || screen.__patchworkGuiAttached === true) return;
+        Object.defineProperty(screen, '__patchworkGuiAttached', {
+            value: true,
+            enumerable: false,
+            configurable: true
+        });
+        const loader = this;
+        const wrap = (methodName, beforePhase, afterPhase, cancelable = false) => {
+            const original = screen[methodName];
+            if (typeof original !== 'function') return;
+            screen[methodName] = function (...args) {
+                const event = loader._createGuiInputEvent(screen, methodName, args);
+                if (beforePhase) {
+                    const beforeResult = loader.emitGuiHook(screen, beforePhase, event);
+                    if (cancelable && beforeResult.cancelled) {
+                        return methodName.startsWith('key') ? true : undefined;
+                    }
+                }
+                const result = original.apply(this, args);
+                if (afterPhase) {
+                    const afterEvent = loader._createGuiInputEvent(screen, methodName, args);
+                    afterEvent.result = result;
+                    const afterResult = loader.emitGuiHook(screen, afterPhase, afterEvent);
+                    if (cancelable && afterResult.cancelled && result === undefined) {
+                        return methodName.startsWith('key') ? true : undefined;
+                    }
+                }
+                return result;
+            };
+        };
+        wrap('setup', null, 'init');
+        wrap('drawScreen', 'beforeDraw', 'afterDraw');
+        wrap('updateScreen', 'beforeTick', 'afterTick');
+        wrap('mouseClicked', 'beforeMouseClick', 'afterMouseClick', true);
+        wrap('mouseReleased', 'beforeMouseRelease', 'afterMouseRelease');
+        wrap('mouseDragged', 'beforeMouseDrag', 'afterMouseDrag');
+        wrap('keyTyped', 'beforeKey', 'afterKey', true);
+        wrap('keyReleased', 'beforeKeyRelease', 'afterKeyRelease');
+        wrap('onScroll', 'beforeScroll', 'afterScroll', true);
+        wrap('onClose', 'close', null);
+    }
+
+    _createGuiInputEvent(screen, methodName, args) {
+        const event = {
+            screen,
+            screenId: this.getGuiScreenId(screen),
+            minecraft: this.minecraft,
+            method: methodName,
+            args,
+            cancelled: false
+        };
+        if (methodName === 'drawScreen') {
+            event.stack = args[0];
+            event.mouseX = args[1];
+            event.mouseY = args[2];
+            event.partialTicks = args[3];
+        } else if (methodName === 'mouseClicked' || methodName === 'mouseReleased' || methodName === 'mouseDragged') {
+            event.mouseX = args[0];
+            event.mouseY = args[1];
+            event.button = args[2];
+        } else if (methodName === 'keyTyped' || methodName === 'keyReleased') {
+            event.key = args[0];
+            event.character = args[1];
+        } else if (methodName === 'onScroll') {
+            event.mouseX = args[0];
+            event.mouseY = args[1];
+            event.amount = args[2];
+        }
+        return event;
+    }
+
+    _recordGuiPatch(modId, proto, key) {
+        const record = {
+            proto,
+            key,
+            hadOwn: Object.prototype.hasOwnProperty.call(proto, key),
+            descriptor: Object.getOwnPropertyDescriptor(proto, key)
+        };
+        if (modId) {
+            this._trackRegistration(modId).guiPatches.add(record);
+        }
+        return record;
+    }
+
+    _revertGuiPatches(patches) {
+        const list = [...patches].reverse();
+        for (const record of list) {
+            if (record.hadOwn && record.descriptor) {
+                Object.defineProperty(record.proto, record.key, record.descriptor);
+            } else {
+                delete record.proto[record.key];
+            }
+        }
+        patches.clear();
+    }
+
+    async _resolveGuiClass(id) {
+        const descriptor = this.guiRegistry.get(id);
+        if (descriptor) return descriptor.GuiClass;
+        return await loadBuiltinGui(id);
+    }
+
+    _normalizeGuiPatchPhase(key) {
+        const aliases = {
+            open: 'open',
+            init: 'init',
+            close: 'close',
+            tick: 'beforeTick',
+            draw: 'afterDraw',
+            drawScreen: 'afterDraw',
+            beforeDraw: 'beforeDraw',
+            afterDraw: 'afterDraw',
+            mouseClicked: 'beforeMouseClick',
+            beforeMouseClick: 'beforeMouseClick',
+            afterMouseClick: 'afterMouseClick',
+            mouseReleased: 'beforeMouseRelease',
+            beforeMouseRelease: 'beforeMouseRelease',
+            afterMouseRelease: 'afterMouseRelease',
+            mouseDragged: 'beforeMouseDrag',
+            beforeMouseDrag: 'beforeMouseDrag',
+            afterMouseDrag: 'afterMouseDrag',
+            keyTyped: 'beforeKey',
+            beforeKey: 'beforeKey',
+            afterKey: 'afterKey',
+            keyReleased: 'beforeKeyRelease',
+            beforeKeyRelease: 'beforeKeyRelease',
+            afterKeyRelease: 'afterKeyRelease',
+            onScroll: 'beforeScroll',
+            scroll: 'beforeScroll',
+            beforeScroll: 'beforeScroll',
+            afterScroll: 'afterScroll',
+            beforeTick: 'beforeTick',
+            afterTick: 'afterTick'
+        };
+        return aliases[key] || null;
+    }
+
+    async _patchGuiMethods(id, methods, modId) {
+        if (!id || id === '*') {
+            console.warn('[Patchwork] patchGui needs a specific screen id for method patches.');
+            return;
+        }
+        const ScreenClass = await this._resolveGuiClass(id);
+        if (!ScreenClass || !ScreenClass.prototype) {
+            console.warn(`[Patchwork] GUI '${id}' was not found for patching.`);
+            return;
+        }
+        const proto = ScreenClass.prototype;
+        for (const [key, hooks] of Object.entries(methods || {})) {
+            const original = proto[key];
+            const hadOwn = Object.prototype.hasOwnProperty.call(proto, key);
+            const descriptor = Object.getOwnPropertyDescriptor(proto, key);
+            let replacement = null;
+            if (typeof hooks === 'function') {
+                replacement = hooks;
+            } else if (hooks && typeof hooks === 'object' && (hooks.before || hooks.around || hooks.after)) {
+                replacement = function (...args) {
+                    if (typeof hooks.before === 'function') hooks.before.call(this, args);
+                    let result;
+                    if (typeof hooks.around === 'function') {
+                        result = hooks.around.call(this, original ? original.bind(this) : () => {}, ...args);
+                    } else if (typeof original === 'function') {
+                        result = original.apply(this, args);
+                    }
+                    if (typeof hooks.after === 'function') {
+                        const afterResult = hooks.after.call(this, result, args);
+                        if (afterResult !== undefined) result = afterResult;
+                    }
+                    return result;
+                };
+            } else {
+                console.warn(`[Patchwork] Invalid GUI method patch for '${id}.${key}'.`);
+                continue;
+            }
+            if (!hadOwn && typeof original !== 'function' && typeof hooks !== 'function' && !hooks.around) {
+                console.warn(`[Patchwork] GUI method '${key}' does not exist on '${id}'.`);
+                continue;
+            }
+            const record = { proto, key, hadOwn, descriptor };
+            if (modId) this._trackRegistration(modId).guiPatches.add(record);
+            proto[key] = replacement;
+        }
+    }
+
+    _patchGuiProperties(id, properties, modId) {
+        if (!id || id === '*') return;
+        const descriptor = this.guiRegistry.get(id);
+        const ScreenClass = descriptor?.GuiClass;
+        if (!ScreenClass || !ScreenClass.prototype) return;
+        const proto = ScreenClass.prototype;
+        for (const [key, value] of Object.entries(properties || {})) {
+            if (typeof value === 'function') continue;
+            const record = this._recordGuiPatch(modId, proto, key);
+            proto[key] = value;
+        }
+    }
+
+    async patchGui(screenId, patch, options = {}) {
+        const modId = options.modId || this._activeModId || null;
+        if (!patch || typeof patch !== 'object') {
+            throw new Error('patchGui needs a patch object.');
+        }
+        let id = this._resolveGuiId(screenId, modId);
+        if (!id) throw new Error('patchGui needs a screen id.');
+
+        for (const [key, value] of Object.entries(patch)) {
+            if (key === 'methods') {
+                await this._patchGuiMethods(id, value, modId);
+                continue;
+            }
+            if (key === 'properties') {
+                if (!this.guiRegistry.has(id)) {
+                    const ScreenClass = await this._resolveGuiClass(id);
+                    if (ScreenClass) {
+                        const descriptor = { id, GuiClass: ScreenClass, modId: modId || 'breakmine', modName: 'Built-in', options: {} };
+                        this.guiRegistry.set(id, descriptor);
+                    }
+                }
+                this._patchGuiProperties(id, value, modId);
+                continue;
+            }
+            if (typeof value === 'function') {
+                const phase = this._normalizeGuiPatchPhase(key);
+                if (phase) {
+                    this.registerGuiHook(id, phase, value, { ...options, modId });
+                } else if (key === 'onOpen' || key === 'onClose') {
+                    this.registerGuiHook(id, key === 'onOpen' ? 'open' : 'close', value, { ...options, modId });
+                }
+                continue;
+            }
+            if (value && typeof value === 'object' && (value.before || value.around || value.after)) {
+                await this._patchGuiMethods(id, { [key]: value }, modId);
+            }
+        }
+        return true;
+    }
+
+    registerEntityRendererClass(EntityClass, RendererClass) {
+        if (typeof EntityClass !== 'function' || typeof RendererClass !== 'function') {
+            throw new Error('Entity class and renderer class are required.');
+        }
+        this._entityRendererClasses.set(EntityClass, RendererClass);
+        this.minecraft?.worldRenderer?.entityRenderManager?.push(EntityClass, RendererClass);
+        return true;
+    }
+
+    registerModEntity(modId, id, EntityClass, RendererClass = null, options = {}) {
+        const normalized = EntityRegistry.normalizeId(id, modId);
+        if (!normalized) throw new Error('A valid entity id is required.');
+        if (typeof EntityClass !== 'function') throw new Error(`Entity class for '${normalized}' is invalid.`);
+        const existing = EntityRegistry.get(normalized);
+        const resolvedRenderer = RendererClass || existing?.RendererClass || this._entityRendererClasses.get(EntityClass) || null;
+        EntityRegistry.register(normalized, EntityClass, resolvedRenderer, { ...options, modId });
+        const descriptor = EntityRegistry.get(normalized);
+        if (resolvedRenderer) this.registerEntityRendererClass(EntityClass, resolvedRenderer);
+        const entry = modId ? this.mods.get(modId) : null;
+        if (entry) {
+            if (!Array.isArray(entry.entityIds)) entry.entityIds = [];
+            if (!entry.entityIds.includes(normalized)) entry.entityIds.push(normalized);
+            if (!entry.entityClasses) entry.entityClasses = new Map();
+            entry.entityClasses.set(normalized, EntityClass);
+            if (!entry.entityRendererClasses) entry.entityRendererClasses = new Map();
+            if (resolvedRenderer) entry.entityRendererClasses.set(normalized, resolvedRenderer);
+        }
+        return descriptor;
+    }
+
+    unregisterModEntity(modId, id) {
+        const normalized = EntityRegistry.normalizeId(id, modId);
+        const entry = EntityRegistry.get(normalized);
+        if (!entry) return false;
+        if (entry.RendererClass) {
+            this.minecraft?.worldRenderer?.entityRenderManager?.remove(entry.EntityClass, entry.RendererClass);
+        } else {
+            this.minecraft?.worldRenderer?.entityRenderManager?.remove(entry.EntityClass);
+        }
+        EntityRegistry.unregister(normalized);
+        const modEntry = modId ? this.mods.get(modId) : null;
+        if (modEntry && Array.isArray(modEntry.entityIds)) {
+            modEntry.entityIds = modEntry.entityIds.filter((entityId) => entityId !== normalized);
+        }
+        return true;
+    }
+
+    registerEntityRenderer(modId, entity, renderer) {
+        if (typeof renderer !== 'function') {
+            throw new Error('An entity renderer class is required.');
+        }
+        if (typeof entity === 'function') {
+            this.registerEntityRendererClass(entity, renderer);
+            const entry = EntityRegistry.getByClass(entity);
+            if (entry) {
+                EntityRegistry.register(entry.id, entry.EntityClass, renderer, { ...entry.options, modId: entry.modId });
+                const modEntry = entry.modId ? this.mods.get(entry.modId) : null;
+                if (modEntry?.entityRendererClasses) modEntry.entityRendererClasses.set(entry.id, renderer);
+            }
+            return true;
+        }
+        const normalized = EntityRegistry.normalizeId(entity, modId);
+        const entry = EntityRegistry.get(normalized);
+        if (!entry) {
+            console.warn(`[Patchwork] Entity '${normalized}' was not found for a custom renderer.`);
+            return false;
+        }
+        EntityRegistry.register(entry.id, entry.EntityClass, renderer, { ...entry.options, modId: entry.modId });
+        this.registerEntityRendererClass(entry.EntityClass, renderer);
+        const modEntry = entry.modId ? this.mods.get(entry.modId) : null;
+        if (modEntry?.entityRendererClasses) modEntry.entityRendererClasses.set(entry.id, renderer);
+        return true;
+    }
+
+    spawnModEntity(modId, id, x, y, z, options = {}) {
+        const normalized = EntityRegistry.normalizeId(id, modId);
+        const entry = EntityRegistry.get(normalized);
+        if (!entry) {
+            console.warn(`[Patchwork] Cannot spawn unknown entity '${normalized}'.`);
+            return null;
+        }
+        const world = this.minecraft?.world;
+        if (!world) return null;
+        const entity = EntityRegistry.create(normalized, this.minecraft, world, x, y, z, options);
+        if (!entity) return null;
+        if (typeof world.addEntity === 'function') {
+            world.addEntity(entity);
+        } else {
+            return null;
+        }
+        return entity;
     }
 
     async installModPackage(input) {
@@ -961,6 +1540,9 @@ export default class ModLoader {
                 const b64 = await entry.async('base64');
                 const filename = path.split('/').pop();
                 await this.filesystem.saveBinaryFile(b64, `mods/${modId}/gui_textures/${filename}.b64`);
+            } else if ((path.startsWith('entities/') || path.startsWith('entity_renderers/') || path.startsWith('renderers/') || path.startsWith('mixins/')) && path.endsWith('.js')) {
+                const src = await entry.async('string');
+                await this.filesystem.saveFile(src, `mods/${modId}/${path}`);
             } else if (path.startsWith('sounds/') && path.endsWith('.ogg')) {
                 const b64 = await entry.async('base64');
                 const filename = path.split('/').pop();
@@ -1198,6 +1780,7 @@ export default class ModLoader {
             }
         }
 
+        this.applyRegistryMixins();
         return loaded;
     }
 
@@ -1276,6 +1859,12 @@ export default class ModLoader {
             }
             for (const itemId of entry.itemIds) {
                 BlockRegistry.unregister(itemId);
+            }
+            for (const entityId of [...(entry.entityIds || [])]) {
+                this.unregisterModEntity(modId, entityId);
+            }
+            for (const guiId of [...(entry.guiIds || [])]) {
+                this.unregisterModGui(modId, guiId);
             }
 
             for (const textureName of entry.textureNames || []) {
@@ -1371,9 +1960,22 @@ export default class ModLoader {
 
             await this._registerModCommands(modId, entry, commandFiles, fs);
             await this._registerModTabs(modId, entry, tabFiles, fs);
+            await this._registerModEntities(
+                modId,
+                entry,
+                relFiles.filter(f => f.startsWith('entities/') && f.endsWith('.js')),
+                relFiles.filter(f => (f.startsWith('entity_renderers/') || f.startsWith('renderers/')) && f.endsWith('.js')),
+                fs
+            );
+            await this._registerModGuis(modId, entry,
+                relFiles.filter(f => f.startsWith('gui/') && f.endsWith('.js')).map(f => f.replace(/^gui\//, '')), fs);
+            await this._registerModMixinFiles(modId, entry,
+                relFiles.filter(f => f.startsWith('mixins/') && f.endsWith('.js')), fs);
             await this._callModLoad(modId, entry, fs);
 
             await this._registerModPatches(modId, relFiles, fs);
+
+            this.applyRegistryMixins();
 
             console.log(`[Patchwork] Re-enabled mod '${entry.name}'`);
             return entry;
@@ -1574,6 +2176,10 @@ export default class ModLoader {
             blockClasses: new Map(),
             itemIds: [],
             itemClasses: new Map(),
+            entityIds: [],
+            entityClasses: new Map(),
+            entityRendererClasses: new Map(),
+            guiIds: [],
             guiClasses: new Map(),
             commandNames: [],
             guiTextureNames: [],
@@ -1609,6 +2215,15 @@ export default class ModLoader {
             .filter(f => f.startsWith('gui/') && f.endsWith('.js'))
             .map(f => f.replace(/^gui\//, ''));
 
+        const entityFiles = relFiles
+            .filter(f => f.startsWith('entities/') && f.endsWith('.js'));
+
+        const entityRendererFiles = relFiles
+            .filter(f => (f.startsWith('entity_renderers/') || f.startsWith('renderers/')) && f.endsWith('.js'));
+
+        const mixinFiles = relFiles
+            .filter(f => f.startsWith('mixins/') && f.endsWith('.js'));
+
         const commandFiles = relFiles
             .filter(f => f.startsWith('commands/') && f.endsWith('.js'))
             .map(f => f.replace(/^commands\//, ''));
@@ -1635,6 +2250,8 @@ export default class ModLoader {
 
         await this._registerModGuis(modId, entry, guiFiles, fs);
 
+        await this._registerModEntities(modId, entry, entityFiles, entityRendererFiles, fs);
+
         await this._registerModCommands(modId, entry, commandFiles, fs);
 
         await this._registerModTabs(modId, entry, tabFiles, fs);
@@ -1647,11 +2264,15 @@ export default class ModLoader {
 
         await this._registerModSmelting(modId, entry, smeltingFiles, fs);
 
+        await this._registerModMixinFiles(modId, entry, mixinFiles, fs);
+
         await this._callModLoad(modId, entry, fs);
 
         await this._registerModPatches(modId, relFiles, fs);
 
-        console.log(`[Patchwork] Loaded mod '${entry.name}' - ${entry.blockIds.length} block(s), ${entry.itemIds.length} item(s), ${entry.textureNames.length} texture(s), ${entry.soundNames.length} sound(s)`);
+        this.applyRegistryMixins();
+
+        console.log(`[Patchwork] Loaded mod '${entry.name}' - ${entry.blockIds.length} block(s), ${entry.itemIds.length} item(s), ${entry.entityIds.length} entity(ies), ${entry.guiIds.length} GUI(s), ${entry.textureNames.length} texture(s), ${entry.soundNames.length} sound(s)`);
         return entry;
     }
 
@@ -1682,7 +2303,8 @@ export default class ModLoader {
 
         const EnumCreativeInventoryTabClass = await this._getEnumCreativeInventoryTab();
 
-        const blockDeps = { Block: BlockClass, BlockRegistry, BoundingBox: BoundingBoxClass, EnumBlockFace: EnumBlockFaceClass, EnumCreativeInventoryTab: EnumCreativeInventoryTabClass, THREE, Sound, AuthLib, ModAPI: this._getModApi(modId) };
+        const modApi = this._getModApi(modId);
+        const blockDeps = { Block: BlockClass, BlockRegistry, BoundingBox: BoundingBoxClass, EnumBlockFace: EnumBlockFaceClass, EnumCreativeInventoryTab: EnumCreativeInventoryTabClass, THREE, Sound, AuthLib, BlockMixin: modApi.BlockMixin, ItemMixin: modApi.ItemMixin, ModAPI: modApi };
         for (const [className, cls] of entry.guiClasses) {
             blockDeps[className] = cls;
         }
@@ -1971,7 +2593,8 @@ export default class ModLoader {
 
     async _getGuiDeps(modId = null) {
         try {
-            const [GuiScreen, GuiContainer, GuiBase, ContainerCls, SlotCls, InventoryBasic, ItemStack, GuiButton] = await Promise.all([
+            const [GuiScreen, GuiContainer, GuiBase, ContainerCls, SlotCls, InventoryBasic, ItemStack, GuiButton,
+                GuiTextField, GuiTooltip, GuiSliderButton, GuiSwitchButton, GuiStringButton, GuiListButton, GuiPlayerPreview] = await Promise.all([
                 import('./gui/GuiScreen.js').then(m => m.default),
                 import('./gui/screens/GuiContainer.js').then(m => m.default),
                 import('./gui/Gui.js').then(m => m.default),
@@ -1980,11 +2603,19 @@ export default class ModLoader {
                 import('./inventory/inventory/InventoryBasic.js').then(m => m.default),
                 import('./item/ItemStack.js').then(m => m.default),
                 import('./gui/widgets/GuiButton.js').then(m => m.default),
+                import('./gui/widgets/GuiTextField.js').then(m => m.default),
+                import('./gui/widgets/GuiTooltip.js').then(m => m.default),
+                import('./gui/widgets/GuiSliderButton.js').then(m => m.default),
+                import('./gui/widgets/GuiSwitchButton.js').then(m => m.default),
+                import('./gui/widgets/GuiStringButton.js').then(m => m.default),
+                import('./gui/widgets/GuiListButton.js').then(m => m.default),
+                import('./gui/widgets/GuiPlayerPreview.js').then(m => m.default),
             ]);
 
             const BlockClass = await this._getBlockClass();
             const BoundingBoxClass = await this._getBoundingBox();
             const EnumCreativeInventoryTabClass = await this._getEnumCreativeInventoryTab();
+            const modApi = modId ? this._getModApi(modId) : undefined;
 
             return {
                 GuiScreen,
@@ -1995,18 +2626,82 @@ export default class ModLoader {
                 InventoryBasic,
                 ItemStack,
                 GuiButton,
+                GuiTextField,
+                GuiTooltip,
+                GuiSliderButton,
+                GuiSwitchButton,
+                GuiStringButton,
+                GuiListButton,
+                GuiPlayerPreview,
                 Block: BlockClass,
                 BlockRegistry,
                 BoundingBox: BoundingBoxClass,
                 EnumCreativeInventoryTab: EnumCreativeInventoryTabClass,
                 Sound,
                 AuthLib,
+                THREE,
+                BlockMixin: modApi?.BlockMixin,
+                ItemMixin: modApi?.ItemMixin,
                 Command: modId ? await this._getCommandBaseClass() : undefined,
-                ModAPI: modId ? this._getModApi(modId) : undefined,
+                ModAPI: modApi,
             };
         } catch (e) {
             console.error('[Patchwork] Could not import GUI classes:', e);
             return { GuiScreen: class EmptyScreen {} };
+        }
+    }
+
+    async _getEntityClasses(modId = null) {
+        try {
+            const [EntityClass, EntityLivingClass, WanderingClass, EntityRendererClass, CustomRendererClass,
+                ModelBaseClass, BoundingBoxClass, ItemStackClass, MathHelperClass, BlockClass,
+                ItemClass, ItemGenericClass, ItemEdibleClass, ItemToolClass] = await Promise.all([
+                import('./entity/Entity.js').then(m => m.default),
+                import('./entity/EntityLiving.js').then(m => m.default),
+                import('./entity/WanderingAnimalEntity.js').then(m => m.default),
+                import('./render/entity/EntityRenderer.js').then(m => m.default),
+                import('./render/entity/entity/CustomEntityRenderer.js').then(m => m.default),
+                import('./render/model/ModelBase.js').then(m => m.default),
+                import('../util/BoundingBox.js').then(m => m.default),
+                import('./item/ItemStack.js').then(m => m.default),
+                import('../util/MathHelper.js').then(m => m.default),
+                import('./world/block/Block.js').then(m => m.default),
+                import('./world/block/Item.js').then(m => m.default),
+                import('./world/block/type/ItemGeneric.js').then(m => m.default),
+                import('./world/block/ItemEdible.js').then(m => m.default),
+                import('./world/block/type/ItemTool.js').then(m => m.default),
+            ]);
+            const modApi = modId ? this._getModApi(modId) : undefined;
+            const EnumCreativeInventoryTabClass = await this._getEnumCreativeInventoryTab();
+            return {
+                Entity: EntityClass,
+                EntityLiving: EntityLivingClass,
+                WanderingAnimalEntity: WanderingClass,
+                EntityRenderer: EntityRendererClass,
+                CustomEntityRenderer: CustomRendererClass,
+                ModelBase: ModelBaseClass,
+                ModelRenderer,
+                Tessellator,
+                THREE,
+                Sound,
+                AuthLib,
+                BoundingBox: BoundingBoxClass,
+                ItemStack: ItemStackClass,
+                MathHelper: MathHelperClass,
+                Block: BlockClass,
+                BlockRegistry,
+                Item: ItemClass,
+                ItemGeneric: ItemGenericClass,
+                ItemEdible: ItemEdibleClass,
+                ItemTool: ItemToolClass,
+                EnumCreativeInventoryTab: EnumCreativeInventoryTabClass,
+                BlockMixin: modApi?.BlockMixin,
+                ItemMixin: modApi?.ItemMixin,
+                ModAPI: modApi
+            };
+        } catch (e) {
+            console.error('[Patchwork] Could not import entity classes:', e);
+            return { Entity: class EmptyEntity {}, EntityLiving: class EmptyLiving {}, EntityRenderer: class EmptyRenderer {} };
         }
     }
 
@@ -2023,9 +2718,96 @@ export default class ModLoader {
 
                 const className = guiClass.name || filename.replace('.js', '');
                 entry.guiClasses.set(className, guiClass);
-                console.log(`[Patchwork] Loaded GUI '${className}' from ${filename}`);
+                const localId = typeof guiClass.id === 'string' && guiClass.id.trim()
+                    ? guiClass.id.trim()
+                    : (typeof guiClass.GUI_ID === 'string' && guiClass.GUI_ID.trim()
+                        ? guiClass.GUI_ID.trim()
+                        : guiIdFromName(className || filename.replace('.js', '')));
+                const id = this.registerModGui(modId, localId, guiClass);
+                console.log(`[Patchwork] Loaded GUI '${className}' as '${id.id}' from ${filename}`);
             } catch (err) {
                 console.error(`[Patchwork] Failed to load GUI '${filename}' from mod '${modId}':`, err);
+            }
+        }
+    }
+
+    async _registerModMixinFiles(modId, entry, mixinFiles, fs = this.filesystem) {
+        if (!mixinFiles || mixinFiles.length === 0) return;
+        const modApi = this._getModApi(modId);
+        const deps = {
+            BlockRegistry,
+            BlockMixin: modApi.BlockMixin,
+            ItemMixin: modApi.ItemMixin,
+            ModAPI: modApi,
+            THREE,
+            Sound,
+            AuthLib
+        };
+        for (const filePath of mixinFiles) {
+            try {
+                const src = await fs.loadFile(`mods/${modId}/${filePath}`);
+                if (!src) continue;
+                const fileClass = await this._evalClass(src, deps, modId, filePath, fs);
+                if (typeof fileClass === 'function') {
+                    try {
+                        new fileClass();
+                    } catch (err) {
+                        console.warn(`[Patchwork] Mixin file '${filePath}' from '${modId}' could not be instantiated:`, err);
+                    }
+                }
+            } catch (err) {
+                console.error(`[Patchwork] Failed to load mixin file '${filePath}' from mod '${modId}':`, err);
+            }
+        }
+    }
+
+    async _registerModEntities(modId, entry, entityFiles, rendererFiles, fs = this.filesystem) {
+        if ((!entityFiles || entityFiles.length === 0) && (!rendererFiles || rendererFiles.length === 0)) return;
+        const deps = await this._getEntityClasses(modId);
+        const rendererClasses = new Map();
+        const normalizeName = (name) => {
+            let value = String(name || '').replace(/^Entity/, '');
+            while (/(Entity|Renderer)$/.test(value)) value = value.replace(/(Entity|Renderer)$/, '');
+            return value.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+        };
+
+        for (const filePath of rendererFiles || []) {
+            try {
+                const src = await fs.loadFile(`mods/${modId}/${filePath}`);
+                if (!src) continue;
+                const rendererClass = await this._evalClass(src, deps, modId, filePath, fs);
+                if (!rendererClass || typeof rendererClass !== 'function') continue;
+                const className = rendererClass.name || filePath.split('/').pop().replace('.js', '');
+                rendererClasses.set(normalizeName(className), rendererClass);
+                const entityRef = typeof rendererClass.entity === 'string' ? rendererClass.entity
+                    : (typeof rendererClass.entityId === 'string' ? rendererClass.entityId : null);
+                if (entityRef) rendererClasses.set(normalizeName(entityRef), rendererClass);
+            } catch (err) {
+                console.error(`[Patchwork] Failed to load entity renderer '${filePath}' from mod '${modId}':`, err);
+            }
+        }
+
+        for (const filePath of entityFiles || []) {
+            try {
+                const src = await fs.loadFile(`mods/${modId}/${filePath}`);
+                if (!src) continue;
+                const entityClass = await this._evalClass(src, deps, modId, filePath, fs);
+                if (!entityClass || typeof entityClass !== 'function') continue;
+                const className = entityClass.name || filePath.split('/').pop().replace('.js', '');
+                const localId = typeof entityClass.id === 'string' && entityClass.id.trim()
+                    ? entityClass.id.trim()
+                    : (typeof entityClass.ENTITY_ID === 'string' && entityClass.ENTITY_ID.trim()
+                        ? entityClass.ENTITY_ID.trim()
+                        : normalizeName(className));
+                const rendererClass = rendererClasses.get(normalizeName(className))
+                    || rendererClasses.get(normalizeName(localId))
+                    || null;
+                const descriptor = this.registerModEntity(modId, localId, entityClass, rendererClass, { auto: true });
+                if (!entry.entityClassNames) entry.entityClassNames = new Map();
+                entry.entityClassNames.set(className, entityClass);
+                console.log(`[Patchwork] Loaded entity '${descriptor.id}' from ${filePath}`);
+            } catch (err) {
+                console.error(`[Patchwork] Failed to load entity '${filePath}' from mod '${modId}':`, err);
             }
         }
     }
@@ -2148,7 +2930,31 @@ export default class ModLoader {
 
             const GuiButton = (await import('./gui/widgets/GuiButton.js')).default;
             const GuiScreen = (await import('./gui/GuiScreen.js')).default;
-            const modDeps = { Sound, THREE, GuiButton, GuiScreen, ModelRenderer, Tessellator, AuthLib, ModAPI: this._getModApi(modId) };
+            const GuiBase = (await import('./gui/Gui.js')).default;
+            const entityDeps = await this._getEntityClasses(modId);
+            const modApi = this._getModApi(modId);
+            const modDeps = {
+                Sound,
+                THREE,
+                GuiButton,
+                GuiScreen,
+                Gui: GuiBase,
+                ModelRenderer,
+                Tessellator,
+                AuthLib,
+                ...entityDeps,
+                BlockMixin: modApi.BlockMixin,
+                ItemMixin: modApi.ItemMixin,
+                ModAPI: modApi
+            };
+            for (const [className, cls] of entry.guiClasses) {
+                modDeps[className] = cls;
+            }
+            if (entry.entityClassNames) {
+                for (const [className, cls] of entry.entityClassNames) {
+                    modDeps[className] = cls;
+                }
+            }
             await this._resolveModImports(src, modDeps, modId, 'ModLoad.js', new Set(['ModLoad.js']), fs);
 
             let transformed = src.replace(/import\s+.*?from\s+["'][^"']*["']\s*;?/g, '');
@@ -2173,7 +2979,8 @@ export default class ModLoader {
             const factory = new Function(wrapped)();
             const modLoadClass = factory(modDeps);
             if (modLoadClass && typeof modLoadClass.onLoad === 'function') {
-                modLoadClass.onLoad(this.minecraft.world, this.minecraft, this);
+                const result = modLoadClass.onLoad(this.minecraft.world, this.minecraft, this);
+                if (result && typeof result.then === 'function') await result;
                 console.log(`[Patchwork]   Called ModLoad.onLoad for '${modId}'`);
             }
         } catch (err) {
@@ -2517,10 +3324,14 @@ export default class ModLoader {
         const BoundingBoxClass = await this._getBoundingBox();
         const EnumCreativeInventoryTabClass = await this._getEnumCreativeInventoryTab();
         try {
-            const itemMod = await import('./world/block/Item.js');
-            const genericMod = await import('./world/block/type/ItemGeneric.js');
-            const edibleMod = await import('./world/block/ItemEdible.js');
-            const toolMod = await import('./world/block/type/ItemTool.js');
+            const [itemMod, genericMod, edibleMod, toolMod, spawnEggMod] = await Promise.all([
+                import('./world/block/Item.js'),
+                import('./world/block/type/ItemGeneric.js'),
+                import('./world/block/ItemEdible.js'),
+                import('./world/block/type/ItemTool.js'),
+                import('./world/block/type/ItemSpawnEgg.js')
+            ]);
+            const modApi = modId ? this._getModApi(modId) : undefined;
             return {
                 Block: BlockClass,
                 BlockRegistry,
@@ -2529,12 +3340,15 @@ export default class ModLoader {
                 ItemGeneric: genericMod.default,
                 ItemEdible: edibleMod.default,
                 ItemTool: toolMod.default,
+                ItemSpawnEgg: spawnEggMod.default,
                 EnumCreativeInventoryTab: EnumCreativeInventoryTabClass,
                 THREE,
                 Sound,
                 AuthLib,
+                BlockMixin: modApi?.BlockMixin,
+                ItemMixin: modApi?.ItemMixin,
                 Command: modId ? await this._getCommandBaseClass() : undefined,
-                ModAPI: modId ? this._getModApi(modId) : undefined
+                ModAPI: modApi
             };
         } catch (e) {
             console.error('[Patchwork] Could not import Item classes:', e);
@@ -2585,6 +3399,7 @@ export default class ModLoader {
             }
         }
 
+        this.applyRegistryMixins();
         console.log(`[Patchwork] ${this.mods.size} mod(s) loaded successfully`);
     }
 

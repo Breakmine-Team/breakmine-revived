@@ -17,6 +17,7 @@ import ContraptionEntity from "../../entity/ContraptionEntity.js";
 import ContraptionRenderer from "./entity/ContraptionRenderer.js";
 import MinecartEntity from "../../entity/MinecartEntity.js";
 import MinecartRenderer from "./entity/MinecartRenderer.js";
+import CustomEntityRenderer from "./entity/CustomEntityRenderer.js";
 
 export default class EntityRenderManager {
 
@@ -40,6 +41,12 @@ export default class EntityRenderManager {
         this.renderers.set(entityType, entityRenderer);
     }
 
+    remove(entityType, entityRenderer = null) {
+        if (!this.renderers.has(entityType)) return false;
+        if (entityRenderer !== null && this.renderers.get(entityType) !== entityRenderer) return false;
+        return this.renderers.delete(entityType);
+    }
+
     createEntityRendererByEntity(entity) {
         let entityType = entity.constructor;
         while (typeof entityType === "function") {
@@ -49,6 +56,6 @@ export default class EntityRenderManager {
             }
             entityType = Object.getPrototypeOf(entityType);
         }
-        return null;
+        return new CustomEntityRenderer(this.worldRenderer);
     }
 }

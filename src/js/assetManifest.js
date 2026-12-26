@@ -264,7 +264,7 @@ export const atlasItemTextures = [
     "golden_helmet.png", "golden_chestplate.png", "golden_leggings.png", "golden_boots.png",
     "diamond_helmet.png", "diamond_chestplate.png", "diamond_leggings.png", "diamond_boots.png",
     "netherite_helmet.png", "netherite_chestplate.png", "netherite_leggings.png", "netherite_boots.png",
-    "turtle_helmet.png",
+    "turtle_helmet.png", "bed.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];

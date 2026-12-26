@@ -328,6 +328,16 @@ export default class PlayerEntity extends EntityLiving {
         return true;
     }
 
+    getSleepingPosition(sleep) {
+        const dx = sleep.headX - sleep.footX;
+        const dz = sleep.headZ - sleep.footZ;
+        const bodyOffset = 8 * 7 / 120;
+        return {
+            x: (sleep.footX + sleep.headX + 1) / 2 + dx * bodyOffset,
+            z: (sleep.footZ + sleep.headZ + 1) / 2 + dz * bodyOffset
+        };
+    }
+
     followSleeping() {
         const sleep = this.sleepBed;
         if (sleep === null) {
@@ -351,10 +361,11 @@ export default class PlayerEntity extends EntityLiving {
         this.fallDistance = 0;
         this.onGround = true;
 
+        const pos = this.getSleepingPosition(sleep);
         this.setPosition(
-            sleep.footX + 0.5,
+            pos.x,
             sleep.footY + 9 / 16 - 1.15,
-            sleep.footZ + 0.5
+            pos.z
         );
     }
 
@@ -374,10 +385,11 @@ export default class PlayerEntity extends EntityLiving {
             this.motionZ = 0;
             this.fallDistance = 0;
             this.onGround = true;
+            const pos = this.getSleepingPosition(sleep);
             this.setPosition(
-                sleep.footX + 0.5,
+                pos.x,
                 sleep.footY + 9 / 16 + 0.05,
-                sleep.footZ + 0.5
+                pos.z
             );
         }
     }

@@ -14,15 +14,69 @@ import * as THREE from '../../../../../libraries/three.module.js';
 import Logger from './logger.js';
 import { readServerMods } from './serverMods.js';
 import BlockActionRegistry from '../mod/BlockActionRegistry.js';
+import { RegistryMixinManager, createRegistryMixinApi } from '../mod/RegistryMixin.js';
 import { modDataPath } from '../mod/ModDataKey.js';
 import fs from '../client/fs/ServerFs.js';
 import { findPlayerByUsername, getPlayers, isOp, isSuperOp } from './players.js';
 
 const log = Logger;
 
+class ServerEntityStub {
+    constructor(minecraft, world, id, x = 0, y = 0, z = 0) {
+        this.minecraft = minecraft;
+        this.world = world;
+        this.id = id;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.rotationYaw = 0;
+        this.rotationPitch = 0;
+    }
+    setPosition(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    setRotation(yaw, pitch) { this.rotationYaw = yaw; this.rotationPitch = pitch; }
+}
+
+class ServerEntityLivingStub extends ServerEntityStub {}
+class ServerEntityRendererStub { constructor(model = null) { this.model = model; } }
+class ServerModelStub {}
+class ServerGuiStub {}
+
 let loadedMods = [];
 const blockActions = new BlockActionRegistry('ServerMods');
 const modMessageHandlers = new Map(); 
+const blockMixins = new RegistryMixinManager('block', 'Block');
+const itemMixins = new RegistryMixinManager('item', 'Item');
+const serverEntities = new Map();
+
+function normalizeServerEntityId(id, modId) {
+    if (typeof id !== 'string') return null;
+    let value = id.trim().toLowerCase();
+    if (!value) return null;
+    if (!value.includes(':')) value = `${modId}:${value}`;
+    return value;
+}
+
+function broadcastServerEntitySpawn(entityId, x, y, z, yaw = 0, pitch = 0, options = {}) {
+    const id = serverEntities.has(entityId) ? entityId : normalizeServerEntityId(entityId, 'server');
+    const message = JSON.stringify({
+        type: 'spawnEntity',
+        entityType: id,
+        x,
+        y,
+        z,
+        yaw: Number.isFinite(yaw) ? yaw : 0,
+        pitch: Number.isFinite(pitch) ? pitch : 0,
+        data: options.data || options.properties || null,
+        metaData: options.metaData || null
+    });
+    let sent = 0;
+    for (const player of getPlayers().values()) {
+        if (player.eid == null || !player.ws || player.ws.readyState !== 1) continue;
+        player.ws.send(message);
+        sent++;
+    }
+    return sent;
+}
 
 function stripImports(source) {
     return source
@@ -278,12 +332,16 @@ function sendModMessageToPlayer(player, modId, payload) {
     return true;
 }
 
-function createModApi(modId) {
+function createModApi(modId, tracker = null, extra = {}) {
     return {
         modId,
         isServer: true,
         get minecraft() { return undefined; },
         get world() { return undefined; },
+        BlockMixin: extra.BlockMixin,
+        ItemMixin: extra.ItemMixin,
+        blockMixin: extra.BlockMixin,
+        itemMixin: extra.ItemMixin,
         isOp: (username) => !!isOp({username: String(username ?? '')}),
         isSuperOp: (username) => !!isSuperOp({username: String(username ?? '')}),
         registerCommand: (name, usage, description, execute, options = {}) => {
@@ -296,6 +354,18 @@ function createModApi(modId) {
         getCommand: (name) => CommandRegistry.get(name),
         registerRenderHook: () => null,
         unregisterRenderHook: () => {},
+        registerGui: () => null,
+        unregisterGui: () => false,
+        getGui: () => null,
+        openGui: () => null,
+        openScreen: () => null,
+        closeGui: () => false,
+        registerGuiHook: () => null,
+        onGui: () => null,
+        patchGui: async () => false,
+        registerEntityRenderer: () => null,
+        getEntity: (id) => serverEntities.get(normalizeServerEntityId(id, modId)) || null,
+        getEntityClass: () => null,
         registerBlockAction: (action, fn, options = {}) =>
             blockActions.register(action, fn, { ...options, modId }),
         onBlockAction: (action, fn, options = {}) =>
@@ -312,6 +382,31 @@ function createModApi(modId) {
             if (!modMessageHandlers.has(modId)) modMessageHandlers.set(modId, new Set());
             modMessageHandlers.get(modId).add(fn);
             return fn;
+        },
+        registerEntity: (id, options = {}) => {
+            const fullId = normalizeServerEntityId(id, modId);
+            if (!fullId) throw new Error('A valid entity id is required.');
+            const descriptor = { id: fullId, modId, options };
+            serverEntities.set(fullId, descriptor);
+            if (tracker && Array.isArray(tracker.entityIds) && !tracker.entityIds.includes(fullId)) {
+                tracker.entityIds.push(fullId);
+            }
+            return descriptor;
+        },
+        unregisterEntity: (id) => {
+            const fullId = normalizeServerEntityId(id, modId);
+            return fullId ? serverEntities.delete(fullId) : false;
+        },
+        spawnEntity: (id, x, y, z, yawOrOptions = 0, pitch = 0, options = {}) => {
+            const fullId = normalizeServerEntityId(id, modId);
+            if (!fullId) return 0;
+            let yaw = yawOrOptions;
+            if (yawOrOptions && typeof yawOrOptions === 'object') {
+                options = yawOrOptions;
+                yaw = Number.isFinite(options.yaw) ? options.yaw : 0;
+                pitch = Number.isFinite(options.pitch) ? options.pitch : 0;
+            }
+            return broadcastServerEntitySpawn(fullId, x, y, z, yaw, pitch, options);
         },
         sendToPlayer: (username, payload) => {
             const player = findPlayerByUsername(username);
@@ -361,7 +456,11 @@ function loadMod(mod) {
         if (!file.binary) files.set(file.path, file.data);
     }
 
-    const modApi = createModApi(mod.id);
+    const entityIds = [];
+    const tracker = { entityIds };
+    const blockMixinApi = createRegistryMixinApi(blockMixins, () => mod.id, 'Block');
+    const itemMixinApi = createRegistryMixinApi(itemMixins, () => mod.id, 'Item');
+    const modApi = createModApi(mod.id, tracker, { BlockMixin: blockMixinApi, ItemMixin: itemMixinApi });
     const blockDeps = {
         Block,
         BlockRegistry,
@@ -371,6 +470,19 @@ function loadMod(mod) {
         THREE,
         Sound,
         AuthLib: {},
+        Entity: ServerEntityStub,
+        EntityLiving: ServerEntityLivingStub,
+        WanderingAnimalEntity: ServerEntityLivingStub,
+        EntityRenderer: ServerEntityRendererStub,
+        CustomEntityRenderer: ServerEntityRendererStub,
+        ModelBase: ServerModelStub,
+        ModelRenderer: ServerModelStub,
+        Gui: ServerGuiStub,
+        GuiScreen: ServerGuiStub,
+        GuiContainer: ServerGuiStub,
+        GuiButton: ServerGuiStub,
+        BlockMixin: blockMixinApi,
+        ItemMixin: itemMixinApi,
         ModAPI: modApi
     };
     const itemDeps = {
@@ -393,13 +505,23 @@ function loadMod(mod) {
         const isBlock = filePath.startsWith('blocks/') && filePath.endsWith('.js');
         const isItem = filePath.startsWith('items/') && filePath.endsWith('.js');
         const isCommand = filePath.startsWith('commands/') && filePath.endsWith('.js');
-        if (!isBlock && !isItem && !isCommand) continue;
+        const isMixin = filePath.startsWith('mixins/') && filePath.endsWith('.js');
+        if (!isBlock && !isItem && !isCommand && !isMixin) continue;
 
         const source = files.get(filePath);
-        const deps = isBlock ? blockDeps : (isItem ? itemDeps : commandDeps);
+        const deps = isBlock ? blockDeps : (isItem ? itemDeps : (isCommand ? commandDeps : blockDeps));
         const cache = new Map();
         const contentClass = evalClass(source, deps, files, cache, filePath);
         if (!contentClass) continue;
+
+        if (isMixin) {
+            try {
+                new contentClass();
+            } catch (err) {
+                log.warn('ServerMods', `Could not run mixin file '${filePath}': ${err.message}`);
+            }
+            continue;
+        }
 
         if (isCommand) {
             try {
@@ -465,9 +587,12 @@ function loadMod(mod) {
         }
     }
 
-    loadedMods.push({ id: mod.id, blockIds, itemIds, commandNames });
-    if (blockIds.length || itemIds.length || commandNames.length) {
-        log.info('ServerMods', `Registered ${blockIds.length} block(s), ${itemIds.length} item(s) and ${commandNames.length} command(s) from '${mod.name}'.`);
+    blockMixins.applyPending();
+    itemMixins.applyPending();
+
+    loadedMods.push({ id: mod.id, blockIds, itemIds, commandNames, entityIds });
+    if (blockIds.length || itemIds.length || commandNames.length || entityIds.length) {
+        log.info('ServerMods', `Registered ${blockIds.length} block(s), ${itemIds.length} item(s), ${entityIds.length} entity type(s) and ${commandNames.length} command(s) from '${mod.name}'.`);
     }
 }
 
@@ -485,18 +610,25 @@ export function loadServerSideMods() {
         try {
             loadMod(mod);
         } catch (err) {
+            blockMixins.release(mod.id);
+            itemMixins.release(mod.id);
             blockActions.clearMod(mod.id);
             modMessageHandlers.delete(mod.id);
             log.warn('ServerMods', `Failed to load server mod '${mod.id}': ${err.message}`);
         }
     }
+    blockMixins.applyPending();
+    itemMixins.applyPending();
     return loadedMods.map((mod) => mod.id);
 }
 
 export function unloadServerSideMods() {
     for (const mod of loadedMods) {
+        blockMixins.release(mod.id);
+        itemMixins.release(mod.id);
         for (const id of mod.blockIds) BlockRegistry.unregister(id);
         for (const id of mod.itemIds) BlockRegistry.unregister(id);
+        for (const id of mod.entityIds || []) serverEntities.delete(id);
         CommandRegistry.unregisterMod(mod.id);
         blockActions.clearMod(mod.id);
         modMessageHandlers.delete(mod.id);

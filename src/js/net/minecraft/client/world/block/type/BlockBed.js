@@ -1,4 +1,5 @@
 import Block from "../Block.js";
+import { BlockRegistry } from "../BlockRegistry.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
@@ -46,11 +47,8 @@ export default class BlockBed extends Block {
         this.hardness = 0.2;
         this.sound = Block.sounds.cloth;
         this.boundingBox = new BoundingBox(0, 0, 0, 1, BlockBed.HEIGHT, 1);
-        this.inventoryTab = isHead
-            ? EnumCreativeInventoryTab.NOTLISTED
-            : EnumCreativeInventoryTab.DECORATION;
+        this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.noFaceCull = true;
-        this.itemTextureInventory = 'bed_head_top';
         this.bedFootId = BlockBed.FOOT_ID;
         this.bedHeadId = BlockBed.HEAD_ID;
     }
@@ -234,11 +232,11 @@ export default class BlockBed extends Block {
     }
 
     getDrop() {
-        return [BlockBed.FOOT_ID, 1];
+        return [BlockRegistry.ITEM_BED_PLACER.id, 1];
     }
 
     pickedItem() {
-        return BlockBed.FOOT_ID;
+        return BlockRegistry.ITEM_BED_PLACER.id;
     }
 
     onBlockRemoved(world, x, y, z) {

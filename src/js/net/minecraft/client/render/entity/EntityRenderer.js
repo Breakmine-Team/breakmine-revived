@@ -42,14 +42,23 @@ export default class EntityRenderer {
     render(entity, partialTicks) {
         this.prepareModel(entity);
 
-        let rotationBody = this.interpolateRotation(entity.prevRenderYawOffset, entity.renderYawOffset, partialTicks);
-        let rotationHead = this.interpolateRotation(entity.prevRotationYawHead, entity.rotationYawHead, partialTicks);
+        const prevBodyYaw = Number.isFinite(entity.prevRenderYawOffset) ? entity.prevRenderYawOffset : (Number.isFinite(entity.prevRotationYaw) ? entity.prevRotationYaw : (entity.rotationYaw ?? 0));
+        const bodyYaw = Number.isFinite(entity.renderYawOffset) ? entity.renderYawOffset : (entity.rotationYaw ?? 0);
+        const prevHeadYaw = Number.isFinite(entity.prevRotationYawHead) ? entity.prevRotationYawHead : prevBodyYaw;
+        const headYaw = Number.isFinite(entity.rotationYawHead) ? entity.rotationYawHead : bodyYaw;
+        let rotationBody = this.interpolateRotation(prevBodyYaw, bodyYaw, partialTicks);
+        let rotationHead = this.interpolateRotation(prevHeadYaw, headYaw, partialTicks);
 
-        let limbSwingStrength = entity.prevLimbSwingStrength + (entity.limbSwingStrength - entity.prevLimbSwingStrength) * partialTicks;
-        let limbSwing = entity.limbSwingProgress - entity.limbSwingStrength * (1.0 - partialTicks);
+        const prevSwingStrength = Number.isFinite(entity.prevLimbSwingStrength) ? entity.prevLimbSwingStrength : 0;
+        const swingStrength = Number.isFinite(entity.limbSwingStrength) ? entity.limbSwingStrength : 0;
+        const swingProgress = Number.isFinite(entity.limbSwingProgress) ? entity.limbSwingProgress : 0;
+        let limbSwingStrength = prevSwingStrength + (swingStrength - prevSwingStrength) * partialTicks;
+        let limbSwing = swingProgress - swingStrength * (1.0 - partialTicks);
 
         let yaw = rotationHead - rotationBody;
-        let pitch = entity.prevRotationPitch + (entity.rotationPitch - entity.prevRotationPitch) * partialTicks;
+        const prevPitch = Number.isFinite(entity.prevRotationPitch) ? entity.prevRotationPitch : (entity.rotationPitch ?? 0);
+        const pitchValue = Number.isFinite(entity.rotationPitch) ? entity.rotationPitch : prevPitch;
+        let pitch = prevPitch + (pitchValue - prevPitch) * partialTicks;
 
         let interpolatedX = entity.prevX + (entity.x - entity.prevX) * partialTicks;
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;

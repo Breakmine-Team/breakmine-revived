@@ -5,8 +5,6 @@ import GuiDirectConnect from "./GuiDirectConnect.js";
 import GuiConnecting from "./GuiConnecting.js";
 import GuiServerSlot from "../widgets/GuiServerSlot.js";
 import GuiYesNo from "./GuiYesNo.js";
-import Minecraft from "../../Minecraft.js";
-import { SplashTexts } from "../../../../../../resources/splashes.js";
 import { ICON_SERVER } from "../../render/gui/FontIcons.js";
 import { IS_BETA_CHANNEL } from "../../BetaVersion.js";
 
@@ -72,6 +70,12 @@ export default class GuiMultiplayer extends GuiScreen {
                     date: "",
                     details: "play.breakmine.com",
                     motd: "Create epic things at Nino Creative!"
+                },
+                {
+                    name: ICON_SERVER + " Playover",
+                    date: "",
+                    details: "playover.breakmine.com",
+                    motd: "An Overworld server"
                 }
             );
         } else if (this.minecraft.settings.showNino && IS_BETA_CHANNEL) {

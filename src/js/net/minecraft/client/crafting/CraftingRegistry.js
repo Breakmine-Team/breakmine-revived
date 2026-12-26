@@ -191,7 +191,7 @@ export default class CraftingRegistry {
             P, P, P
         ]);
         this.registerShapedRecipe(B.WOOD_PANEL.id, 2, 2, 1, [P, P]);
-        this.registerShapelessRecipe(B.BED.id, 1, [
+        this.registerShapelessRecipe(B.ITEM_BED_PLACER.id, 1, [
             B.WHITE_WOOL.id, B.WHITE_WOOL.id, B.WHITE_WOOL.id,
             P, P, P
         ]);

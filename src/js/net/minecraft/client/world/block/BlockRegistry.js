@@ -113,6 +113,7 @@ import BlockSign from "./type/BlockSign.js";
 import BlockStickyNote from "./type/BlockStickyNote.js";
 import BlockDoor from "./type/BlockDoor.js";
 import BlockBed from "./type/BlockBed.js";
+import ItemBed from "./type/ItemBed.js";
 import ItemDoorPlacer from "./type/ItemDoorPlacer.js";
 import BlockLadder from "./type/BlockLadder.js";
 import BlockBluestoneDust from "./type/BlockBluestoneDust.js";
@@ -469,6 +470,7 @@ export class BlockRegistry {
         BlockRegistry.ITEM_GLASS_DOOR_PLACER = new ItemDoorPlacer(415, 0, "Glass Door", BlockRegistry.GLASS_DOOR, 'glass_door')
         BlockRegistry.BED = new BlockBed(BlockBed.FOOT_ID, 0, false);
         BlockRegistry.BED_HEAD = new BlockBed(BlockBed.HEAD_ID, 0, true);
+        BlockRegistry.ITEM_BED_PLACER = new ItemBed(412, 0, "Red Bed");
         BlockRegistry.OAK_LADDER = new BlockLadder(252, 0);
 
         BlockRegistry.SPRUCE_LOG = new BlockLog(59, 0, "spruce", "Spruce Log");

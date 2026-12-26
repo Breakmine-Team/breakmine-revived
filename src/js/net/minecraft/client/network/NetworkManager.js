@@ -16,6 +16,7 @@ import ContraptionEntity from "../entity/ContraptionEntity.js";
 import MinecartEntity from "../entity/MinecartEntity.js";
 import JsonMultiplayer from "./JsonMultiplayer.js";
 import { parseTerrainDescriptor, queueTerrain, clearQueuedTerrain } from "../world/generator/JsonTerrain.js";
+import { EntityRegistry } from "../../mod/EntityRegistry.js";
 
 export default class NetworkManager {
 
@@ -473,6 +474,13 @@ export default class NetworkManager {
                     entity = new CowEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Chicken' || entityType === 'chicken') {
                     entity = new ChickenEntity(this.minecraft, world, -2, x, y, z);
+                } else if (EntityRegistry.get(entityType)) {
+                    entity = EntityRegistry.create(entityType, this.minecraft, world, x, y, z, {
+                        yaw: payload.yaw,
+                        pitch: payload.pitch,
+                        properties: payload.data && typeof payload.data === 'object' ? payload.data : undefined,
+                        metaData: payload.metaData && typeof payload.metaData === 'object' ? payload.metaData : undefined
+                    });
                 }
                 if (entity !== null) {
                     if (payload.natural === true
