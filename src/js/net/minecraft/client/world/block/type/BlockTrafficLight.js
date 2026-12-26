@@ -38,9 +38,6 @@ export default class BlockTrafficLight extends Block {
         }
     }
 
-    // Metadata is a single 4-bit value shared with the network format.
-    // Entry [facing, state] for each metadata value; values 2-5 keep the
-    // original facing-only metadata working, those blocks just have no light on.
     static DATA_LAYOUT = [
         [2, 1], [3, 1],
         [2, 0], [3, 0], [4, 0], [5, 0],
@@ -88,8 +85,6 @@ export default class BlockTrafficLight extends Block {
     onRender(world, x, y, z, blockRenderer) {
         blockRenderer.renderTrafficLight(world, x, y, z);
 
-        // The model already carries the upright mast, so only the horizontal
-        // arms are needed to bridge this light to neighbouring poles and lights.
         const arms = BlockPole.getConnectionParts(world, x, y, z, BlockPole.AXIS_Y);
         if (arms.length > 0) {
             blockRenderer.renderParts(world, arms, x, y, z);

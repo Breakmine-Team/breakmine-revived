@@ -1,10 +1,6 @@
 import ItemStack from "../item/ItemStack.js";
 import FreezingRegistry from "./FreezingRegistry.js";
 
-// Food only stays frozen while it is inside a freezer. Everywhere else - the
-// player's inventory, chests, other storage - it warms up: frozen food slowly
-// thaws back into what it was frozen from, and raw meat slowly spoils into
-// rotten flesh. Freezer inventories are skipped, so their contents are safe.
 export default class ThawManager {
 
     static timers = new WeakMap();
@@ -13,8 +9,6 @@ export default class ThawManager {
         this.timers = new WeakMap();
     }
 
-    // Frozen food thaws before it can spoil, so a frozen porkchop becomes a
-    // porkchop first and only then starts going bad.
     static getTransform(typeId) {
         const thawedTypeId = FreezingRegistry.getThawResult(typeId);
         if (thawedTypeId) {

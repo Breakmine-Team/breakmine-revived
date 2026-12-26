@@ -1,6 +1,5 @@
 export default class BoundingBox {
 
-    
     constructor(minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0) {
         this.epsilon = 0.0;
 
@@ -24,12 +23,10 @@ export default class BoundingBox {
         return this.maxZ - this.minZ;
     }
 
-    
     clone() {
         return new BoundingBox(this.minX, this.minY, this.minZ, this.maxX, this.maxY, this.maxZ);
     }
 
-    
     expand(x, y, z) {
         let minX = this.minX;
         let minY = this.minY;
@@ -59,8 +56,6 @@ export default class BoundingBox {
         return new BoundingBox(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-
-    
     grow(x, y, z) {
         return new BoundingBox(
             this.minX - x,
@@ -72,8 +67,6 @@ export default class BoundingBox {
         );
     }
 
-
-    
     clipXCollide(otherBoundingBox, x) {
         if (otherBoundingBox.maxY <= this.minY || otherBoundingBox.minY >= this.maxY) {
             return x;
@@ -100,7 +93,6 @@ export default class BoundingBox {
         return x;
     }
 
-    
     clipYCollide(otherBoundingBox, y) {
         if (otherBoundingBox.maxX <= this.minX || otherBoundingBox.minX >= this.maxX) {
             return y;
@@ -127,8 +119,6 @@ export default class BoundingBox {
         return y;
     }
 
-
-    
     clipZCollide(otherBoundingBox, z) {
         if (otherBoundingBox.maxX <= this.minX || otherBoundingBox.minX >= this.maxX) {
             return z;
@@ -155,7 +145,6 @@ export default class BoundingBox {
         return z;
     }
 
-    
     intersects(otherBoundingBox) {
         if (otherBoundingBox.maxX <= this.minX || otherBoundingBox.minX >= this.maxX) {
             return false;
@@ -168,7 +157,6 @@ export default class BoundingBox {
         return (!(otherBoundingBox.maxZ <= this.minZ)) && (!(otherBoundingBox.minZ >= this.maxZ));
     }
 
-    
     move(x, y, z) {
         this.minX += x;
         this.minY += y;
@@ -178,7 +166,6 @@ export default class BoundingBox {
         this.maxZ += z;
     }
 
-    
     offset(x, y, z) {
         return new BoundingBox(
             this.minX + x,

@@ -43,7 +43,7 @@ export default class GuiSign extends GuiScreen {
         const signY = this.height / 2 - signHeight / 2;
         const totalTextHeight = 4 * 10; 
         const startY = signY + (signHeight - totalTextHeight) / 2 + 2; 
-        const signTextPadding = 3; // px of free space on each side of the sign
+        const signTextPadding = 3; 
         const fieldWidth = signWidth - signTextPadding * 2; 
         for (let i = 0; i < 4; i++) {
             const textField = new GuiTextField(this.width / 2 - fieldWidth / 2, startY + i * 10, fieldWidth, 10);

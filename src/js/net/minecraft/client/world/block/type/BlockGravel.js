@@ -31,8 +31,6 @@ export default class BlockGravel extends Block {
         }
     }
 
-    // Drops to the first solid block below. Local worlds animate it, servers
-    // apply it and every client animates the announced move.
     startFall(world, x, y, z) {
         return startFallingBlock(world, x, y, z, 80);
     }
@@ -47,7 +45,6 @@ export default class BlockGravel extends Block {
         if (y <= 0) return;
         if (world.isSolidBlockAt(x, y - 1, z)) return;
 
-        // Worlds without block movement (off-grid fields) fall one cell at a time.
         let typeId = world.getBlockAt(x, y, z);
         let blockData = world.getBlockDataAt(x, y, z);
 

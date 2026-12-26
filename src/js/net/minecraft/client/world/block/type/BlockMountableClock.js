@@ -9,10 +9,6 @@ const CLOCK_FACE_TEXTURE = "clockface";
 const HOUR_HAND_TEXTURE = "black_concrete";
 const SECOND_HAND_TEXTURE = "red_concrete";
 
-// Metadata is the face the clock hangs on: the clicked face of the supporting
-// block, which is also the direction the clock face points. The order matches
-// the face ids the network and the rest of the game use (0 = bottom, 1 = top,
-// 2 = north, 3 = south, 4 = west, 5 = east), not EnumBlockFace.values().
 const MOUNT_FACES = [
     EnumBlockFace.BOTTOM,
     EnumBlockFace.TOP,
@@ -22,8 +18,6 @@ const MOUNT_FACES = [
     EnumBlockFace.EAST
 ];
 
-// Only the face plane is drawn, so the slab is just deep enough to be a
-// comfortable hitbox; the clock sits flush against the block it hangs on.
 const PANEL_THICKNESS = 1 / 16;
 
 const HAND_STANDOFF = 1 / 512;
@@ -58,8 +52,6 @@ export default class BlockMountableClock extends Block {
         return 0;
     }
 
-    // The panel only covers a thin slice of the cell, so it must neither hide
-    // its neighbours' faces nor stand in for a full block when lighting.
     occludesNeighborFaces() {
         return false;
     }
@@ -72,9 +64,6 @@ export default class BlockMountableClock extends Block {
         return false;
     }
 
-    // The panel is the clock's whole volume. Returning null here left the block
-    // with no collision at all (it is not solid and not a half block either), so
-    // ragdolls and anything else fell straight through a wall mounted clock.
     getCollisionBoundingBox(world, x, y, z) {
         return this.getBoundingBox(world, x, y, z);
     }
@@ -155,9 +144,6 @@ export default class BlockMountableClock extends Block {
         return new BoundingBox(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
     }
 
-    // The clock face covers the whole face of the neighbouring block and the
-    // slab sits flush against the block it was mounted on, so every face gets a
-    // full 1x1 clock right on the surface.
     static panelBox(face) {
         if (face === EnumBlockFace.TOP) {
             return {minX: 0, minY: 0, minZ: 0, maxX: 1, maxY: PANEL_THICKNESS, maxZ: 1};
@@ -177,10 +163,6 @@ export default class BlockMountableClock extends Block {
         return {minX: 1 - PANEL_THICKNESS, minY: 0, minZ: 0, maxX: 1, maxY: 1, maxZ: 1};
     }
 
-    
-    // Depth of a hand along the mount axis. The hands float just in front of the
-    // clock face, which is PANEL_THICKNESS out from the supporting block, so
-    // they sit inside the clock's own cell instead of beyond it.
     static handDepth(face, hand) {
         const near = HAND_STANDOFF + hand.standoff;
         const far = near + HAND_THICKNESS;
@@ -214,8 +196,6 @@ export default class BlockMountableClock extends Block {
             };
         }
 
-        // Lying on a floor or hanging under a ceiling: the hands point towards
-        // -Z, which is where the texture's 12 o'clock mark ends up.
         return {
             minX: minU, minY: depth.min, minZ: 0.5 - hand.length / 16,
             maxX: maxU, maxY: depth.max, maxZ: 0.5
@@ -268,9 +248,6 @@ export default class BlockMountableClock extends Block {
         return this.getHandParts(face, 2);
     }
 
-    // Inventory slots and the held item render without a world, so there is no
-    // stored mount face to read; lay the clock on its back there so the face is
-    // visible from the item view.
     getDisplayFace(world, x, y, z) {
         return world ? this.getMountFace(world.getBlockDataAt(x, y, z)) : EnumBlockFace.TOP;
     }
@@ -279,8 +256,6 @@ export default class BlockMountableClock extends Block {
         return [this.getPanelPart(this.getDisplayFace(world, x, y, z))];
     }
 
-    // The section builder only keeps the static panel when the block also
-    // reports rotating parts, so this has to list the hands.
     getRotatingMultipart(world, x, y, z) {
         const face = this.getDisplayFace(world, x, y, z);
         return [
@@ -310,8 +285,6 @@ export default class BlockMountableClock extends Block {
         ];
     }
 
-    // A zero rotation would make the section builder treat the clock as static
-    // and drop its moving hands.
     getRenderRotation(world, x, y, z, data, tick) {
         return {x: 0, y: 0, z: 0.0001};
     }

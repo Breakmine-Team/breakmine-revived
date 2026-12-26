@@ -2,22 +2,13 @@ import * as THREE from "../../../../../../libraries/three.module.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import { getLiquidBlockCornerHeights } from "./LiquidMeshHelper.js";
 
-// Shared by every compiled material, so one write per frame updates all of the
-// water shaders (chunk batches, off-grid fields and item previews alike).
 export const waterUniforms = {
     uWaterTime: { value: 0 },
     uWaterReflectivity: { value: 0 },
     uWaterWaviness: { value: 0 },
     uWaterSkyColor: { value: new THREE.Color(0x000000) },
-    // Direction from the world towards the sun, written each frame while the
-    // sky is drawn. The sun glint needs it to know where to sparkle.
     uWaterSunDir: { value: new THREE.Vector3(0, 1, 0) },
-    // three only uploads its own cameraPosition for phong/standard/shader
-    // materials, so Lambert water would otherwise read it as (0,0,0) and get a
-    // meaningless view direction.
     uWaterCameraPos: { value: new THREE.Vector3() },
-    // 1 while the camera is inside a liquid block. The inner faces of liquids
-    // only draw at that time, and they draw with more solid alpha.
     uWaterInside: { value: 0 }
 };
 
@@ -45,8 +36,6 @@ export function applyTileWrapToShader(shader) {
         '#include <uv_pars_fragment>\nuniform float uWaterTime;\nuniform float uWaterReflectivity;\nuniform float uWaterWaviness;\nuniform float uWaterInside;\nuniform vec3 uWaterSkyColor;\nuniform vec3 uWaterSunDir;\nvarying vec4 vTileRect;\nvarying float vWrap;\nvarying float vBlockLight;\nvarying float vWater;\nvarying float vLiquid;\nvarying vec3 vWaterPos;\nvarying vec3 vWaterView;\nvarying vec3 vWaterNormal;\nvarying vec3 vExcludeTint;\nvarying float vTintExclude;'
     );
 
-    // Only shaded (lambert) materials have a direct light term to restore, so
-    // the emitter lift is skipped for the unlit material.
     if (shader.fragmentShader.indexOf('vLightFront') !== -1) {
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <output_fragment>',
@@ -107,10 +96,6 @@ export function applyTileWrapToShader(shader) {
 #endif`
         );
 
-    // Sky reflection. There is no reflection pass to sample, so water mirrors the
-    // current sky colour and fades between the plain shaded surface and that
-    // colour with a fresnel term: almost a mirror at grazing angles, barely
-    // reflective when looked at straight down.
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <output_fragment>',
         `if ( vWater > 0.5 && uWaterReflectivity > 0.0 ) {
@@ -141,10 +126,6 @@ export function applyTileWrapToShader(shader) {
 #include <output_fragment>`
     );
 
-    // Liquid faces come in two copies: the outer face (aLiquid 1) and a
-    // reversed inner face (aLiquid 2). The inner face only shows while the
-    // camera is inside the liquid, and then it blends more solid than the
-    // outer face so the liquid wall ahead reads clearly.
     shader.fragmentShader = shader.fragmentShader.replace(
         '#include <output_fragment>',
         `if ( vLiquid > 0.5 ) {
@@ -156,9 +137,6 @@ export function applyTileWrapToShader(shader) {
 #include <output_fragment>`
     );
 }
-
-
-
 
 function rotatePoint(x, y, z, pivot, angles) {
     const radians = Math.PI / 180;
@@ -200,8 +178,6 @@ export default class Tessellator {
     static shadows = true;
     static dynamicLights = false;
 
-    // Set by the shader pipeline while a pack is active. It returns the pack
-    // material for this mesh, or null to keep the normal one.
     static materialProvider = null;
 
     constructor() {
@@ -260,31 +236,22 @@ export default class Tessellator {
         this.water = 0;
         this.waters = [];
 
-        // 0 = not a liquid face, 1 = outer liquid face, 2 = inner liquid face.
         this.liquid = 0;
         this.liquids = [];
 
-        // Values the shaderpack programs read: block and sky light, the block
-        // id (mc_Entity) and the unlit tint.
         this.light = [0, 15];
         this.blockId = 0;
         this.tint = [1, 1, 1, 1];
         this.lights = [];
         this.blockIds = [];
         this.tints = [];
-        // Tint exclusion: tint color and flag stored for each vertex so the
-        // shader can tint only the grayscale pixels of a texture.
         this.excludeTint = [1, 1, 1];
         this.excludeFlag = 0;
         this.excludeTints = [];
         this.excludeFlags = [];
-        // aLight, aBlockId and aTint are only read by a shaderpack's block
-        // material, so the normal chunk mesh does not build them.
         this.packAttributes = false;
         this.hasWater = false;
 
-        // Only the chunk meshes use a shaderpack's materials; entities, items
-        // and the sky keep the normal renderer.
         this.useShaderPack = false;
     }
 
@@ -312,7 +279,6 @@ export default class Tessellator {
         return this.getShadows() || Tessellator.dynamicLights;
     }
 
-    
     static applyTileWrap(material) {
         if (!material) return material;
         material.onBeforeCompile = applyTileWrapToShader;
@@ -357,7 +323,6 @@ export default class Tessellator {
         this.clearRotation();
     }
 
-    // Block and sky light in 0..15, as the pack's lightmap coordinates.
     setLight(blockLight, skyLight) {
         const block = Number(blockLight);
         const sky = Number(skyLight);
@@ -367,19 +332,15 @@ export default class Tessellator {
         ];
     }
 
-    // The id the pack's block.properties gives this block, read as mc_Entity.x.
     setBlockId(id) {
         const value = Number(id);
         this.blockId = Number.isFinite(value) ? value : 0;
     }
 
-    // The block colour and ambient occlusion without any light baked in.
     setTint(red, green, blue, alpha = 1) {
         this.tint = [red, green, blue, alpha];
     }
 
-    // Enable tint exclusion for the next faces: the shader applies this tint
-    // to grayscale texels only, so colored pixels keep their own color.
     setTintExclude(enabled, red = 1, green = 1, blue = 1) {
         this.excludeFlag = enabled ? 1 : 0;
         this.excludeTint = enabled ? [red, green, blue] : [1, 1, 1];
@@ -402,15 +363,11 @@ export default class Tessellator {
     setDepthWrite(value) {
     }
 
-    // Normalised light emitted by nearby blocks (torches, glowstone, lava),
-    // stored per vertex so the shader can restore it inside sun shadows.
     setBlockLight(light) {
         let value = Number(light);
         this.blockLight = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
     }
 
-    // Marks the following vertices as a liquid surface, which opts them into the
-    // rippling and reflective water shading.
     setWaterSurface(isWater) {
         this.water = isWater ? 1 : 0;
     }
@@ -419,8 +376,6 @@ export default class Tessellator {
         this.isTranslucentPass = isTransparent === true;
         this.material.transparent = isTransparent;
         this.material.depthWrite = !isTransparent;
-        // Opaque leaves use a cutout texture, so the depth-writing pass still
-        // needs alpha testing to discard their transparent pixels.
         this.material.alphaTest = isTransparent ? 0 : 0.5;
     }
 
@@ -581,7 +536,6 @@ export default class Tessellator {
         this.uv.push(v);
     }
 
-    
     addLiquidFace(world, liquidId, face, chunkX, chunkY, chunkZ, x, y, z, minU, minV, maxU, maxV) {
         const cx = chunkX << 4;
         const cy = chunkY << 4;
@@ -647,9 +601,6 @@ export default class Tessellator {
                 return;
         }
 
-        // The front and the back of the quad are both built. The back copy is
-        // marked as an inner face, and the shader draws it only while the
-        // camera is inside the liquid.
         const previousLiquid = this.liquid;
         const v = (wx, wy, wz, u, vt) => this.addVertexWithUV(wx - cx, wy - cy, wz - cz, u, vt);
         this.liquid = 1;
@@ -743,18 +694,12 @@ export default class Tessellator {
             geometry.computeVertexNormals();
         }
 
-        // A shaderpack reads the normal from aNormal, while the geometry stores
-        // it as normal. Both names point at the same buffer.
         if (packMaterial && geometry.attributes.normal && !geometry.attributes.aNormal) {
             geometry.attributes.aNormal = geometry.attributes.normal;
         }
 
         let material = packMaterial || Tessellator.applyTileWrap(this.material.clone());
 
-        // Blended geometry is drawn without depth writes, so it has to stay out
-        // of the shadow map entirely: cutout quads (flowers, doors, rails) would
-        // cast solid square shadows over everything, and sampling the shadow map
-        // on a transparent surface renders it black.
         let translucent = this.isTranslucentPass;
         let shadows = this.getShadows() && !translucent;
 

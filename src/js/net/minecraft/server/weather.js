@@ -61,7 +61,6 @@ export function setWeatherState(nextState, durationTicks = 0) {
 }
 
 export function tickWeather() {
-    // Rain over a lava sea does not make sense, so the hellish world stays clear.
     if (getWorldType() === 'hellish') {
         ticksLeft = 0;
         if (state !== WEATHER_CLEAR) {

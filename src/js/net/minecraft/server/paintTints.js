@@ -2,23 +2,15 @@ import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
 import PaintPalette from '../client/world/block/PaintPalette.js';
 
-// Painted blocks are only a color the client multiplies into the block when it
-// draws it, so the server does not have to store block variants: it remembers
-// which palette color each cell was painted with. The colors are written next
-// to the world, like ragdolls, and handed to players when they join, so paint
-// survives a restart and every player sees the same thing.
 const SAVE_FILE = 'paint.json';
 const MAX_WORLD_COORD = 30000000;
 const MAX_WORLD_Y = 255;
 const MAX_DIMENSION = 255;
-// Far more cells than any build needs, but it keeps a broken client from
-// filling memory and the save file with painted air.
+
 const MAX_PAINTED_CELLS = 250000;
 
 const tints = new Map();
 
-// Paint is per dimension: the same cell in the Nether is a different block
-// from the one in the Overworld, so the two cannot share a color.
 function key(dimension, x, y, z) {
     return `${dimension},${x},${y},${z}`;
 }
@@ -39,8 +31,6 @@ function toY(value) {
     return Number.isFinite(number) && number >= 0 && number <= MAX_WORLD_Y ? number : null;
 }
 
-// -1 means the payload is not a color at all, which is ignored; white means
-// the cell is no longer painted.
 function normalizeColor(value) {
     const index = Math.trunc(Number(value));
     if (!Number.isFinite(index) || index < 0 || index >= PaintPalette.size) {

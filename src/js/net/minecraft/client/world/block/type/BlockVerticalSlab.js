@@ -4,24 +4,10 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 
 const HALF = 0.5;
 
-/**
- * A vertical slab: a half-width panel standing in one half of the cell at full
- * height, unlike the flat bottom/top half of a normal slab. It is its own block
- * with its own ids, so it can be placed next to a normal slab of the same
- * material without sharing block data with it.
- *
- * Block data stores which half holds the panel, using the same face numbers as
- * the rest of the game: 2 north, 3 south, 4 west, 5 east.
- */
 export default class BlockVerticalSlab extends Block {
 
-    // The half a panel occupies when placed against each clicked face: a panel
-    // placed on the north face of a block sits against it, in the south half.
     static OPPOSITE = {2: 3, 3: 2, 4: 5, 5: 4};
 
-    // The one face of the cell that is cut in two, i.e. the face the panel
-    // shows towards the empty half of its own cell. It is never culled by a
-    // neighbour because the empty half is part of this same cell.
     static CUT_FACE = {
         2: {x: 0, y: 0, z: 1},
         3: {x: 0, y: 0, z: -1},
@@ -39,9 +25,6 @@ export default class BlockVerticalSlab extends Block {
             this.sound = sound;
         }
 
-        // The panel fills half a cell. Neighbours must keep the faces they
-        // show into this cell's empty half instead of culling them against a
-        // block that only covers part of the boundary.
         this.noFaceCull = true;
 
         this.inventoryTab = EnumCreativeInventoryTab.BUILDING_BLOCKS;
@@ -90,22 +73,15 @@ export default class BlockVerticalSlab extends Block {
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {
         const clicked = BlockVerticalSlab.normalizeFace(face);
 
-        // Placed against a side, the panel hugs the block that was clicked.
         if (clicked >= 2 && clicked <= 5) {
             return BlockVerticalSlab.OPPOSITE[clicked];
         }
 
-        // Placed on a floor or ceiling, stand it on the far side of the cell,
-        // the way the player faces, so the cut face looks back at them. This
-        // matches the side placements above, which always hug the clicked
-        // block rather than the player.
         const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
         return [3, 4, 2, 5][dirIndex];
     }
 
     onBlockPlaced(world, x, y, z, face) {
-        // setBlockAt has no click face to pass on; those placements are
-        // corrected by the metadata the server sends back.
         if (!world || face === null || face === undefined) {
             return;
         }
@@ -156,9 +132,6 @@ export default class BlockVerticalSlab extends Block {
             return true;
         }
 
-        // Only a block that fills the whole shared face may hide this one. A
-        // partial neighbour (another vertical slab, a slab, a wall, leaves)
-        // covers at most part of it, so the rest has to stay visible.
         return !(neighbour.isSolid() && neighbour.occludesNeighborFaces()
             && !neighbour.noFaceCull && !neighbour.multipart && !neighbour.path);
     }

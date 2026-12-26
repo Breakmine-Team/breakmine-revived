@@ -32,7 +32,6 @@ export default class ItemTool extends Item {
         return this.tex;
     }
 
-    // Damage this tool deals in one hit, in health points.
     getAttackDamage() {
         let materialLevel = ItemTool.materials.indexOf(this.material);
         if (this.toolType === 'sword') {

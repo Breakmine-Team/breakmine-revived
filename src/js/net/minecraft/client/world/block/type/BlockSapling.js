@@ -39,8 +39,6 @@ export default class BlockSapling extends BlockFlower {
             return;
         }
 
-        // The first tick only starts the growth timer, so a placed sapling
-        // does not grow right away.
         const age = world.getBlockDataAt(x, y, z) & 0xF;
         if (age === 0) {
             world.setBlockDataAt(x, y, z, 1);
@@ -54,8 +52,6 @@ export default class BlockSapling extends BlockFlower {
         world.scheduleBlockTick(x, y, z, 240 + Math.floor(Math.random() * 480));
     }
 
-    // Returns true when a tree was placed. Uses the same generators as the
-    // world generator, so grown trees match natural ones.
     growTree(world, x, y, z) {
         const styles = [];
         if (this.woodType === 'jungle') {

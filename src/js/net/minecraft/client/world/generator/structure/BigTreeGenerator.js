@@ -256,7 +256,6 @@ export default class BigTreeGenerator extends Generator {
         return size;
     }
 
-
     generateLeafNode(x, y, z) {
         for (let startY = y; startY < y + this.offsetY; startY++) {
             let size = this.leafSize(startY - y);
@@ -303,8 +302,6 @@ export default class BigTreeGenerator extends Generator {
         }
     }
 
-    // A canopy replaces grass and flowers instead of growing around them, so a
-    // plant can never end up stranded inside the finished tree.
     isPlant(typeId) {
         if (typeId === 0) return false;
         const block = Block.getById(typeId);

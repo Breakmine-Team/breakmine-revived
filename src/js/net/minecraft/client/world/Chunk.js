@@ -38,8 +38,6 @@ export default class Chunk {
         this.blockEntities = [];
     }
 
-
-    
     addBlockEntity(entity) {
         if (!entity) return;
         if (this.blockEntities.indexOf(entity) !== -1) return;
@@ -47,7 +45,6 @@ export default class Chunk {
         this.isModified = true;
     }
 
-    
     removeBlockEntity(entity) {
         if (!entity) return;
         let i = this.blockEntities.indexOf(entity);
@@ -57,7 +54,6 @@ export default class Chunk {
         }
     }
 
-    
     getBlockEntities() {
         return this.blockEntities.slice();
     }
@@ -252,32 +248,26 @@ export default class Chunk {
         this.heightMap[z << 4 | x] = height;
     }
 
-    
     isHighestBlock(x, y, z) {
         return y >= this.getHighestBlockAt(x, z);
     }
 
-    
     isAboveGround(x, y, z) {
         return y >= this.getHeightAt(x, z);
     }
 
-    
     getHeightAt(x, z) {
         return this.heightMap[z << 4 | x];
     }
 
-    
     getHighestBlockAt(x, z) {
         return this.getHeightAt(x, z) - 1;
     }
 
-    
     getBiomeAt(x, z) {
         return this.biomeMap[z << 4 | x];
     }
 
-    
     setBiomeAt(x, z, biomeId) {
         this.biomeMap[z << 4 | x] = biomeId;
     }
@@ -331,13 +321,6 @@ export default class Chunk {
         return true;
     }
 
-    // Keeps the column's surface in step with a block change. Water and every
-    // other see-through block still takes a slice of the skylight, so it raises
-    // the surface like a solid block does. Testing isSolid() alone left a placed
-    // pool with the heightmap - and therefore the light - of the air it
-    // replaced, which renders it a shade brighter than water the terrain
-    // generator lit itself. The packet path calls the same helper so a block
-    // that arrives from the server lights its column like a predicted one.
     updateHeightForBlockChange(x, y, z, typeId) {
         if (!this.loaded) {
             return;
@@ -520,7 +503,6 @@ export default class Chunk {
         };
     }
 
-    
     serializeBlockEntities() {
         if (!this.blockEntities || this.blockEntities.length === 0) {
             return null;

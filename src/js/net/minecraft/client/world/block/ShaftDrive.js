@@ -3,13 +3,10 @@ import ShaftRenderer from "../../render/ShaftRenderer.js";
 
 export default class ShaftDrive {
 
-    
     static MAX_MEMBERS = 512;
 
-    
     static IDLE = Object.freeze({rpm: 0, direction: 1});
 
-    
     static NEIGHBOURS = Object.freeze([
         {delta: [0, -1, 0], axis: ShaftRenderer.AXIS.Y},
         {delta: [0, 1, 0], axis: ShaftRenderer.AXIS.Y},
@@ -21,7 +18,6 @@ export default class ShaftDrive {
 
     static cache = new WeakMap();
 
-    
     static resolve(world, x, y, z, tick) {
         if (!world || typeof world.getBlockAt !== "function" || typeof world.getBlockDataAt !== "function") {
             return ShaftDrive.IDLE;
@@ -58,14 +54,12 @@ export default class ShaftDrive {
         return result;
     }
 
-    
     static invalidate(world) {
         if (world) {
             ShaftDrive.cache.delete(world);
         }
     }
 
-    
     static refreshAround(world, x, y, z) {
         ShaftDrive.invalidate(world);
 
@@ -79,7 +73,6 @@ export default class ShaftDrive {
         }
     }
 
-    
     static compute(world, x, y, z) {
         const block = ShaftDrive.blockAt(world, x, y, z);
         if (!ShaftDrive.isShaftPart(block)) {
@@ -214,7 +207,6 @@ export default class ShaftDrive {
         };
     }
 
-    
     static findSnapCandidate(world, x, y, z) {
         const assembly = ShaftDrive.compute(world, x, y, z);
         if (!assembly || assembly.conflict !== true) {
@@ -225,9 +217,6 @@ export default class ShaftDrive {
         for (const member of assembly.members) {
             const block = member.block;
 
-            // Drivers are never snapped apart, and neither is a tire: a wheel is
-            // a load bolted to the hull, so a fight between two motors breaks one
-            // of the shafts between them, not the wheel.
             if (!block || block.isShaftMotor === true || block.isWaterWheel === true
                 || block.isTire === true) {
                 continue;
@@ -241,7 +230,6 @@ export default class ShaftDrive {
         return candidate;
     }
 
-    
     static findDriver(world, member) {
         if (member.block && member.block.isWaterWheel === true &&
             typeof member.block.getWaterDrive === "function") {
@@ -287,7 +275,6 @@ export default class ShaftDrive {
         return null;
     }
 
-    
     static link(blockA, axisA, blockB, axisB, deltaAxis) {
         if (ShaftDrive.isGearbox(blockA) || ShaftDrive.isGearbox(blockB)) {
             const gear = ShaftDrive.isGearbox(blockA) ? blockA : blockB;
@@ -328,7 +315,6 @@ export default class ShaftDrive {
         return 0;
     }
 
-    
     static passThrough(block, world, x, y, z, link) {
         if (link === 0 || !block || typeof block.getRotationPassThrough !== "function") {
             return link;
@@ -376,7 +362,6 @@ export default class ShaftDrive {
         return block !== null && block !== undefined && block.isLargeCog === true;
     }
 
-    
     static cogRadius(block) {
         if (block === null || block === undefined || typeof block.getCogRadius !== "function") {
             return 0;
@@ -386,7 +371,6 @@ export default class ShaftDrive {
         return Number.isFinite(radius) && radius > 0 ? radius : 0;
     }
 
-    
     static ratioBetween(blockA, blockB) {
         const radiusA = ShaftDrive.cogRadius(blockA);
         const radiusB = ShaftDrive.cogRadius(blockB);
@@ -398,7 +382,6 @@ export default class ShaftDrive {
         return radiusA / radiusB;
     }
 
-    
     static diagonalSteps(axis) {
         const coordinate = axis === ShaftRenderer.AXIS.X ? 0
             : axis === ShaftRenderer.AXIS.Z ? 2

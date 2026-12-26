@@ -1,7 +1,5 @@
 import { deflate, inflate } from "../../lib/pako.js";
 
-
-
 function getIndexedDB() {
     return (typeof indexedDB !== 'undefined' && indexedDB) ? indexedDB : null;
 }

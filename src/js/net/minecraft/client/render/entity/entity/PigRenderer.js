@@ -17,8 +17,6 @@ export default class PigRenderer extends EntityRenderer {
         this.model.texture = this.texture;
         this.tessellator.bindTexture(this.texture);
 
-        // The base class is what detects a stale model and rebuilds the group;
-        // without this the model group stays empty and the pig is invisible.
         super.prepareModel(entity);
     }
 

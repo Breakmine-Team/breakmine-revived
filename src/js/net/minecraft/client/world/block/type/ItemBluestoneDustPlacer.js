@@ -15,7 +15,6 @@ export default class ItemBluestoneDustPlacer extends ItemGeneric {
         return 'bluestone';
     }
 
-    // Which wire this item places. Subclasses override it.
     getPlacedBlock() {
         return BlockRegistry.BLUESTONE_DUST;
     }

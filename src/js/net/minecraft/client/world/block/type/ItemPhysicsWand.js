@@ -1,9 +1,6 @@
 import Item from "../Item.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 
-// The Physics Wand grabs a physics contraption and carries it around in front
-// of the player. Letting go of the right mouse button drops it where it is, so
-// the same tool moves machines and picks them up.
 export default class ItemPhysicsWand extends Item {
 
     static TEXTURE = 'physics_staff';

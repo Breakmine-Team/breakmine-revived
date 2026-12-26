@@ -5,7 +5,6 @@ import { BlockRegistry } from "../BlockRegistry.js";
 export default class BlockLeave extends Block {
 
     static fancyLeaves = false;
-    // Set while a far chunk is built, so its leaves draw as solid blocks.
     static solidLeaves = false;
 
     static setFancyLeaves(fancy) {
@@ -35,17 +34,13 @@ export default class BlockLeave extends Block {
         if (BlockLeave.usesFancyLeaves()) {
             return `${this.woodType}_leaves`;
         }
-        // Dark oak leaves use the old big oak texture name for fast leaves.
         const fastType = this.woodType === 'dark_oak' ? 'big_oak' : this.woodType;
         return `leaves_${fastType}_opaque`;
     }
 
     shouldRenderFace(world, x, y, z, face, prefetchedTypeId) {
-        // Fancy leaves are layered, so keep every face.
         if (BlockLeave.usesFancyLeaves() || !world) return true;
 
-        // Fast leaves use glass-style culling: only hide the face against
-        // another leaf of the same type.
         const typeId = prefetchedTypeId !== undefined
             ? prefetchedTypeId
             : world.getBlockAtFace(x, y, z, face);
@@ -57,12 +52,7 @@ export default class BlockLeave extends Block {
     }
 
     occludesNeighborFaces() {
-        // Far solid leaves are a full opaque cube, so they can hide the
-        // faces behind them. Close leaves are cutouts and hide nothing.
-        if (BlockLeave.fancyLeaves && BlockLeave.solidLeaves) return true;
-        // Leaves are cutouts, so neighboring blocks must render their faces
-        // behind them even when leaves use the fast opaque render pass.
-        return false;
+        return !BlockLeave.usesFancyLeaves();
     }
 
     canCastAmbientOcclusion() {

@@ -3,31 +3,19 @@ import { getPlayers } from './players.js';
 import { getBlockAt } from './world.js';
 import { getGeneratedColumn, getWorldType } from './WorldGen.js';
 
-// Natural animals are spawned by the server, which owns the tick loop in both
-// integrated singleplayer and dedicated play. The server decides where and
-// when a herd appears and tells the clients near it; each client then
-// simulates its copy of the animal, the same way /summon works.
-
-// How often a spawn is attempted, in server ticks (20 per second).
 const SPAWN_INTERVAL_TICKS = 300;
 
-// Animals appear on grass a little way off, never right on top of the player.
 const MIN_DISTANCE = 16;
 const MAX_DISTANCE = 48;
 
-// A player's surroundings hold at most this many recorded animals. Entries age
-// out after a while so a herd that has been killed or walked off does not stop
-// new animals from appearing for the rest of the session.
 const POPULATION_RADIUS = 64;
 const MAX_ANIMALS = 12;
 const MOB_LIFETIME_TICKS = 24000;
 
 const SPAWN_ATTEMPTS = 12;
 
-// Clients further than this from the spawn point do not hear about it.
 const BROADCAST_RANGE = 80;
 
-// Generated terrain indexes columns as (y << 8) | (z << 4) | x.
 const NON_SURFACE_IDS = new Set([17, 18]);
 
 const spawnedAnimals = [];
@@ -53,8 +41,6 @@ function countNear(player) {
     return count;
 }
 
-// The highest solid block of the generated column, ignoring tree parts, and
-// then the real world blocks on top of it, so a player's building is respected.
 function findSpawnSpot(player, worldType) {
     const angle = Math.random() * Math.PI * 2;
     const distance = MIN_DISTANCE + Math.random() * (MAX_DISTANCE - MIN_DISTANCE);

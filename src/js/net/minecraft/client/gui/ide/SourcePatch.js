@@ -1,18 +1,3 @@
-// The IDE lets you edit a game file directly. A .jph cannot ship file contents:
-// each entry is a script that runs against that file's live module namespace
-// (see ModulePatcher), so the only edits a patch can express are ones that
-// re-assign something reachable from `exports`.
-//
-// This module turns source edits into exactly that. It diffs a file's classes
-// member by member and writes the assignments that reproduce your change on the
-// running game, plus a cleanup function that puts the originals back.
-//
-// Methods are reinstalled through a subclass of the live class, so `super` keeps
-// working, and imported bindings are rebound through `api.import`, which
-// ModulePatcher preloads from the same module graph the game already uses.
-//
-// Pure JavaScript: no DOM, no Vite and no module loading, so it is unit-testable
-// from Node and reusable outside the browser.
 
 const PAIRS = { '(': ')', '[': ']', '{': '}' };
 const IDENTIFIER_START = /[A-Za-z_$]/;
@@ -22,10 +7,6 @@ function isIdentifierPart(character) {
     return !!character && IDENTIFIER_PART.test(character);
 }
 
-// Replaces the contents of strings, template literals and comments with spaces,
-// keeping every index and newline intact, so braces in them stop counting
-// towards nesting. Braces inside ${...} are masked too, which keeps the count
-// balanced for the common case.
 function maskSource(source) {
     const masked = source.split('');
     let state = null;
@@ -130,8 +111,6 @@ function findChar(masked, character, from) {
     return -1;
 }
 
-// End of a statement, honouring nested brackets so a `;` inside an object or a
-// for-loop header does not end it early.
 function statementEnd(masked, from) {
     let depth = 0;
     for (let i = from; i < masked.length; i++) {
@@ -154,8 +133,6 @@ function declarationEnd(masked, from) {
     const close = matchPair(masked, open);
     return close === -1 ? masked.length : close + 1;
 }
-
-// --- top-level units ---------------------------------------------------------
 
 export function parseUnits(source) {
     const masked = maskSource(source);
@@ -251,8 +228,6 @@ function exportName(defaultExport, name) {
 function unit(kind, name, exportedAs, source, start, end) {
     return { kind, name, exportedAs, start, end, text: source.slice(start, end) };
 }
-
-// --- class members -----------------------------------------------------------
 
 export function parseClassMembers(classText) {
     const masked = maskSource(classText);
@@ -354,7 +329,6 @@ function readMember(text, masked, start, limit) {
         };
     }
 
-    // A field: `name = value;`, optionally static.
     const stop = Math.min(statementEnd(masked, after), limit);
     const equals = findChar(masked.slice(0, stop), '=', after);
 
@@ -372,8 +346,6 @@ function readMember(text, masked, start, limit) {
 function memberKey(member) {
     return `${member.isStatic ? 'static ' : ''}${member.kind === 'get' || member.kind === 'set' ? member.kind + ' ' : ''}${member.name}`;
 }
-
-// --- patch generation --------------------------------------------------------
 
 function unitKey(item) {
     return `${item.kind}:${item.name || item.exportedAs || 'anonymous'}`;
@@ -432,9 +404,6 @@ function buildMemberPatch(member, existed) {
     };
 }
 
-// Imports are resolved when Vite builds the game, so they are not fields of the
-// exports object. A generated patch rebinds them through `api.import`, which
-// loads the same live module the game already holds.
 function parseImports(source) {
     const imports = [];
 
@@ -491,9 +460,9 @@ function usedImports(body, imports) {
     return [...found.values()];
 }
 
-// A patch can load a module only through ModulePatcher's registry, which holds
-// src/js. Anything else (npm packages, libraries/, resources/) stays unreachable
-// and is reported as a warning instead.
+
+
+
 function resolveModulePath(file, specifier) {
     if (typeof specifier !== 'string' || specifier === '') return null;
 
@@ -538,8 +507,8 @@ function importBinding(entry) {
     return `const { ${entry.imported}: ${entry.local} } = api.import('${specifier}');`;
 }
 
-// `originalSource` is the file as it ships, `editedSource` what the IDE holds
-// now. Returns the patch script plus what could not be converted.
+
+
 export function generatePatch(file, originalSource, editedSource) {
     const result = { file, changed: false, source: '', converted: [], skipped: [], warnings: [] };
 
@@ -692,9 +661,6 @@ export function generatePatch(file, originalSource, editedSource) {
         lines.push(`const ${targetName} = ${patch.target};`);
 
         if (patch.methods.length > 0) {
-            // A shim between the live class and the patched one keeps a copy of
-            // every replaced member. `super.x()` inside the new method then finds
-            // the stock implementation instead of calling itself forever.
             lines.push(`const _Base${index} = class extends ${targetName} {};`);
             for (const method of patch.methods) {
                 const holder = method.isStatic ? `_Base${index}` : `_Base${index}.prototype`;

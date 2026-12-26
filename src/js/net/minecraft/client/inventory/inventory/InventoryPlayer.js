@@ -8,7 +8,6 @@ export default class InventoryPlayer extends Inventory {
 
         this.selectedSlotIndex = 0;
         this.itemInCursor = new ItemStack(0, 0);
-        // 0-35: hotbar and backpack, 36-39: armor (helmet, chestplate, leggings, boots), 40: offhand.
         this.items = new Array(41).fill(null).map(() => new ItemStack(0, 0));
         this.itemRenderer = null;
     }
@@ -66,8 +65,6 @@ export default class InventoryPlayer extends Inventory {
         this.notifyInventoryChanged();
     }
 
-    // Used when the player dies: their things move into the corpse, so the
-    // inventory itself must not keep a copy.
     clear() {
         this.items = new Array(41).fill(null).map(() => new ItemStack(0, 0));
         this.itemInCursor = new ItemStack(0, 0);

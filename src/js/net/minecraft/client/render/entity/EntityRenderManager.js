@@ -36,16 +36,11 @@ export default class EntityRenderManager {
         this.push(MinecartEntity, MinecartRenderer);
     }
 
-    // Renderers are matched on the class itself, never on constructor.name:
-    // minifiers rename class expressions, and several unrelated entities then
-    // share the same name, so a name lookup hands them the wrong renderer.
     push(entityType, entityRenderer) {
         this.renderers.set(entityType, entityRenderer);
     }
 
     createEntityRendererByEntity(entity) {
-        // Subclasses without their own renderer (PlayerEntityMultiplayer) walk
-        // up to the nearest registered parent class.
         let entityType = entity.constructor;
         while (typeof entityType === "function") {
             const renderer = this.renderers.get(entityType);

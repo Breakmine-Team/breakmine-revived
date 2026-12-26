@@ -5,8 +5,6 @@ import BlockEntityBluestonePusher from "../entity/BlockEntityBluestonePusher.js"
 
 export default class BlockBluestonePusher extends Block {
 
-    // Facing is stored in bits 1-3 of the block data, extended state in bit 0.
-    // 0 = up is the old default, so existing worlds still face up.
     static FACING_UP = 0;
     static FACING_DOWN = 1;
     static FACING_NORTH = 2;
@@ -57,8 +55,6 @@ export default class BlockBluestonePusher extends Block {
         }
     }
 
-    // The pusher faces away from the block it was placed on: top face -> up,
-    // bottom face -> down, side face -> that side.
     static getFacingFromFace(face) {
         if (face === null || face === undefined) {
             return BlockBluestonePusher.FACING_UP;
@@ -112,7 +108,6 @@ export default class BlockBluestonePusher extends Block {
         ];
 
         for (const face of faces) {
-            // The pushing face never powers the pusher.
             if (face.x === fx && face.y === fy && face.z === fz) continue;
 
             const nx = x + face.x;
@@ -135,7 +130,6 @@ export default class BlockBluestonePusher extends Block {
         return (data & 1) === 1 ? 1 : 0;
     }
 
-    // Pushes the blocks in front of the pusher (in its facing direction).
     pushBlockOnFacing(world, x, y, z) {
         const facing = this.getFacing(world, x, y, z);
         const [dx, dy, dz] = BlockBluestonePusher.getFacingVector(facing);
@@ -198,7 +192,6 @@ export default class BlockBluestonePusher extends Block {
         return true;
     }
 
-    // Kept for anything that still calls the old name.
     pushBlockOnTop(world, x, y, z) {
         return this.pushBlockOnFacing(world, x, y, z);
     }
@@ -259,8 +252,6 @@ export default class BlockBluestonePusher extends Block {
         return extended ? 'bluestonePusherOn' : 'bluestonePusherOff';
     }
 
-    // Texture axes (right and up of the image) on each face. Used to turn
-    // the side texture so its wooden head strip points to the front face.
     static getFaceTextureAxes(face) {
         switch (face) {
             case EnumBlockFace.TOP:    return { u: [1, 0, 0],  v: [0, 0, -1] };
@@ -273,8 +264,6 @@ export default class BlockBluestonePusher extends Block {
         }
     }
 
-    // Quarter turns to make the top of the side texture point along the
-    // facing direction.
     static getSideRotation(face, facing) {
         const axes = BlockBluestonePusher.getFaceTextureAxes(face);
         if (!axes) return 0;

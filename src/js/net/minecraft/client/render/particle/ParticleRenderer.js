@@ -9,7 +9,6 @@ export default class ParticleRenderer {
         this.particles = [];
     }
 
-    // 'all', 'minimal' (fewer particles per burst) or 'off'.
     getParticleMode() {
         const mode = this.minecraft ? this.minecraft.settings?.particles : null;
         return mode === "minimal" || mode === "off" ? mode : "all";
@@ -56,7 +55,6 @@ export default class ParticleRenderer {
         }
     }
 
-    
     spawnBlockBreakParticle(world, x, y, z, pose = null, blockOverride = null) {
         let block = blockOverride || Block.getById(world.getBlockAt(x, y, z));
         if (!block) {
@@ -108,6 +106,5 @@ export default class ParticleRenderer {
             }
         }
     }
-
 
 }

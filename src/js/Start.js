@@ -5,20 +5,12 @@ import { base64Assets } from '../resources.js';
 import { uiTextures } from './assetManifest.js';
 import { Version } from '../resources/version.js';
 import { initLauncherApi, isLauncherMode } from './net/minecraft/client/launcher/LauncherApi.js';
-// Side effect: exposes window.MediaEncryptor for the index.html easter egg.
-// It lives inside src/ so every deployment has it next to the module graph: the
-// raw public/ tree serves src/ wholesale, and Vite bundles this import.
+
 import './MediaEncryptor.js';
-// Side effect: registers the service worker that lets Chrome install the game
-// as a web app (production builds over http(s) only).
+
 import './pwa.js';
 
-
-
 window.base64Assets = base64Assets;
-
-
-
 
 window.GAME_VERSION = Version.VERSION;
 
@@ -83,8 +75,5 @@ window.addEventListener('pageshow', function (event) {
         new Start().launch("canvas-container");
     }
 });
-
-
-
 
 export { require } from './net/minecraft/client/network/util/Require.js';

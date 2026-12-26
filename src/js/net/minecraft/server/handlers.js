@@ -64,10 +64,6 @@ import {
     sendState as sendOffGridState
 } from './offgrid.js';
 
-
-
-
-
 let filter = null;
 if (!NO_MODULES) {
     import('bad-words')
@@ -82,8 +78,6 @@ function sanitizeText(text) {
     return filter ? filter.clean(text) : text;
 }
 
-
-
 const FLUID_IDS = new Set([8, 9, 10, 11]);
 function isSolidBlock(blockId) {
     return blockId !== 0 && !FLUID_IDS.has(blockId);
@@ -95,10 +89,6 @@ function isLiquidBlockId(blockId) {
     return !!block && typeof block.isLiquid === 'function' && block.isLiquid();
 }
 
-// A saved position may only be reused when the player actually fits there: both
-// cells of the body have to be empty and the ground below them solid. A save
-// made while falling, standing in lava, or above a floor that has since been
-// removed would otherwise drop the player straight into the lava sea.
 function isSafeStandingPosition(x, y, z, dimension) {
     if (y <= 0 || y + 1 >= 256) return false;
 
@@ -111,8 +101,6 @@ function isSafeStandingPosition(x, y, z, dimension) {
 
 let log = Logger;
 
-
-
 function doSaveWorld() {
     try {
         saveWorld();
@@ -120,16 +108,6 @@ function doSaveWorld() {
         log.error('Server', 'Failed to save world: ' + (e && e.message));
     }
 }
-
-
-
-
-
-
-
-
-
-
 
 const SAVE_DEBOUNCE_MS = 2000;
 let pendingSaveTimer = null;
@@ -142,9 +120,6 @@ function safeSaveWorld() {
     }, SAVE_DEBOUNCE_MS);
     if (typeof pendingSaveTimer.unref === 'function') pendingSaveTimer.unref();
 }
-
-
-
 
 function flushSaveWorld() {
     if (pendingSaveTimer === null) return false;
@@ -161,7 +136,6 @@ function canSee(viewer, target) {
     return true;
 }
 
-// Entity packets are only useful to a client close enough to see the entity.
 const ENTITY_VIEW_RANGE = 64;
 
 function isEntityInRange(viewer, entity) {
@@ -175,9 +149,7 @@ function isEntityInRange(viewer, entity) {
     return dx * dx + dy * dy + dz * dz <= ENTITY_VIEW_RANGE * ENTITY_VIEW_RANGE;
 }
 
-
 const playerChunks = new Map();
-
 
 function readPosition(buffer, offset) {
     const val = readLongBE(buffer, offset);
@@ -351,6 +323,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             player.health = typeof playerData.health === 'number' && playerData.health > 0 ? playerData.health : 20;
             player.inventory = normalizeInventoryState(playerData.inventory);
             player.cape = typeof playerData.cape === 'string' ? playerData.cape : null;
+            player.slim = playerData.slim === true;
             const savedCamera = playerData.cctvCamera;
             player.cctvCamera = savedCamera
                 && Number.isFinite(savedCamera.x) && Number.isFinite(savedCamera.y) && Number.isFinite(savedCamera.z)
@@ -374,6 +347,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             player.isFlying = false;
             player.inventory = normalizeInventoryState([]);
             player.cape = null;
+            player.slim = false;
             player.cctvCamera = null;
         }
 
@@ -418,8 +392,6 @@ function handleLoginPacket(player, packetId, buffer, offset) {
             }));
         }
 
-        // Nothing has been sent yet when the client builds the world itself;
-        // pre-marking the spawn area would hide block changes inside it.
         const sentChunks = new Set();
         if (announceClientTerrain(player) === null) {
             for (let cx = -2; cx <= 2; cx++) {
@@ -658,7 +630,6 @@ function handlePlayPacket(player, packetId, buffer, offset) {
             break;
         }
 
-
     }
 }
 
@@ -736,7 +707,6 @@ function handleOffGridBearingPose(player, buffer, offset) {
     applyOffGridBearingPose(x, y, z, axis, angle, pivot, player);
 }
 
-
 function handleOffGridBearingCell(player, buffer, offset) {
     if (isSpectator(player)) {
         return;
@@ -798,8 +768,6 @@ function getHeldItemId(player) {
     return inventory.items?.[slot]?.typeId || 0;
 }
 
-// The hand item is not part of entity metadata, so every other client is told
-// which item a player is holding and where they hold it.
 function sendPlayerEquipment(target, player) {
     if (!target || target === player) return;
     if (!isEntityInRange(target, player)) return;
@@ -822,9 +790,6 @@ function revertBlockForPlayer(player, x, y, z) {
     sendBlockChange(player.ws, x, y, z, (blockId << 4) | metadata);
 }
 
-// The client already placed the block in its own world and took the item out
-// of its inventory. A refused placement puts both back: the old block state,
-// and a note that lets the client return the item to its slot.
 function rejectPlacement(player, x, y, z) {
     revertBlockForPlayer(player, x, y, z);
     if (player.ws && player.ws.readyState === 1) {
@@ -838,7 +803,6 @@ function isInteractiveBlock(block) {
         block.onMouseButton !== Block.prototype.onMouseButton;
 }
 
-// Clients may only announce tuning for the radio block they actually clicked.
 function isRadioBlockAt(x, y, z, dimension) {
     const block = Block.getById(getBlockAt(x, y, z, dimension) || 0);
     return !!block && block.name === 'radio';
@@ -899,7 +863,6 @@ function handlePlayerDigging(player, buffer, offset) {
         addWorldChange(x, y, z, blockId);
         clearBlockRadio(player.dimension ?? 0, x, y, z);
 
-        // A rope tied to the broken block has nothing left to hold it up.
         const removedRopes = removeRopesAt(player.dimension ?? 0, x, y, z);
         if (removedRopes.length > 0) {
             const ropePlayers = getPlayers();
@@ -1052,14 +1015,10 @@ function handleBlockPlacement(player, buffer, offset) {
             if (used) {
                 return;
             }
-            // The item did not act on this block, so let block activation run.
         }
 
         const targetBlock = Block.getById(targetId);
-        // A -1 id means the client used the block itself; read the hand item so
-        // blocks like TNT still see flint and steel.
         const blockHeldItemId = heldItemId < 0 ? getHeldItemId(player) : heldItemId;
-        // Sneaking bypasses block activation; the client places normally instead.
         if (!player.isSneaking && isInteractiveBlock(targetBlock)) {
             const interactAction = emitServerBlockAction('interact', player, x, y, z, {
                 currentBlockId: blockHeldItemId,
@@ -1074,8 +1033,6 @@ function handleBlockPlacement(player, buffer, offset) {
                 const clickFace = metadataOverride >= 0 ? metadataOverride : 2;
                 const interacted = targetBlock.onMouseButton(serverWorld, x, y, z, 2, blockHeldItemId, clickFace, player);
 
-                // The door plays its sound for the player who clicked it; nearby
-                // players only saw the block change. Replay the sound for them.
                 if (interacted === true && typeof targetBlock.getInteractSound === 'function'
                     && targetBlock.getInteractSound(serverWorld, x, y, z)) {
                     broadcastBlockEffect(player, x, y, z, targetId, BLOCK_EFFECT_INTERACT);
@@ -1103,9 +1060,6 @@ function handleBlockPlacement(player, buffer, offset) {
         const heldBlock = heldItemId > 0 ? Block.getById(heldItemId) : null;
         const serverWorld = getServerWorld();
 
-        // A new block may not overlap a player's body. Only the parts the
-        // placed block really fills count, so a slab's empty half or the gap
-        // under a stair can sit inside a player.
         const placedBoxes = heldBlock ? Block.getPlacedCollisionBoxes(
             serverWorld, heldBlock, placeX, placeY, placeZ, direction,
             player.yaw ?? player.rotationYaw ?? 0,
@@ -1138,11 +1092,6 @@ function handleBlockPlacement(player, buffer, offset) {
         }
         const blockId = heldItemId;
 
-        // Placement packets carry their own coordinates, so the server cannot
-        // rely on the client having aimed at an empty cell. Overwriting a solid
-        // block or flooding one liquid into another would let a packet rewrite
-        // terrain it never clicked (a water bucket dropped onto a floor, water
-        // poured into a lava pool).
         const existingId = getBlockAt(placeX, placeY, placeZ);
         if (existingId !== 0) {
             const existingBlock = Block.getById(existingId);
@@ -1152,9 +1101,6 @@ function handleBlockPlacement(player, buffer, offset) {
             const liquidInto = isLiquidBlockId(existingId)
                 && !!newBlock && typeof newBlock.isLiquid === 'function' && newBlock.isLiquid();
 
-            // The Road Builder builds a road by replacing the ground it crosses,
-            // so pavement is allowed to overwrite an occupied cell. Rejecting it
-            // like any other block undid every road block the client predicted.
             const laysPavement = heldBlock.isPavement === true || heldBlock.isPavementSlope === true;
 
             if ((!replaceable || liquidInto) && !laysPavement) {
@@ -1211,7 +1157,6 @@ function handleBlockPlacement(player, buffer, offset) {
             addWorldChange(placeX, placeY + 1, placeZ, doorTopId, metadata);
         }
 
-        // A bed foot also places its head block one cell ahead.
         let bedHead = null;
         if (placedBlock && placedBlock.bedFootId !== undefined && blockId === placedBlock.bedFootId) {
             const bedOffsets = [[0, 1], [-1, 0], [0, -1], [1, 0]];
@@ -1231,9 +1176,6 @@ function handleBlockPlacement(player, buffer, offset) {
                 log.error('Server', `onBlockAdded error at ${placeX},${placeY},${placeZ}: ${e.message}`);
             }
         }
-        // Singleplayer kicks freshly placed blocks through onBlockPlaced; the
-        // server never does that, so place-and-fall blocks (sand, gravel,
-        // concrete powder) would sit still forever without this tick.
         if (placedBlock && typeof placedBlock.onBlockTick === 'function') {
             serverWorld.scheduleBlockTick(placeX, placeY, placeZ, 3);
         }
@@ -1242,8 +1184,6 @@ function handleBlockPlacement(player, buffer, offset) {
 
         safeSaveWorld();
 
-        // A placed block may remove itself (the ragdoll block drops a ragdoll),
-        // so announce the state the server world actually ended up with.
         const finalBlockState = (getBlockAt(placeX, placeY, placeZ) << 4)
             | (getBlockMetadata(placeX, placeY, placeZ) & 0xF);
         const blockStates = [[placeX, placeY, placeZ, finalBlockState]];
@@ -1289,8 +1229,6 @@ function broadcastEntityMetadata(player) {
 
 const BLOCK_EFFECT_RANGE = 8;
 
-// Replay another player's break/place effects, but only for players close
-// enough to see the block (< 8 blocks), and never for the actor.
 function broadcastBlockEffect(source, x, y, z, blockId, action) {
     if (!blockId) return;
 
@@ -1371,11 +1309,9 @@ const BOB_PORTAL_ID = 417;
 const OBSIDIAN_ID = 256;
 const BOB_FRAME_ID = 416;
 const PORTAL_COOLDOWN_MS = 3000;
-// Movement packets already in flight when a dimension change is sent must not
-// drag the player back onto the portal they just came out of.
+
 const PORTAL_GRACE_MS = 750;
 
-// Every portal frame block lights a portal that leads to its own dimension.
 const PORTAL_FRAMES = [
     { frameId: OBSIDIAN_ID, portalId: PORTAL_ID },
     { frameId: BOB_FRAME_ID, portalId: BOB_PORTAL_ID }
@@ -1387,9 +1323,6 @@ function broadcastBlockToDimension(dimension, x, y, z, blockId, metadata) {
         sendBlockChange(other.ws, x, y, z, (blockId << 4) | (metadata & 0xF));
     }
 }
-
-
-
 
 function lightPortal(player, x, y, z) {
     const dimension = player.dimension ?? 0;
@@ -1457,8 +1390,6 @@ function tryLightPortal(dimension, frameId, portalId, x, y, z) {
     return false;
 }
 
-
-
 function checkPortalTravel(player) {
     if (Date.now() < (player.portalCooldown || 0)) return;
 
@@ -1477,8 +1408,6 @@ function checkPortalTravel(player) {
         return;
     }
 
-    // A player who arrived standing on a portal (or saved inside one) has to
-    // step out before it can send them back, so arrival never bounces them.
     if (player.portalArmed === false) {
         return;
     }
@@ -1497,7 +1426,6 @@ function checkPortalTravel(player) {
 function travelToDimension(player, targetDimension) {
     if ((player.dimension ?? 0) === targetDimension) return;
 
-    // Radios are per dimension: the local stream ends when the world changes.
     clearRadio(player);
 
     const fromDimension = player.dimension ?? 0;
@@ -1510,10 +1438,6 @@ function travelToDimension(player, targetDimension) {
     const targetPortalId = targetDimension === BOB_DIMENSION ? BOB_PORTAL_ID : PORTAL_ID;
     const targetFrameId = targetDimension === BOB_DIMENSION ? BOB_FRAME_ID : OBSIDIAN_ID;
 
-    // Build the same 4 wide x 5 tall frame a player would build by hand, with
-    // the 2x3 portal plane inside it, plus a landing platform in front. The
-    // old code only placed a floor and a floating 2x3 portal wall, which is
-    // why auto-generated portals had no frame and the wrong shape.
     const left = tx - 1;
     const right = tx + 2;
     const bottom = ty - 1;
@@ -1543,8 +1467,6 @@ function travelToDimension(player, targetDimension) {
     }
 
     player.dimension = targetDimension;
-    // Stand two blocks clear of the portal plane, on the platform, so the
-    // arrival position cannot immediately drop the player back in a portal.
     player.x = tx + 0.5;
     player.y = ty;
     player.z = tz + 2.5;
@@ -1568,8 +1490,6 @@ function travelToDimension(player, targetDimension) {
     sendSpawnPosition(player);
     sendPlayerPositionLook(player);
 
-    // The client drops every radio source when the dimension changes, so hand
-    // it the radios that are already tuned here.
     sendRadioStates(player);
 
     {
@@ -1581,9 +1501,6 @@ function travelToDimension(player, targetDimension) {
     }
 }
 
-// Ravines contain only single liquid source blocks on their walls, so the
-// generated source needs a first tick before liquid flow starts spreading it.
-// Scan each nearby generated chunk once per player.
 function seedGeneratedLiquids(player, playerChunkX, playerChunkZ) {
     if (!player.generatedLiquidChunks) {
         player.generatedLiquidChunks = new Set();
@@ -1636,10 +1553,6 @@ function checkAndSendChunks(player) {
 
     const sentChunks = playerChunks.get(player.eid) || new Set();
 
-    // Tell the client to drop chunks it has walked away from. Without this it
-    // keeps every chunk it has ever received, so memory use and frame cost
-    // grow for the whole session. Keep a margin past the send radius so
-    // walking back and forth does not reload the same chunks repeatedly.
     const keepDistance = renderDistance + 2;
     for (const chunkKey of sentChunks) {
         const [cx, cz] = chunkKey.split(',').map(Number);
@@ -1649,8 +1562,6 @@ function checkAndSendChunks(player) {
         }
     }
 
-    // With client-side generation the client builds the base terrain itself, so
-    // only chunks holding server-side block changes have to be transferred.
     if (announceClientTerrain(player) !== null) {
         seedGeneratedLiquids(player, playerChunkX, playerChunkZ);
         const store = getSubChunkStore();
@@ -1687,9 +1598,6 @@ function checkAndSendChunks(player) {
 function cleanupPlayerChunks(eid) {
     playerChunks.delete(eid);
 }
-
-
-
 
 function respawnPlayer(player) {
     const spawn = getSpawnPosition(player.dimension ?? 0);
@@ -1741,8 +1649,6 @@ function respawnPlayer(player) {
     }
 }
 
-// Clients ask for this when the player walks into a push block. The move is
-// validated here and broadcast, so every client agrees on where the block is.
 function handlePushBlock(player, message) {
     if (!player || typeof player.username !== 'string') return;
     if (typeof player.health === 'number' && player.health <= 0) return;
@@ -1760,7 +1666,6 @@ function handlePushBlock(player, message) {
     const dz = Math.sign(Number(message.dz) || 0);
     if (Math.abs(dx) + Math.abs(dz) !== 1) return;
 
-    // Only blocks the player is standing next to may be pushed.
     if (Math.abs(player.x - (x + 0.5)) > 3 || Math.abs(player.z - (z + 0.5)) > 3) return;
     if (Math.abs(player.y - y) > 3) return;
 

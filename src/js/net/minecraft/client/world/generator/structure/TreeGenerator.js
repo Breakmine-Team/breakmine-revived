@@ -5,8 +5,6 @@ import BlockLog from "../../block/type/BlockLog.js";
 import BlockLogBark from "../../block/type/BlockLogBark.js";
 import Generator from "../Generator.js";
 
-// Generates the tree variants from the 1.8.9 world generators:
-// oak, birch, jungle, spruce, acacia, dark oak, mega spruce and mega jungle.
 export default class TreeGenerator extends Generator {
 
     constructor(world, seed, woodType = "oak") {
@@ -25,8 +23,6 @@ export default class TreeGenerator extends Generator {
         }
     }
 
-    // Reject a tree when another trunk is close by, so two trees never grow
-    // into each other and look like one double-wide tree.
     hasNearbyTrunk(x, y, z) {
         for (let dx = -2; dx <= 3; dx++) {
             for (let dz = -2; dz <= 3; dz++) {
@@ -44,8 +40,6 @@ export default class TreeGenerator extends Generator {
     }
 
     generateAtBlock(x, y, z) {
-        // Jungle trees grow into each other on purpose, so they skip the
-        // nearby-trunk check and form a dense canopy.
         if (this.woodType !== 'jungle' && this.hasNearbyTrunk(x, y, z)) return false;
         switch (this.style) {
             case 'spruce':
@@ -64,7 +58,6 @@ export default class TreeGenerator extends Generator {
         }
     }
 
-    // Grass and flowers do not stop a tree: a trunk grows straight through them.
     isPlant(typeId) {
         if (typeId === 0) return false;
         const block = Block.getById(typeId);
@@ -84,7 +77,6 @@ export default class TreeGenerator extends Generator {
             || typeId === BlockRegistry.PODZOL.getId();
     }
 
-    // Trees turn grass to dirt under the trunk. Podzol stays podzol.
     setGroundDirt(x, y, z) {
         if (this.getBlock(x, y, z) === BlockRegistry.PODZOL.getId()) return;
         this.world.setBlockAt(x, y, z, BlockRegistry.DIRT.getId());
@@ -135,14 +127,11 @@ export default class TreeGenerator extends Generator {
         }
     }
 
-    // Oak, birch and jungle share the same leaf shape. The height changes.
     generateClassic(x, y, z) {
         let height = this.random.nextInt(3) + 4;
         if (this.woodType === 'birch') height = this.random.nextInt(3) + 5;
         if (this.woodType === 'jungle') height = this.random.nextInt(7) + 4;
 
-        // Jungle trees only need a free trunk column. Their leaves skip solid
-        // blocks, so they can grow on slopes and fill the jungle densely.
         const spaceOk = this.woodType === 'jungle'
             ? this.checkSpace(x, y, z, height, 0, 0, 0)
             : this.checkSpace(x, y, z, height, 0, 1, 2);
@@ -168,7 +157,6 @@ export default class TreeGenerator extends Generator {
         }
 
         for (let dy = 0; dy < height; dy++) {
-            // Jungle logs can grow through leaves and plants.
             const typeId = this.getBlock(x, y + dy, z);
             if (typeId === 0 || typeId === this.leaveBlock.getId() || this.isPlant(typeId)) {
                 this.world.setBlockAt(x, y + dy, z, this.logBlock.getId());
@@ -177,7 +165,6 @@ export default class TreeGenerator extends Generator {
         return true;
     }
 
-    // Spruce from WorldGenTaiga2 (short) and WorldGenTaiga1 (tall).
     generateSpruce(x, y, z, tall) {
         const height = tall ? this.random.nextInt(5) + 7 : this.random.nextInt(4) + 6;
         const trunkBare = Math.min(height - 1, this.random.nextInt(2) + 1);
@@ -237,7 +224,6 @@ export default class TreeGenerator extends Generator {
         return true;
     }
 
-    // Large 2x2 spruce from WorldGenMegaPineTree.
     generateMegaSpruce(x, y, z) {
         const height = this.random.nextInt(7) + 12;
         const radius = 4;
@@ -270,7 +256,6 @@ export default class TreeGenerator extends Generator {
                     this.setLeaves(x + dx, layerY, z + dz);
                 }
             }
-            // Fill the 2x2 canopy centre.
             this.setLeaves(x + 1, layerY, z);
             this.setLeaves(x, layerY, z + 1);
             this.setLeaves(x + 1, layerY, z + 1);
@@ -295,7 +280,6 @@ export default class TreeGenerator extends Generator {
         return true;
     }
 
-    // Large 2x2 jungle tree from WorldGenMegaJungle.
     generateMegaJungle(x, y, z) {
         const height = this.random.nextInt(11) + 10;
         if (!this.checkThickTrunkSpace(x, y, z, height, 4)) return false;
@@ -313,7 +297,6 @@ export default class TreeGenerator extends Generator {
             }
         }
 
-        // Side branches with small leaf canopies.
         for (let branchY = y + height - 2 - this.random.nextInt(4); branchY > y + height / 2; branchY -= 2 + this.random.nextInt(4)) {
             const angle = this.random.nextFloat() * Math.PI * 2;
             let bx = x + Math.floor(1.5 + Math.cos(angle) * 4);
@@ -329,7 +312,6 @@ export default class TreeGenerator extends Generator {
             }
         }
 
-        // Top canopy.
         for (let dy = -2; dy <= 0; dy++) {
             const r = 2 + 1 - Math.abs(dy);
             this.setLeavesLayer(x, y + height + dy, z, r);
@@ -357,7 +339,6 @@ export default class TreeGenerator extends Generator {
         }
     }
 
-    // Acacia from WorldGenSavannaTree: leaning trunk and flat canopy.
     generateAcacia(x, y, z) {
         const height = this.random.nextInt(3) + this.random.nextInt(3) + 5;
         if (!this.checkSpace(x, y, z, height, 0, 1, 2)) return false;
@@ -389,7 +370,6 @@ export default class TreeGenerator extends Generator {
 
         this.placeAcaciaCanopy(tx, topY, tz);
 
-        // A second branch gives some acacia trees their forked crown.
         const second = this.randomHorizontal();
         if (second[0] !== dirX || second[1] !== dirZ) {
             const branchStart = bendStart - this.random.nextInt(2) - 1;
@@ -444,7 +424,6 @@ export default class TreeGenerator extends Generator {
         this.setLeaves(x, y + 1, z - 2);
     }
 
-    // Dark oak from WorldGenCanopyTree: 2x2 trunk and a wide round canopy.
     generateDarkOak(x, y, z) {
         const height = this.random.nextInt(3) + this.random.nextInt(2) + 6;
         if (y < 1 || y + height + 1 >= Generator.TOTAL_HEIGHT) return false;
@@ -485,7 +464,6 @@ export default class TreeGenerator extends Generator {
         }
 
         const topY = y + height - 1;
-        // Main canopy around the 2x2 trunk centre.
         for (let dx = -2; dx <= 3; dx++) {
             for (let dz = -2; dz <= 3; dz++) {
                 const cx = dx - 0.5;
@@ -497,7 +475,6 @@ export default class TreeGenerator extends Generator {
                 }
             }
         }
-        // One layer above: 4x4 with corners trimmed.
         for (let dx = -1; dx <= 2; dx++) {
             for (let dz = -1; dz <= 2; dz++) {
                 const cx = Math.abs(dx - 0.5);
@@ -513,7 +490,6 @@ export default class TreeGenerator extends Generator {
                 }
             }
         }
-        // Drop a few leaf clusters below the canopy edge.
         for (let dx = -3; dx <= 4; dx++) {
             for (let dz = -3; dz <= 4; dz++) {
                 const cx = Math.abs(dx - 0.5);

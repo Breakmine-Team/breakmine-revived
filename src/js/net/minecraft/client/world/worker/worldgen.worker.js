@@ -82,10 +82,15 @@ class ChunkSectionStub {
         return this.empty ? 0 : this.blocks[index];
     }
 
-    setBlockAt(x, y, z, typeId) {
+    setBlockAt(x, y, z, typeId, data = 0) {
         const index = y << 8 | z << 4 | x;
         this.blocks[index] = typeId;
+        this.blocksData[index] = data & 15;
         if (this.empty && typeId !== 0) this.empty = false;
+    }
+
+    getBlockDataAt(x, y, z) {
+        return this.empty ? 0 : this.blocksData[y << 8 | z << 4 | x];
     }
 
     setBlockDataAt(x, y, z, data) {
@@ -137,9 +142,13 @@ class ChunkStub {
         return this.getSection(y >> 4).getBlockAt(x, y & 15, z);
     }
 
-    setBlockAt(x, y, z, typeId) {
+    setBlockAt(x, y, z, typeId, data = 0) {
         if (y < 0 || y >= WORLD_TOTAL_HEIGHT) return;
-        this.getSection(y >> 4).setBlockAt(x, y & 15, z, typeId);
+        this.getSection(y >> 4).setBlockAt(x, y & 15, z, typeId, data);
+    }
+
+    getBlockDataAt(x, y, z) {
+        return this.getSection(y >> 4).getBlockDataAt(x, y & 15, z);
     }
 
     setLightAt(sourceType, x, y, z, level) {
@@ -341,10 +350,16 @@ class WorldStub {
         return chunk.getBlockAt(x & 15, y, z & 15);
     }
 
-    setBlockAt(x, y, z, typeId) {
+    setBlockAt(x, y, z, typeId, data = 0) {
         if (y < 0 || y >= WORLD_TOTAL_HEIGHT) return;
         const chunk = this.getChunkAt(x >> 4, z >> 4);
-        if (chunk) chunk.setBlockAt(x & 15, y, z & 15, typeId);
+        if (chunk) chunk.setBlockAt(x & 15, y, z & 15, typeId, data);
+    }
+
+    getBlockDataAt(x, y, z) {
+        if (y < 0 || y >= WORLD_TOTAL_HEIGHT) return 0;
+        const chunk = this.getChunkAt(x >> 4, z >> 4);
+        return chunk ? chunk.getBlockDataAt(x & 15, y, z & 15) : 0;
     }
 
     getHeightAt(x, z) {
@@ -488,8 +503,14 @@ function generateChunks(chunkCoords, seedData, worldType, onProgress) {
         reportProgress();
     }
 
+    if (typeof generator.populateVillage === "function") {
+        for (const [px, pz] of populateCoords) {
+            generator.populateVillage(px, pz);
+        }
+    }
+
     for (const [px, pz] of populateCoords) {
-        generator.populateChunk(px, pz);
+        generator.populateChunk(px, pz, true);
         workDone++;
         reportProgress();
     }

@@ -48,7 +48,6 @@ export default class BlockFence extends Block {
             ["bbox", this.woodId, pole]
         ];
 
-        
         const neighbors = [
             {dx: 0, dy: 0, dz: -1}, {dx: 0, dy: 0, dz: 1},
             {dx: -1, dy: 0, dz: 0}, {dx: 1, dy: 0, dz: 0}

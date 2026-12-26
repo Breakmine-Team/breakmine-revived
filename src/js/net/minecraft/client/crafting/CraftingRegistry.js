@@ -200,7 +200,6 @@ export default class CraftingRegistry {
             B.ITEM_GOLD.id, B.ITEM_SAPPHIRE.id, B.ITEM_GOLD.id,
             0, B.ITEM_GOLD.id, 0
         ]);
-        // A clock backed with a plank, like the other counter variants.
         this.registerShapelessRecipe(B.MOUNTABLE_CLOCK.id, 1, [B.CLOCK.id, P]);
         this.registerShapedRecipe(B.TNT.id, 1, 3, 3, [
             B.SAND.id, DUST, B.SAND.id,
@@ -398,7 +397,6 @@ export default class CraftingRegistry {
         this.registerShapedRecipe(BlockRegistry.ITEM_BREAD.id, 1, 3, 1, [
             BlockRegistry.ITEM_WHEAT.id, BlockRegistry.ITEM_WHEAT.id, BlockRegistry.ITEM_WHEAT.id
         ]);
-        // Two bread slices with a cheese slice in the middle make a grilled cheese.
         this.registerShapedRecipe(BlockRegistry.ITEM_GRILLED_CHEESE.id, 1, 1, 3, [
             BlockRegistry.ITEM_BREAD_SLICE.id,
             BlockRegistry.ITEM_CHEESE_SLICE.id,
@@ -502,8 +500,6 @@ export default class CraftingRegistry {
         this.registerMiscRecipes();
     }
 
-    // Bread and cheese blocks, knives, machines, radio gear and the remaining
-    // blocks that could not be made before. The present is left out on purpose.
     static registerMiscRecipes() {
         const B = BlockRegistry;
         if (!B) return;
@@ -513,21 +509,18 @@ export default class CraftingRegistry {
         const WOOD = B.WOOD.id;
         const SLIME = B.ITEM_SLIMEBALL.id;
 
-        // Bread block: a full loaf made from nine bread.
         this.registerShapedRecipe(B.BREAD_BLOCK.id, 1, 3, 3, [
             B.ITEM_BREAD.id, B.ITEM_BREAD.id, B.ITEM_BREAD.id,
             B.ITEM_BREAD.id, B.ITEM_BREAD.id, B.ITEM_BREAD.id,
             B.ITEM_BREAD.id, B.ITEM_BREAD.id, B.ITEM_BREAD.id
         ]);
 
-        // Cheese block: nine cheese slices pressed into a wheel.
         this.registerShapedRecipe(B.CHEESE.id, 1, 3, 3, [
             B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id,
             B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id,
             B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id, B.ITEM_CHEESE_SLICE.id
         ]);
 
-        // Knives: a blade over a stick, one per tool material.
         const knifeMaterials = [
             [B.WOOD_KNIFE, WOOD],
             [B.IRON_KNIFE, IRON],
@@ -538,8 +531,6 @@ export default class CraftingRegistry {
             if (!knife) continue;
             this.registerShapedRecipe(knife.id, 1, 1, 2, [material, STICK]);
         }
-        // Two cobbles make the stone blade, so this does not clash with the
-        // bluestone lever recipe or the stone sword.
         if (B.STONE_KNIFE) {
             this.registerShapedRecipe(B.STONE_KNIFE.id, 1, 2, 2, [
                 B.COBBLE_STONE.id, B.COBBLE_STONE.id,
@@ -547,106 +538,88 @@ export default class CraftingRegistry {
             ]);
         }
 
-        // Freezer: an iron box with a glass window and a cold bluestone core.
         this.registerShapedRecipe(B.FREEZER.id, 1, 3, 3, [
             IRON, B.GLASS.id, IRON,
             IRON, DUST, IRON,
             IRON, IRON, IRON
         ]);
 
-        // Motor: a gear in an iron frame with a bluestone contact.
         this.registerShapedRecipe(B.MOTOR.id, 1, 3, 3, [
             0, IRON, 0,
             IRON, B.GEAR.id, IRON,
             0, DUST, 0
         ]);
 
-        // Assembler: planks and an iron frame around a gear and a contact.
         this.registerShapedRecipe(B.ASSEMBLER.id, 1, 3, 3, [
             WOOD, B.GEAR.id, WOOD,
             IRON, DUST, IRON,
             WOOD, WOOD, WOOD
         ]);
 
-        // Boat core: a plank hull with a gear and a contact.
         this.registerShapedRecipe(B.BOAT_CORE.id, 1, 3, 3, [
             WOOD, WOOD, WOOD,
             WOOD, B.GEAR.id, WOOD,
             WOOD, DUST, WOOD
         ]);
 
-        // Balancer: slime between iron plates, with a contact underneath.
         this.registerShapedRecipe(B.BALANCER.id, 1, 3, 2, [
             IRON, SLIME, IRON,
             IRON, DUST, IRON
         ]);
 
-        // Tire: black wool around a slime rubber core.
         this.registerShapedRecipe(B.TIRE.id, 1, 3, 3, [
             B.BLACK_WOOL.id, B.BLACK_WOOL.id, B.BLACK_WOOL.id,
             B.BLACK_WOOL.id, SLIME, B.BLACK_WOOL.id,
             B.BLACK_WOOL.id, B.BLACK_WOOL.id, B.BLACK_WOOL.id
         ]);
 
-        // Propeller: four iron blades on a shaft.
         this.registerShapedRecipe(B.PROPELLER.id, 1, 3, 3, [
             IRON, 0, IRON,
             0, B.SHAFT.id, 0,
             IRON, 0, IRON
         ]);
 
-        // Concrete barrier: a concrete slab on an iron base.
         this.registerShapedRecipe(B.CONCRETE_BARRIER.id, 2, 3, 2, [
             B.WHITE_CONCRETE.id, B.WHITE_CONCRETE.id, B.WHITE_CONCRETE.id,
             IRON, IRON, IRON
         ]);
 
-        // Radio: an iron and wood case with a bluestone dial.
         this.registerShapedRecipe(B.RADIO.id, 1, 3, 2, [
             IRON, DUST, IRON,
             WOOD, WOOD, WOOD
         ]);
 
-        // Speaker: a wood box with a bluestone coil.
         this.registerShapedRecipe(B.SPEAKER.id, 1, 3, 3, [
             0, IRON, 0,
             WOOD, DUST, WOOD,
             WOOD, WOOD, WOOD
         ]);
 
-        // Portable radio: a placed radio rebuilt with an iron handle.
         if (B.ITEM_PORTABLE_RADIO) {
             this.registerShapelessRecipe(B.ITEM_PORTABLE_RADIO.id, 1, [B.RADIO.id, IRON]);
         }
 
-        // Data wire: bluestone dust coated on an iron strand.
         if (B.ITEM_DATA_WIRE_PLACER) {
             this.registerShapelessRecipe(B.ITEM_DATA_WIRE_PLACER.id, 4, [
                 DUST, DUST, DUST, DUST, IRON
             ]);
         }
 
-        // Circuit board: iron contacts on a bluestone base.
         this.registerShapedRecipe(B.CIRCUIT_BOARD.id, 1, 3, 2, [
             IRON, IRON, IRON,
             DUST, DUST, DUST
         ]);
 
-        // Data converter: a circuit board with a contact and an iron core.
         this.registerShapelessRecipe(B.BLUESTONE_DATA_CONVERTER.id, 1, [
             B.CIRCUIT_BOARD.id, DUST, IRON
         ]);
 
-        // Pixels: small white lamps made from glass and a bluestone contact.
         this.registerShapelessRecipe(B.PIXEL.id, 4, [B.GLASS.id, DUST]);
 
-        // Sticky notes: a wool pad tinted yellow and backed with slime, so the
-        // recipe does not clash with yellow wool.
         this.registerShapelessRecipe(B.STICKY_NOTE.id, 4, [
             B.WHITE_WOOL.id, B.ITEM_YELLOW_DYE.id, SLIME
         ]);
 
-        // Mossy cobblestone: cobblestone with leaves pressed into it.
         this.registerShapelessRecipe(B.MOSSY_COBBLESTONE.id, 1, [
             B.COBBLE_STONE.id, B.LEAVE.id
         ]);
@@ -657,7 +630,6 @@ export default class CraftingRegistry {
         const IRON = B.ITEM_IRON.id;
         const STICK = B.ITEM_STICK.id;
 
-        // Sixteen rails from iron and a stick, the way vanilla lays them out.
         this.registerShapedRecipe(B.RAIL.id, 16, 3, 3, [
             IRON, 0, IRON,
             IRON, STICK, IRON,
@@ -883,7 +855,6 @@ export default class CraftingRegistry {
 
         this.registerShapedRecipe(ROD, 4, 1, 2, [DUST, DUST]);
 
-        // Pressure plates: two planks or two stone side by side.
         this.registerShapedRecipe(BlockRegistry.WOODEN_PRESSURE_PLATE.id, 1, 2, 1, [
             BlockRegistry.WOOD.id,
             BlockRegistry.WOOD.id
@@ -893,7 +864,6 @@ export default class CraftingRegistry {
             BlockRegistry.STONE.id
         ]);
 
-        // Sapphire-tinted wire: one gem colours four dust.
         this.registerShapelessRecipe(BlockRegistry.ITEM_PURPLESTONE_DUST_PLACER.id, 4, [
             BlockRegistry.ITEM_SAPPHIRE.id,
             BlockRegistry.ITEM_BLUESTONE_DUST_PLACER.id,

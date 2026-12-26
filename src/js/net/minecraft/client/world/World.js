@@ -25,19 +25,12 @@ export default class World {
     static TOTAL_HEIGHT = ChunkSection.SIZE * 16; 
 
     static COLLISION_EPSILON = 0.001;
-    // Locally created entities (dropped items, ragdolls) are numbered from a
-    // range the server never uses for player entity ids.
     static LOCAL_ENTITY_ID_START = 0x40000000;
 
     constructor(minecraft) {
         this.minecraft = minecraft;
 
         this.entities = [];
-        // Server entity ids start at 1 and increment on every join. Numbering
-        // local entities from 3 as well made a ragdoll restored on join reuse
-        // the joining player's id, and addEntity removes the old holder of an
-        // id - which silently deleted the local player from the world and left
-        // the camera interpolating towards a stale previous position.
         this.nextEntityId = World.LOCAL_ENTITY_ID_START;
 
         this.ticks = 0;
@@ -68,15 +61,9 @@ export default class World {
 
         this.blockEntities = new Map();
 
-        // Painted blocks, keyed by dimension and position. The color is applied
-        // by the block renderer, so every block can be tinted without painted
-        // copies of its texture.
         this.paintTints = new Map();
         this.dimension = 0;
 
-        // Rope connections from both ends: the server stores the authoritative
-        // list, but the client keeps every dimension's ropes so a dimension
-        // change does not need a new request.
         this.ropes = new Map();
         this.ropeVersion = 0;
 
@@ -110,7 +97,6 @@ export default class World {
             map: this.cloudTexture,
             transparent: true,
             depthTest: true,
-            // Clouds must not block rain that is drawn after them.
             depthWrite: false,
             alphaTest: true,
             side: THREE.DoubleSide
@@ -300,7 +286,6 @@ export default class World {
         }
     }
 
-    // Occasional cave ambience, played only when the player has no sky access.
     tickCaveSounds() {
         const player = this.minecraft ? this.minecraft.player : null;
         const soundManager = this.minecraft ? this.minecraft.soundManager : null;
@@ -318,7 +303,6 @@ export default class World {
         }
 
         if (!this.isCaveAt(player.x, player.y, player.z)) {
-            // Above ground: check again shortly instead of waiting a full interval.
             this.caveSoundTimer = 100;
             return;
         }
@@ -331,7 +315,6 @@ export default class World {
         return 1200 + Math.floor(Math.random() * 3600);
     }
 
-    // A position is considered a cave when it receives no sky light.
     isCaveAt(x, y, z) {
         return this.getSavedLightValue(EnumSkyBlock.SKY, Math.floor(x), Math.floor(y), Math.floor(z)) === 0;
     }
@@ -391,8 +374,6 @@ export default class World {
     }
 
     scheduleBlockTick(x, y, z, delay) {
-        // Networked sessions never run the local block tick loop, so a queued
-        // tick here would only pile up.
         if (this.minecraft && typeof this.minecraft.isSingleplayer === "function"
             && !this.minecraft.isSingleplayer()) {
             return;
@@ -416,10 +397,7 @@ export default class World {
         }
     }
 
-    
     animateBlockMove(x, y, z, toX, toY, toZ, duration = 150, options = {}) {
-        // Movement is simulated locally, so only run it where block ticks run.
-        // Moves the server announced are animated everywhere.
         if (options.fromServer !== true
             && this.minecraft && typeof this.minecraft.isSingleplayer === "function"
             && !this.minecraft.isSingleplayer()) {
@@ -469,7 +447,6 @@ export default class World {
         return true;
     }
 
-    
     finishBlockAnimation(animation) {
         const index = this.blockAnimations.indexOf(animation);
         if (index !== -1) {
@@ -482,7 +459,6 @@ export default class World {
         if (this.getBlockAt(animation.toX, animation.toY, animation.toZ) === 0) {
             this.setBlockAt(animation.toX, animation.toY, animation.toZ, animation.blockId, animation.data);
 
-            // Keep falling blocks cascading one step at a time.
             this.scheduleBlockTick(animation.toX, animation.toY, animation.toZ, 0);
         } else if (this.chunkExists(animation.fromX >> 4, animation.fromZ >> 4)
             && this.getBlockAt(animation.fromX, animation.fromY, animation.fromZ) === 0) {
@@ -669,8 +645,6 @@ export default class World {
         }
 
         if (includeOffGrid) {
-            // A body asking for the world can leave out the field it owns, so it
-            // does not collide with its own cells.
             const ignoreField = context !== null && context !== undefined
                 ? context.ignoreOffGridField
                 : undefined;
@@ -685,9 +659,6 @@ export default class World {
             }
         }
 
-        // The world has no bottom to stand on, so a fall off an island or down a
-        // hole used to go on for ever. Any query that reaches below the world
-        // gets an invisible floor instead, and whatever fell lands on it.
         if (region.minY < VOID_FLOOR_Y) {
             boundingBoxList.push(new BoundingBox(
                 region.minX, VOID_FLOOR_Y - 1.0, region.minZ,
@@ -754,7 +725,6 @@ export default class World {
         }
     }
 
-    
     updateChunkSkyLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
@@ -788,7 +758,6 @@ export default class World {
         }
     }
 
-    
     resetChunkBlockLight(chunk) {
         const sectionCount = World.TOTAL_HEIGHT / ChunkSection.SIZE;
         for (let layer = 0; layer < sectionCount; layer++) {
@@ -799,7 +768,6 @@ export default class World {
         }
     }
 
-    
     updateChunkLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
@@ -809,7 +777,6 @@ export default class World {
         this.queueChunkLight(chunk);
     }
 
-    
     queueChunkLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
@@ -819,10 +786,6 @@ export default class World {
         this.updateLight(EnumSkyBlock.BLOCK, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
     }
 
-    // Relight a freshly generated chunk straight away instead of leaving it to
-    // the budgeted light queue, which starves or drops these updates while the
-    // neighbouring chunks are still arriving and leaves black patches until
-    // something else happens to touch them.
     relightChunk(chunk) {
         if (!chunk) return;
 
@@ -864,7 +827,6 @@ export default class World {
         return this.chunkProvider !== null && this.chunkProvider.chunkExists(chunkX, chunkZ);
     }
 
-    
     chunkReady(chunkX, chunkZ) {
         if (this.chunkProvider === null) {
             return false;
@@ -875,7 +837,6 @@ export default class World {
         return this.chunkExists(chunkX, chunkZ);
     }
 
-    
     getHeightAt(x, z) {
         if (!this.chunkExists(x >> 4, z >> 4)) {
             return 0;
@@ -883,7 +844,6 @@ export default class World {
         return this.getChunkAt(x >> 4, z >> 4).getHeightAt(x & 15, z & 15);
     }
 
-    
     getHighestBlockAt(x, z) {
         if (!this.chunkExists(x >> 4, z >> 4)) {
             return 0;
@@ -891,13 +851,11 @@ export default class World {
         return this.getChunkAt(x >> 4, z >> 4).getHighestBlockAt(x & 15, z & 15);
     }
 
-    
     isHighestBlock(x, y, z) {
         let chunk = this.getChunkAt(x >> 4, z >> 4)
         return chunk.isHighestBlock(x & 15, y, z & 15);
     }
 
-    
     isAboveGround(x, y, z) {
         let chunk = this.getChunkAt(x >> 4, z >> 4)
         return chunk.isAboveGround(x & 15, y, z & 15);
@@ -1007,7 +965,6 @@ export default class World {
         this.onBlockChanged(x, y, z);
     }
 
-    
     setBlockAtNoEvents(x, y, z, type, data = 0) {
         if (y < 0 || y >= World.TOTAL_HEIGHT) {
             return;
@@ -1027,9 +984,6 @@ export default class World {
         let section = chunk.getSection(y >> 4);
         section.setBlockAt(x & 15, y & 15, z & 15, type, data);
 
-        // A data-only update (a block flipping its own on/off state, sent by the
-        // server) is not a new block, so onBlockAdded never runs for it. Blocks
-        // that react to their state, like the speaker, get told here instead.
         if (type !== 0 && type === prevTypeId && prevData !== data) {
             const changedBlock = Block.getById(type);
             if (changedBlock && typeof changedBlock.onBlockDataChanged === "function") {
@@ -1062,17 +1016,14 @@ export default class World {
         this.onBlockChanged(x, y, z);
     }
 
-
     static blockEntityKey(x, y, z) {
         return `${x},${y},${z}`;
     }
 
-    
     getBlockEntity(x, y, z) {
         return this.blockEntities.get(World.blockEntityKey(x, y, z)) || null;
     }
 
-    
     setBlockEntity(x, y, z, entity) {
         if (!entity) {
             this.removeBlockEntity(x, y, z);
@@ -1089,7 +1040,6 @@ export default class World {
         this.blockEntities.set(World.blockEntityKey(x, y, z), entity);
     }
 
-    
     removeBlockEntity(x, y, z) {
         let key = World.blockEntityKey(x, y, z);
         let entity = this.blockEntities.get(key);
@@ -1108,7 +1058,6 @@ export default class World {
         return entity;
     }
 
-    
     moveBlockEntity(fromX, fromY, fromZ, toX, toY, toZ) {
         let entity = this.removeBlockEntity(fromX, fromY, fromZ);
         if (entity) {
@@ -1118,7 +1067,6 @@ export default class World {
         return entity;
     }
 
-    
     onBlockEntityChanged(entity) {
         if (!entity) return;
         let chunk = this.chunkExists(entity.x >> 4, entity.z >> 4)
@@ -1133,7 +1081,6 @@ export default class World {
         }
     }
 
-    
     tickBlockEntities() {
         if (this.blockEntities.size === 0) return;
         for (let entity of Array.from(this.blockEntities.values())) {
@@ -1148,7 +1095,6 @@ export default class World {
         }
     }
 
-    
     getBlockEntitiesInChunk(chunkX, chunkZ) {
         if (!this.chunkExists(chunkX, chunkZ)) return [];
         let chunk = this.getChunkAt(chunkX, chunkZ);
@@ -1157,7 +1103,6 @@ export default class World {
             : [];
     }
 
-    
     loadBlockEntities(chunk) {
         if (!chunk || !Array.isArray(chunk.blockEntities)) return;
         for (let entity of chunk.blockEntities) {
@@ -1166,7 +1111,6 @@ export default class World {
         }
     }
 
-    
     unloadBlockEntities(chunk) {
         if (!chunk || !Array.isArray(chunk.blockEntities)) return;
         for (let entity of chunk.blockEntities) {
@@ -1207,7 +1151,6 @@ export default class World {
         }
     }
 
-    
     notifyNeighborBlockChange(x, y, z) {
         this.neighborUpdateQueue.push([x, y, z]);
         if (this.processingNeighborUpdates) return;
@@ -1282,10 +1225,6 @@ export default class World {
 
     getOffGridFieldAt(x, y, z) {
         for (const field of this.getOffGridFields()) {
-            // A posed field has left the world grid, so its cells must not claim
-            // the block positions they were captured from. getBlockAt and the
-            // ray tracer skip posed fields for the same reason; otherwise a block
-            // change for where a contraption used to be would be swallowed by it.
             if (field.isPosed()) continue;
             if (field.covers(x, y, z)) {
                 return field;
@@ -1326,16 +1265,11 @@ export default class World {
         return `${dimension},${x},${y},${z}`;
     }
 
-    // The palette index a cell was painted with, or 0 when it is unpainted. A
-    // contraption carries this with each of its cells when it is assembled.
     getBlockTintIndex(x, y, z, dimension = this.dimension) {
         const index = this.paintTints.get(World.paintTintKey(dimension, x, y, z));
         return index === undefined ? 0 : index;
     }
 
-    // The color a painted block is multiplied by, or white when it is unpainted.
-    // Only the dimension the player is in is drawn, so the Nether keeps its own
-    // colors at the same coordinates.
     getBlockTint(x, y, z) {
         if (this.paintTints.size === 0) {
             return 0xffffff;
@@ -1356,8 +1290,6 @@ export default class World {
         }
 
         this.paintTints.set(key, index);
-        // A color for another dimension is only remembered; it starts showing
-        // when the player travels there.
         if (dimension === this.dimension) {
             this.onBlockChanged(x, y, z);
         }
@@ -1435,8 +1367,6 @@ export default class World {
     onBlockChanged(x, y, z) {
         this.setModified(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
 
-        // Bodies that settled to sleep still have to notice a block being placed
-        // into them or the floor being dug out from under them.
         if (!this.entities || this.entities.length === 0) {
             return;
         }
@@ -1475,7 +1405,6 @@ export default class World {
         }
     }
 
-    
     rayTraceBlocks(from, to, slab = false) {
         let best = this.traceWorldRay(from, to, slab);
         let bestDistance = best !== null && typeof best !== "number"
@@ -1501,7 +1430,6 @@ export default class World {
         return best;
     }
 
-    
     getRayTraceBlockAt(x, y, z) {
         const field = this.getOffGridFieldAt(x, y, z);
         if (field !== null && field.cells.size > 0) {
@@ -1679,7 +1607,6 @@ export default class World {
         return MathHelper.calculateCelestialAngle(this.time, partialTicks);
     }
 
-    
     setWorldType(worldType) {
         this.worldType = worldType || "normal";
 
@@ -1693,14 +1620,14 @@ export default class World {
     }
 
     getBiomeAt(x, z) {
-        let chunk = this.getChunkAtBlock(x, z);
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk || !chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') return null;
         let biomeId = chunk.getBiomeAt(x & 15, z & 15);
         return BiomeRegistry.getById(biomeId) || null;
     }
 
     getTemperature(x, y, z) {
-        let chunk = this.getChunkAtBlock(x, z);
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk) return 0.75;
 
         let localX = x & 15;
@@ -1719,7 +1646,7 @@ export default class World {
     }
 
     getHumidity(x, y, z) {
-        let chunk = this.getChunkAtBlock(x, z);
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk) return 0.85;
 
         let localX = x & 15;
@@ -1752,7 +1679,7 @@ export default class World {
             brightness = 1.0;
         }
 
-        let temperature = this.getTemperature(x, z);
+        let temperature = this.getTemperature(x, 0, z);
         let rgb = this.getSkyColorByTemp(temperature);
 
         let red = (rgb >> 16 & 0xff) / 255;
@@ -1879,8 +1806,6 @@ export default class World {
             this.lastPlayerY = playerY;
             this.lastPlayerZ = playerZ;
 
-            // A held item that emits no light does not change any mesh, so
-            // walking with none selected must not rebuild the nearby sections.
             const stack = player.inventory.getItemInSelectedSlot();
             if (this.getItemLightValue(stack.getType()) > 0) {
                 this.markChunksAroundPlayerDirty();
@@ -2020,7 +1945,6 @@ export default class World {
             }
             if (entity.renderer && entity.renderer.group) {
                 this.group.remove(entity.renderer.group);
-                // Despawned entities keep their model buffers otherwise.
                 entity.renderer.group.traverse(node => {
                     if (!node.isMesh) return;
                     if (node.geometry) node.geometry.dispose();

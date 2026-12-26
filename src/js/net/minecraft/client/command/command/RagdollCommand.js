@@ -17,8 +17,6 @@ export default class RagdollCommand extends Command {
         if (action === "summon") {
             const player = minecraft.player;
 
-            // The body spawns at the player's feet and topples over, like the one
-            // a placed ragdoll item drops.
             const ragdoll = new RagdollEntity(minecraft, minecraft.world, player.x, player.y, player.z);
             minecraft.world.addEntity(ragdoll);
 
@@ -27,8 +25,6 @@ export default class RagdollCommand extends Command {
         }
 
         if (action === "clear") {
-            // A player lying limp is their own body, so stand them up before the
-            // body is removed underneath them.
             if (minecraft.playerRagdoll !== null) {
                 minecraft.endPlayerRagdoll();
             }
@@ -46,8 +42,6 @@ export default class RagdollCommand extends Command {
                     minecraft.heldRagdoll = null;
                 }
 
-                // Other clients would otherwise keep replaying a pose that
-                // nobody simulates any more.
                 ragdoll.sendNetworkState({type: "ragdoll:remove", id: ragdoll.syncId});
                 minecraft.world.removeEntityById(ragdoll.id);
             }

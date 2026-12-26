@@ -1,8 +1,5 @@
 import { base64Assets } from "../../../../../resources.js";
 
-
-
-
 const TRACK_FILES = [
     "sound/music/1.ogg",
     "sound/music/2.ogg",

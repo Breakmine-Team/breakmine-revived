@@ -33,8 +33,6 @@ function hsvToRgb(hue, saturation, value) {
         | Math.round((blue + match) * 255);
 }
 
-// Colors a painted block is multiplied by when it is drawn. White is the
-// undyed swatch: painting with it strips a color back off.
 export default class PaintPalette {
 
     static COLORS = [

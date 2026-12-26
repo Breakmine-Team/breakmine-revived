@@ -1,7 +1,4 @@
-// .jph — a JavaScript PatcH package. It is a JSON document holding metadata and
-// one patch script per game file. A patch script runs with `exports` bound to
-// that file's live module namespace and may return a cleanup function, which is
-// the same contract `patches/<file>.js` uses inside a normal mod folder.
+
 const FORMAT = 'jph';
 const CURRENT_VERSION = 1;
 const PATCH_DIR = 'patches/';
@@ -65,10 +62,6 @@ export function parse(input) {
         input = new TextDecoder().decode(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
     }
 
-    // Callers that already parsed a document (installModFromJph keeps the object
-    // and passes it to toModFiles) hand one back here. Re-serializing first is not
-    // required, and rejecting it made installing an exported .jph always fail with
-    // "must be read as text" even though the file itself was fine.
     let data;
     if (typeof input === 'string') {
         try {
@@ -140,7 +133,6 @@ export function serialize(mod) {
     }, null, 2) + '\n';
 }
 
-// Files for the mods filesystem: the metadata record plus one patch per target.
 export function toModFiles(mod) {
     const parsed = parse(mod);
 

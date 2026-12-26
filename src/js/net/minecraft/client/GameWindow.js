@@ -72,10 +72,6 @@ export default class GameWindow {
         this.registerListener(window, 'resize', event => {
             this.updateWindowSize();
         });
-        // Cancelling mousedown is what keeps the game from selecting text while
-        // dragging, but it also cancels the browser's default focus change, which
-        // left every plain DOM text field (the IDE's metadata boxes and file
-        // filter) impossible to click into. Text fields opt out and focus normally.
         this.registerListener(document, 'mousedown', event => {
             if (!Keyboard.isTextEntry(event.target)) {
                 event.preventDefault();
@@ -111,12 +107,6 @@ export default class GameWindow {
             this.mouseX = event.clientX / this.scaleFactor;
             this.mouseY = event.clientY / this.scaleFactor;
 
-            // Captured movement is look input. Deltas gathered while the
-            // cursor is free (menus, alt-tab, before the pointer lock is
-            // granted) used to be replayed on the first frame after focus came
-            // back, which snapped the camera to a random direction. With the
-            // Pointerlock Delay option off the free movement is look input on
-            // purpose, so the camera follows the mouse without a lock.
             if (this.isCursorLockedToCanvas() || this.minecraft.settings.tvmode || this.canLookWithoutPointerLock()) {
                 this.mouseMotionX += GameWindow.clampMouseDelta(event.movementX);
                 this.mouseMotionY += GameWindow.clampMouseDelta(-event.movementY);
@@ -150,8 +140,6 @@ export default class GameWindow {
                 return;
             }
 
-            // Whatever was collected before the capture state changed belongs
-            // to the old focus and must not turn the camera on the next frame.
             this.resetMouseMotion();
 
             let intentState = this.focusState.getIntent();
@@ -187,9 +175,6 @@ export default class GameWindow {
             this.requestCursorUpdate();
         });
         this.registerListener(window, 'keydown', event => {
-            // A focused DOM text field owns the keyboard. This handler used to
-            // preventDefault every key, which swallowed the keystroke before the
-            // field saw it - the in-game IDE editor could not be typed into at all.
             if (this.isDomTextEntryFocused()) {
                 return;
             }
@@ -949,7 +934,6 @@ export default class GameWindow {
         }
     }
 
-    
     applyWorldResolution() {
         const renderer = this.minecraft.worldRenderer?.webRenderer;
         if (!renderer) return;
@@ -990,9 +974,6 @@ export default class GameWindow {
         return document.pointerLockElement === this.canvas;
     }
 
-    // True while the game is playing but the cursor is not captured and the
-    // Pointerlock Delay option is off: plain mouse movement then turns the
-    // camera instead of waiting for the lock.
     canLookWithoutPointerLock() {
         if (this.minecraft.settings.pointerLockDelay || this.minecraft.settings.tvmode) {
             return false;
@@ -1119,7 +1100,6 @@ export default class GameWindow {
         return this.mobileDevice;
     }
 
-    // Drop look input that was collected while the game did not own the mouse.
     resetMouseMotion() {
         this.mouseMotionX = 0;
         this.mouseMotionY = 0;
@@ -1127,8 +1107,6 @@ export default class GameWindow {
         this.remoteMotionY = 0;
     }
 
-    // A single mousemove can carry the distance the pointer travelled while the
-    // lock was being acquired or released; applying that would whip the view.
     static clampMouseDelta(value) {
         if (!Number.isFinite(value)) {
             return 0;
@@ -1149,7 +1127,6 @@ export default class GameWindow {
         return value;
     }
 
-    
     addRemoteMotion(deltaX, deltaY) {
         this.remoteMotionX += deltaX;
         this.remoteMotionY += -deltaY;

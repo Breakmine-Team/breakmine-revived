@@ -273,7 +273,6 @@ export class BlockRegistry {
         return this.register(id, block);
     }
 
-    
     static allocateModId(namespacedId) {
         const FIRST = 1024;   
         const LAST = 4095;    
@@ -297,8 +296,6 @@ export class BlockRegistry {
         Block.sounds.glass = new SoundGlass("stone", 1.0);
         Block.sounds.leaves = new Sound("leaves", 1.0);
 
-        // Vertical slabs are separate blocks, so they need ids of their own.
-        // The list keeps them clear of every other block id in use.
         const verticalSlabIds = [
             287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
             300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311,
@@ -550,7 +547,6 @@ export class BlockRegistry {
         BlockRegistry.DIAMOND_ORE = new BlockStoneLike(22, 0, "diamond_ore", "Diamond Ore", 3.0, [88, 1], 'iron');
         BlockRegistry.COAL_ORE = new BlockStoneLike(23, 0, "coal_ore", "Coal Ore", 3.0, [87, 2], 'wood');
         BlockRegistry.IRON_ORE = new BlockStoneLike(24, 0, "iron_ore", "Iron Ore", 3.0, [24, 1], 'stone');
-        // Metal blocks are heavy: enough of one and a contraption sinks.
         BlockRegistry.IRON_BLOCK = new BlockStoneLike(25, 0, "iron_block", "Iron Block", 3.0, [25, 0], 'stone').setMass(7.0);
         BlockRegistry.GOLD_BLOCK = new BlockStoneLike(26, 0, "gold_block", "Gold Block", 3.0, [26, 0], 'iron').setMass(12.0);
         BlockRegistry.DIAMOND_BLOCK = new BlockStoneLike(27, 0, "diamond_block", "Diamond Block", 3.0, [27, 0], 'iron').setMass(6.0);
@@ -565,9 +561,6 @@ export class BlockRegistry {
         BlockRegistry.URANIUM_ORE = new BlockStoneLike(500, 0, "uranium_ore", "Uranium Ore", 3.5, [501, 1], 'iron');
         BlockRegistry.RAW_URANIUM = new BlockRawUranium(501, 0);
         BlockRegistry.POLISHED_URANIUM = new BlockStoneLike(502, 0, "polished_uranium", "Polished Uranium", 3.0, [502, 1], 'iron');
-        // The same polished block with the radiation cooked out of it, for
-        // builders who want the look without the glow or the poisoning. It is
-        // deliberately given neither isUranium nor radioactivity.
         BlockRegistry.POLISHED_URANIUM_SAFE = new BlockStoneLike(561, 0, "polished_uranium", "Non-Radioactive Polished Uranium", 3.0, [561, 1], 'iron');
 
         BlockRegistry.URANIUM_ORE.isUranium = true;
@@ -749,9 +742,6 @@ export class BlockRegistry {
 
         BlockRegistry.TAN_WOOL = new BlockWool(57, 0, "tan_wool", "Tan Wool");
 
-        // Concrete and wool stairs/slabs/walls. Each one borrows the colour
-        // block's texture (stairs via the source block id, the rest via the
-        // texture name).
         const colourBlocks = [
             ["White", "white"], ["Orange", "orange"], ["Magenta", "magenta"],
             ["Light Blue", "light_blue"], ["Yellow", "yellow"], ["Lime", "lime"],
@@ -914,20 +904,14 @@ export class BlockRegistry {
 
         BlockRegistry.BLUESTONE_DUST = new BlockBluestoneDust(163, 0, "bluestone_dust", "Bluestone Dust");
         BlockRegistry.ITEM_BLUESTONE_DUST_PLACER = new ItemBluestoneDustPlacer(181, 0, "Bluestone Dust");
-        // Same wire, without the per-hop signal loss.
         BlockRegistry.PURPLESTONE_DUST = new BlockPurplestoneDust(552, 0);
         BlockRegistry.ITEM_PURPLESTONE_DUST_PLACER = new ItemPurplestoneDustPlacer(553, 0, "Purplestone Dust");
-        // Flat plates that power their neighbours while something stands on them.
         BlockRegistry.WOODEN_PRESSURE_PLATE = new BlockPressurePlate(554, 0, "oak_planks", "Wooden Pressure Plate", Block.sounds.wood, { hardness: 0.5, tool: 'axe' });
         BlockRegistry.STONE_PRESSURE_PLATE = new BlockPressurePlate(555, 0, "stone", "Stone Pressure Plate", Block.sounds.stone, { hardness: 0.5, tool: 'pickaxe' });
-        // A grey wire with no signal on it yet.
         BlockRegistry.DATA_WIRE = new BlockDataWire(556, 0);
         BlockRegistry.ITEM_DATA_WIRE_PLACER = new ItemDataWire(557, 0, "Data Wire");
-        // A flat board that data wires plug into.
         BlockRegistry.CIRCUIT_BOARD = new BlockCircuitBoard(558, 0);
-        // Reads data at its bottom port, drives bluestone from its left port.
         BlockRegistry.BLUESTONE_DATA_CONVERTER = new BlockBluestoneDataConverter(559, 0);
-        // A pixel with no drawn detail: white while powered, black while not.
         BlockRegistry.PIXEL = new BlockPixel(560, 0);
         BlockRegistry.BLUESTONE_LAMP = new BlockBluestoneLamp(164, 0, "bluestone_lamp", "Bluestone Lamp");
         BlockRegistry.BLUESTONE_ADJUSTING_LAMP = new BlockBluestoneAdjustingLamp(172, 0, "bluestone_adjusting_lamp", "Adjustable Bluestone Lamp");
@@ -1014,9 +998,6 @@ export class BlockRegistry {
         BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
         BlockRegistry.ITEM_PAINT_BRUSH = new ItemPaintBrush(529);
 
-        // Natural world terrain stays in the world when an Assembler frees a
-        // machine, so a contraption standing on the ground cannot be assembled
-        // with the ground still attached to it.
         const terrainKeys = [
             'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'PODZOL', 'SAND', 'RED_SAND', 'GRAVEL', 'CLAY',
             'SANDSTONE', 'CHISELED_SANDSTONE', 'SMOOTH_SANDSTONE',
@@ -1038,8 +1019,6 @@ export class BlockRegistry {
             }
         }
 
-        // The texture names double as the block names players type, so keep the
-        // unspaced spelling as well as the generated static-field aliases.
         BlockRegistry.register("stickynote", BlockRegistry.STICKY_NOTE);
 
         BlockRegistry.MOLDY_CHEESE = new BlockMoldyCheese(312, 0);

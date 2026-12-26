@@ -6,10 +6,6 @@ export const SECTION_BLOCK_COUNT = 4096;
 export const SECTION_DATA_BYTES = SECTION_BLOCK_COUNT * 2; 
 export const MAX_SECTION_INDEX = 15;                  
 
-
-
-
-
 export function sectionIndex(lx, ly, lz) {
     return (ly << 8) | (lz << 4) | lx;
 }
@@ -23,10 +19,6 @@ class SubChunkStore {
         this.worldType = worldType;
         this.sections = new Map();
         this.dirty = new Set();
-        // Compressed form of each section as it was last written or read. Saves
-        // reuse it for sections that did not change, so a large world is not
-        // deflated from scratch every autosave (which blocked the server for
-        // seconds and timed players out).
         this.compressed = new Map();
     }
 
@@ -44,7 +36,6 @@ class SubChunkStore {
         return this.sections.has(`${cx},${cz},${sy}`);
     }
 
-    // True once any section of this chunk holds server-side block changes.
     hasChunk(cx, cz) {
         for (let sy = 0; sy <= MAX_SECTION_INDEX; sy++) {
             if (this.sections.has(`${cx},${cz},${sy}`)) return true;
@@ -52,7 +43,6 @@ class SubChunkStore {
         return false;
     }
 
-    
     getOrCreate(cx, cz, sy) {
         const key = `${cx},${cz},${sy}`;
         let data = this.sections.get(key);
@@ -68,7 +58,6 @@ class SubChunkStore {
         return this.sections.get(`${cx},${cz},${sy}`);
     }
 
-    
     generateSection(cx, cz, sy) {
         const out = Buffer.alloc(SECTION_DATA_BYTES);
         const baseY = sy * 16;
@@ -92,7 +81,6 @@ class SubChunkStore {
         return out;
     }
 
-    
     readBlockState(x, y, z) {
         if (y < 0 || y > 255) return null;
         const data = this.get(chunkCoords(x), chunkCoords(z), y >> 4);
@@ -108,16 +96,11 @@ class SubChunkStore {
         const key = `${cx},${cz},${sy}`;
         const data = this.getOrCreate(cx, cz, sy);
         data.writeUInt16LE(blockState & 0xFFFF, sectionIndex(x & 15, y & 15, z & 15) * 2);
-        // getOrCreate only marks a brand new section; every later change to a
-        // loaded section has to mark it too, or its stale compression is saved.
         this.dirty.add(key);
         this.compressed.delete(key);
         return true;
     }
 
-    // The stored sections in insertion order. A caller walking a large world
-    // can pull one section at a time instead of building an array of all of
-    // them first.
     *storedSections() {
         for (const [key, data] of this.sections.entries()) {
             const [cx, cz, sy] = key.split(',').map(Number);
@@ -125,7 +108,6 @@ class SubChunkStore {
         }
     }
 
-    
     forEachModifiedBlock(callback) {
         for (const [key, data] of this.sections.entries()) {
             const [cx, cz, sy] = key.split(',').map(Number);
@@ -144,7 +126,6 @@ class SubChunkStore {
         }
     }
 
-    
     getChunkSections(cx, cz) {
         const result = [];
         for (let sy = 0; sy <= MAX_SECTION_INDEX; sy++) {
@@ -154,8 +135,6 @@ class SubChunkStore {
         return result;
     }
 
-
-    
     serializeSections() {
         const out = [];
         for (const [key, data] of this.sections.entries()) {
@@ -170,13 +149,10 @@ class SubChunkStore {
         return out;
     }
 
-    // Called once a save has actually reached disk, so a failed write leaves
-    // the sections marked for the next attempt.
     markSaved() {
         this.dirty.clear();
     }
 
-    
     static decompressSection(compressed, expectedBytes = SECTION_DATA_BYTES) {
         let raw;
         try {
@@ -193,8 +169,6 @@ class SubChunkStore {
         if (!data) return false;
         const key = `${cx},${cz},${sy}`;
         this.sections.set(key, data);
-        // The bytes just read are already the compressed form of this section,
-        // so the first save writes them back instead of deflating again.
         this.compressed.set(key, compressed);
         return true;
     }

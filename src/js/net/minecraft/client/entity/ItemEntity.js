@@ -74,6 +74,11 @@ export default class ItemEntity extends Entity {
             }
         }
 
+        if (this.floatOutOfBlock()) {
+            this.setRotation(0, this.tickCount * 2);
+            return;
+        }
+
         this.motionY -= ItemEntity.GRAVITY;
         this.motionX *= ItemEntity.DRAG;
         this.motionZ *= ItemEntity.DRAG;
@@ -98,6 +103,37 @@ export default class ItemEntity extends Entity {
         }
     }
     
+    floatOutOfBlock() {
+        if (!this.world || typeof this.world.getBlockAt !== "function") {
+            return false;
+        }
+
+        const blockX = Math.floor(this.x);
+        const blockZ = Math.floor(this.z);
+        const blockY = Math.floor(this.y + 0.05);
+
+        if (blockY < 0 || blockY >= 256) {
+            return false;
+        }
+
+        const blockId = this.world.getBlockAt(blockX, blockY, blockZ);
+        if (blockId === 0) {
+            return false;
+        }
+
+        const block = Block.getById(blockId);
+        if (!block || typeof block.isSolid !== "function" || !block.isSolid()) {
+            return false;
+        }
+
+        this.motionX *= 0.5;
+        this.motionY = 0;
+        this.motionZ *= 0.5;
+        this.setPosition(this.x, Math.min(255, this.y + 0.25), this.z);
+        this.onGround = false;
+        return true;
+    }
+
     getBlockId() {
         return this.blockId;
     }

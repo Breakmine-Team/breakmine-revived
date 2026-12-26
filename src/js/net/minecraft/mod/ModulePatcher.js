@@ -1,9 +1,4 @@
-// Every file under src/js is registered here, so a mod can patch any of them.
-// Vite turns the glob into lazy loaders; a raw (non-bundled) deployment leaves
-// the registry empty and patching reports itself as unavailable.
-// Called directly, not behind a `typeof` guard: Vite replaces the call at build
-// time, but the guard would survive into the browser (where import.meta.glob does
-// not exist) and leave the patch layer with no files at all.
+
 let sourceLoaders = {};
 try {
     sourceLoaders = import.meta.glob('/src/js/**/*.js');
@@ -49,8 +44,6 @@ export default class ModulePatcher {
         return [...loaders.keys()].sort();
     }
 
-    // Resolves a module path written inside a patch, relative to the file being
-    // patched, to the key this registry knows it by.
     static resolveFile(file, specifier) {
         const key = normalizeFile(file);
         if (typeof specifier !== 'string' || specifier.trim() === '') {
@@ -85,9 +78,6 @@ export default class ModulePatcher {
         return normalizeFile(resolved);
     }
 
-    // Live namespace of a game file. Files already in the page's module graph
-    // are not evaluated twice: the import resolves to the same module object,
-    // which is what makes patching an already-loaded class work.
     static async loadModule(file) {
         const key = normalizeFile(file);
         const loader = loaders.get(key);
@@ -106,8 +96,6 @@ export default class ModulePatcher {
         return this.#modules.get(key);
     }
 
-    // Applies one patch. `fn` receives the file's live exports object and may
-    // return a cleanup function that puts the file back the way it was.
     static async patch(modId, file, fn) {
         if (typeof fn !== 'function') {
             throw new Error('A patch function is required');
@@ -132,14 +120,6 @@ export default class ModulePatcher {
         return handle;
     }
 
-    // Evaluates a mod's patch source. The source is plain JavaScript (no
-    // import/export) that runs with `exports` bound to the target file's live
-    // module namespace and may return a cleanup function.
-    //
-    // A patch can pull in the game modules its target imports with
-    // `api.import('./SomeClass.js')`. Module loaders are async and the patch body
-    // is not, so every literal api.import(...) is loaded up front and api.import
-    // then returns the already-evaluated namespace synchronously.
     static async applySource(modId, file, source) {
         const text = String(source);
         const specifiers = new Set();
@@ -168,9 +148,6 @@ export default class ModulePatcher {
         return [...files].sort();
     }
 
-    // Removes every patch a mod applied. Files that other mods still patch are
-    // unwound completely and then patched again in their original order, so two
-    // mods touching the same file can never leave it half-patched.
     static revert(modId) {
         const handles = this.#patches.get(modId);
         if (!handles) return 0;
@@ -218,8 +195,6 @@ export default class ModulePatcher {
         return {
             modId: handle.modId,
             file: handle.file,
-            // Live namespace of another game file. applySource preloads every
-            // literal api.import(...) in the script, so this lookup is sync.
             import: (specifier) => {
                 const resolved = ModulePatcher.resolveFile(handle.file, specifier);
                 const exports = this.#exports.get(resolved);

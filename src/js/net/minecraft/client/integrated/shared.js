@@ -1,11 +1,7 @@
 
-
-
 export function serverNameForKey(worldKey) {
     return String(worldKey || 'main').toLowerCase().replace(/[^a-z0-9_]/g, '') || 'main';
 }
-
-
 
 export function parseServerConfig(content) {
     const conf = {};

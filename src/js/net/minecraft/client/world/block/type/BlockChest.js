@@ -50,9 +50,6 @@ export default class BlockChest extends Block {
     getTextureForFace(face, data, x, y, z, world) {
         let facing = (data & 7) || 2;
 
-        // A joined chest is drawn from two half textures: the half at the low
-        // end of the pair owns the columns next to the seam, and its partner
-        // owns the mirrored columns. Together they read as one wide chest.
         const joined = this.getJoinedFace(face, data, x, y, z, world);
         if (joined) {
             return joined.texture;
@@ -75,18 +72,11 @@ export default class BlockChest extends Block {
         }
     }
 
-    // The tile columns a joined face draws, as fractions of the tile. The
-    // renderer otherwise derives them from the block box, which would sample
-    // the transparent frame of the wider half.
     getFaceUV(face, data, x, y, z, world) {
         const joined = this.getJoinedFace(face, data, x, y, z, world);
         return joined ? joined.uv : null;
     }
 
-    // A joined chest's front, back and lid are cut from the wide chest art.
-    // Both halves sit side by side, so each face has to sample its own half of
-    // the seam: a face whose U axis runs backwards along the pair draws the
-    // opposite tile, or the wide chest comes out mirrored.
     getJoinedFace(face, data, x, y, z, world) {
         const partner = this.getRenderedPartner(world, x, y, z, data);
         if (!partner) {
@@ -100,16 +90,13 @@ export default class BlockChest extends Block {
         const isLid = face === EnumBlockFace.TOP || face === EnumBlockFace.BOTTOM;
 
         if (!isFront && !isBack && !isLid) {
-            // The outside walls are a single chest's side, unchanged.
             return null;
         }
 
-        // North/south facing chests join along X, east/west facing along Z.
         const pairAxisX = facing === 2 || facing === 3;
         const lowHalf = pairAxisX ? partner.x > x : partner.z > z;
 
         if (isFront || isBack) {
-            // North and east run their U axis backwards along the pair.
             const inverted = face === EnumBlockFace.NORTH || face === EnumBlockFace.EAST;
             const tileLeft = lowHalf !== inverted;
             return {
@@ -120,10 +107,6 @@ export default class BlockChest extends Block {
             };
         }
 
-        // The lid is one wide planked board framed around the pair's outside.
-        // Y faces run their image columns with X and their image rows with Z,
-        // so a half keeps the frame only at its own outer end and the seam in
-        // the middle of the lid stays open.
         let uv;
         if (pairAxisX) {
             uv = lowHalf
@@ -140,7 +123,6 @@ export default class BlockChest extends Block {
         };
     }
 
-    // Item icons pass no block data, so they always get the single chest art.
     getRenderedPartner(world, x, y, z, data) {
         if (typeof data !== 'number' || !world || typeof world.getBlockAt !== 'function') {
             return null;
@@ -148,9 +130,6 @@ export default class BlockChest extends Block {
         return this.getDoubleChestPartner(world, x, y, z, data);
     }
 
-    // The single chest box is inset by a pixel on every side. A joined half
-    // drops the inset on the side facing its partner so the two boxes touch
-    // instead of leaving a gap between them.
     getBoundingBox(world, x, y, z) {
         if (!world || typeof world.getBlockDataAt !== 'function') {
             return this.boundingBox;
@@ -200,9 +179,6 @@ export default class BlockChest extends Block {
         return true;
     }
 
-    // Returns the chest this one joins with, or null when it stays a single
-    // chest. Chests only merge when they sit side by side and face the same
-    // way: north/south facing chests pair along X, east/west facing along Z.
     getDoubleChestPartner(world, x, y, z, data) {
         if (!world || typeof world.getBlockAt !== "function" || typeof world.getBlockDataAt !== "function") {
             return null;

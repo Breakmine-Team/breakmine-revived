@@ -1,8 +1,6 @@
 import Block from "../world/block/Block.js";
 
 export function getLiquidBlockHeight(world, x, y, z, liquidId) {
-    // Held items and GUI previews render blocks without a world; use a full
-    // height instead of touching the world.
     if (!world) {
         return 1.0;
     }

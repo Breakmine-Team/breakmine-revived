@@ -87,7 +87,6 @@ export default class BlockTNT extends Block {
         }
     }
 
-    
     ignite(world, x, y, z) {
         if (!this.isExplosionEnabled(world)) {
             return false;
@@ -97,7 +96,6 @@ export default class BlockTNT extends Block {
         return true;
     }
 
-    
     getHeldItemId(world) {
         const stack = world?.minecraft?.player?.inventory?.getItemInSelectedSlot?.();
         return stack && typeof stack.getType === "function" ? (stack.getType() || 0) : 0;
@@ -107,7 +105,6 @@ export default class BlockTNT extends Block {
         return heldItemId > 0 && heldItemId === BlockRegistry.FLINT_AND_STEEL?.id;
     }
 
-    
     isBluestonePowered(world, x, y, z) {
         if (!world || typeof world.getBlockAt !== "function") {
             return false;

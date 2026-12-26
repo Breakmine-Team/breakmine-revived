@@ -24,7 +24,7 @@ export default class BlockRawUranium extends Block {
 
     isBluestoneInterference(block) {
         if (!block) return false;
-        if (typeof block.doorBottomId === 'number') return false; // doors are never toggled
+        if (typeof block.doorBottomId === 'number') return false; 
         if (block.lever === true) return true;
         return block.isBluestoneConsumer === true && block.isPusher !== true;
     }
@@ -76,7 +76,6 @@ export default class BlockRawUranium extends Block {
             return;
         }
 
-        // The adjustable lamp stores brightness (0-15) instead of an on/off bit
         if (typeof block._getStoredPower === 'function') {
             const power = block._getStoredPower(world, x, y, z);
             world.setBlockDataAt(x, y, z, power > 0 ? 0 : 15);

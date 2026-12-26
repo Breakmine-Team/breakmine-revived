@@ -1,7 +1,3 @@
-// A small preprocessor for shaderpack sources. It resolves #include (Iris
-// packs split programs over many files), evaluates #if/#ifdef/#elif so that
-// includes inside dead branches are not loaded, and keeps #define lines for the
-// GLSL compiler. It does not try to be a full C preprocessor.
 
 const INCLUDE_PATTERN = /^\s*#\s*include\s+[<"]([^>"]+)[>"]/;
 const DEFINE_PATTERN = /^\s*#\s*define\s+([A-Za-z_]\w*)(?:\s+(.*))?$/;
@@ -58,9 +54,9 @@ function tokenize(expression) {
     return tokens;
 }
 
-// Reads a number, an identifier (through the macro table) or a parenthesised
-// expression. Any operator it does not know is treated as 0, which keeps a
-// strange #if from stopping the whole pack.
+
+
+
 function evaluateExpression(expression, resolveIdentifier) {
     const tokens = tokenize(expression);
     let index = 0;
@@ -223,8 +219,6 @@ export default class GlslPreprocessor {
         return this.macros.has(name);
     }
 
-    // Follows a macro to a number, up to a small depth so a chain like
-    // "#define A B" / "#define B 3" still reads as 3.
     macroValue(name, depth = 0) {
         if (!this.macros.has(name) || depth > 8) {
             return 0;
@@ -247,9 +241,6 @@ export default class GlslPreprocessor {
         return evaluateExpression(raw, (identifier) => this.macroValue(identifier, depth + 1));
     }
 
-    // Replaces numeric macros in code lines. GLSL 1.20 lets an int stand in for
-    // a float, GLSL ES 3.00 does not, so the translator needs the numbers in
-    // front of it to add the casts.
     expandNumericMacros(line) {
         if (this.macros.size === 0 || line.indexOf('#') === 0) {
             return line;
@@ -262,9 +253,6 @@ export default class GlslPreprocessor {
             }
             const pattern = new RegExp(`\\b${name}\\b`, 'g');
             if (pattern.test(result)) {
-                // A whole number becomes a float literal: GLSL ES 3.00 will not
-                // convert an int on its own, and most of these options are used
-                // in float maths.
                 const replacement = /^-?\d+$/.test(value) ? `${value}.0` : value;
                 result = result.replace(pattern, replacement);
             }
@@ -299,8 +287,6 @@ export default class GlslPreprocessor {
                     continue;
                 }
 
-                // A leading slash means "from the pack root", the way Iris
-                // packs write includes. Anything else is relative to the file.
                 const includePath = match[1].startsWith('/')
                     ? joinShaderPath('', this.rootPrefix + match[1].slice(1))
                     : joinShaderPath(filePath, match[1]);

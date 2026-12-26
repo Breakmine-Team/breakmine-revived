@@ -16,7 +16,6 @@ export default class BlockBluestonePusherHead extends Block {
         this.multipart = true;
     }
 
-    // Heads are not placeable, so middle-click hands out the pusher itself.
     pickedItem() { return BlockRegistry.BLUESTONE_PUSHER.id; }
 
     isSolid() { return true; }
@@ -34,8 +33,6 @@ export default class BlockBluestonePusherHead extends Block {
         return BlockBluestonePusher.getFacingFromData(data);
     }
 
-    // The plate sits at the outer end of the head cell (in the facing
-    // direction) and the shaft fills the rest of the cell toward the pusher.
     static getHeadBoxes(facing) {
         const [dx, dy, dz] = BlockBluestonePusher.getFacingVector(facing);
         let plate;

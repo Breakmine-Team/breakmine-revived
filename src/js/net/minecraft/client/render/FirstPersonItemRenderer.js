@@ -11,10 +11,6 @@ export default class FirstPersonItemRenderer {
         this.worldRenderer = worldRenderer;
         this.offhand = offhand;
         this.scene = new THREE.Scene();
-        // With shadows enabled the tessellator hands out lambert materials, and
-        // this scene has no lights of its own, so the held item would shade to
-        // black. Light brightness is applied as the material colour each frame,
-        // which an ambient-only light reproduces exactly.
         this.scene.add(new THREE.AmbientLight(0xffffff, 1.0));
         this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
         this.cameraGroup = new THREE.Object3D();
@@ -83,8 +79,6 @@ export default class FirstPersonItemRenderer {
             if (this.generatedItem && node.material.map) {
                 this.spriteTexture = node.material.map;
             }
-            // The clone loses the shader hooks, including the tint filter,
-            // so always put them back.
             Tessellator.applyTileWrap(node.material);
             node.material.depthTest = true;
             node.material.depthWrite = true;
@@ -131,8 +125,6 @@ export default class FirstPersonItemRenderer {
         this.cameraGroup.rotateY((player.rotationYaw - yawArm) * Math.PI / 1800);
 
         const light = Math.max(0, Math.min(1, Number(brightness) || 0));
-        // Sprites are drawn white, so the held item also needs the block's own
-        // tint, the same one the item icons use.
         const stackColor = itemStack && typeof itemStack.getColor === 'function' ? itemStack.getColor() : null;
         const tint = stackColor !== null && stackColor !== undefined
             ? stackColor
@@ -160,8 +152,6 @@ export default class FirstPersonItemRenderer {
             this.applyItemArmTransform(matrix, equipProgress);
         }
 
-        // Pre-1.9 sword blocking: the blocking sword is raised across the view.
-        // When the main hand holds a sword, only it gets the block pose.
         const mainStack = player.inventory?.getItemInSelectedSlot?.();
         const mainIsSword = mainStack && !mainStack.isEmpty()
             && Block.getById(mainStack.getType())?.toolType === 'sword';
@@ -203,9 +193,6 @@ export default class FirstPersonItemRenderer {
         matrix.multiply(this.transformMatrix.makeRotationZ(animation * 30 * Math.PI / 180));
     }
 
-    // Vanilla 1.8 first-person block pose: the sword is turned to lie flat
-    // across the view. The base pose already carries the item transform, so
-    // only the block offset and turns are added here.
     applyBlockTransform(matrix) {
         matrix.multiply(this.transformMatrix.makeTranslation(-0.2, 0.08, 0));
         matrix.multiply(this.transformMatrix.makeRotationX(-102.25 * Math.PI / 180));

@@ -14,7 +14,6 @@ class DraggableWindow {
 
     static maxZIndex = 1000;
 
-    
     constructor(windowElement, dragHandleElement, startX, startY) {
         this.windowEl = windowElement;
         this.dragHandleEl = dragHandleElement;
@@ -239,9 +238,6 @@ class DraggableWindow {
         return instance;
     }
 }
-
-
-
 
 export function createWindow(name, content2, style = "padding: 4px;", allowClose = false, onScroll = null) {
     const content = `

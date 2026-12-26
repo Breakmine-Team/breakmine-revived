@@ -1,7 +1,4 @@
-// Biome data copied from the Minecraft 1.8.9 MCP source (world/biome/BiomeGen*.java).
-// Fields: id, name, temperature, rainfall/humidity, grass/foliage color,
-// top and filler blocks, snow flag, rain flag, height range,
-// tree type and trees per chunk, and the mesa flag.
+
 const MESA_STYLE = {
     topBlock: 'RED_SAND',
     fillerBlock: 'TERRACOTTA',
@@ -54,7 +51,6 @@ const BASE_BIOMES = [
     { key: 'MESA_PLATEAU', id: 39, name: 'Mesa Plateau', temperature: 2.0, humidity: 0.0, color: 13274213, ...MESA_STYLE },
 ];
 
-// Mutated biomes (ids 128 + base id) created in BiomeGenBase's static block.
 const MUTATED_BIOMES = [
     { key: 'SUNFLOWER_PLAINS', id: 129, name: 'Sunflower Plains', temperature: 0.8, humidity: 0.4, color: 9286496, tree: 'oak', trees: 0 },
     { key: 'DESERT_M', id: 130, name: 'Desert M', temperature: 2.0, humidity: 0.0, color: 16421912, topBlock: 'SAND', fillerBlock: 'SAND', enableRain: false },

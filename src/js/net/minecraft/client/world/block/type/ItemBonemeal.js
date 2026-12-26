@@ -24,8 +24,6 @@ export default class ItemBonemeal extends ItemGeneric {
             return false;
         }
 
-        // The game passes the empty cell next to the clicked block. Bonemeal
-        // acts on the clicked block itself.
         const clickedX = x - hitFace.x;
         const clickedY = y - hitFace.y;
         const clickedZ = z - hitFace.z;

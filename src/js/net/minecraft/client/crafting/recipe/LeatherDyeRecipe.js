@@ -1,8 +1,6 @@
 import CraftingRecipe from "./CraftingRecipe.js";
 import Block from "../../world/block/Block.js";
 
-// One piece of leather armor plus one dye makes a dyed copy of the armor.
-// The dye mapping is handed in by CraftingRegistry so the colors stay there.
 export default class LeatherDyeRecipe extends CraftingRecipe {
     constructor(dyeColors) {
         super(0, 1);

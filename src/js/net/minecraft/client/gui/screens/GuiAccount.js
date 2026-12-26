@@ -74,11 +74,31 @@ export default class GuiAccount extends GuiScreen {
         if (this.minecraft.settings.loggedIn) {
             this.initSignOutButton();
             this.initFriendsPanel();
+            this.syncSlimFromAccount();
         } else {
             this.initLoginForm();
         }
 
         this.updateUploadButton();
+    }
+
+    syncSlimFromAccount() {
+        const username = this.getCurrentUsername();
+        if (!username) return;
+
+        AuthLib.getUserInfo(username).then((info) => {
+            if (!info || typeof info.slim !== 'boolean') return;
+            const settings = this.minecraft.settings;
+            if (settings.slimSkin === info.slim) return;
+            settings.slimSkin = info.slim;
+            settings.save();
+            if (this.playerPreview) {
+                this.playerPreview.setSlim(settings.isSlimSkin());
+            }
+            this.updateUploadButton();
+            this.minecraft.capeManager?.sendSlim?.(settings.isSlimSkin());
+        }).catch(() => {
+        });
     }
 
     calculateLayout() {
@@ -288,6 +308,18 @@ export default class GuiAccount extends GuiScreen {
         }
 
         this.updateUploadButton();
+
+        if (settings.loggedIn) {
+            AuthLib.setSlimModel(settings.isSlimSkin()).catch(() => {});
+            this.minecraft.capeManager?.sendSlim?.(settings.isSlimSkin());
+        }
+
+        for (const renderer of PlayerRenderer.instances) {
+            if (renderer.lastEntity && renderer.lastEntity === this.minecraft.player) {
+                renderer.group.buildMeta = undefined;
+                renderer.rebuild(renderer.lastEntity);
+            }
+        }
     }
 
     getCurrentUsername() {
@@ -352,6 +384,9 @@ export default class GuiAccount extends GuiScreen {
                 this.minecraft.settings.token = AuthLib.getAuthToken();
                 this.minecraft.settings.username = username;
                 this.minecraft.settings.loggedIn = true;
+                if (typeof result.slim === 'boolean') {
+                    this.minecraft.settings.slimSkin = result.slim;
+                }
                 this.minecraft.settings.save();
 
                 this.minecraft.capeManager?.refreshOwnCape();
@@ -579,8 +614,6 @@ export default class GuiAccount extends GuiScreen {
 
         if (this.friends.length === 0) {
             const messageY = layout.panelTop + 92;
-            // Awww look at you
-            // So lonely
             this.drawCenteredString(stack, "No friends yet", centerX, messageY, 0xFFFFFFFF);
             this.drawCenteredString(stack, "Add someone by username below.", centerX, messageY + 16, 0xFF898989);
             return;
@@ -648,7 +681,6 @@ export default class GuiAccount extends GuiScreen {
     }
 
     drawStatus(stack) {
-        // no!
     }
 
     drawScreen(stack, mouseX, mouseY, partialTicks) {

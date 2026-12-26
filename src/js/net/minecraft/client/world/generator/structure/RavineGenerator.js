@@ -6,9 +6,6 @@ export default class RavineGenerator extends Generator {
     constructor(world, seed) {
         super(world, seed);
 
-        // A ravine can start this many chunks away and still reach the origin.
-        // The maximum path below stays inside this radius so chunks on both
-        // sides of a border agree on which ravines exist.
         this.chunkRange = 5;
         this.ravineChance = 30;
 
@@ -35,8 +32,6 @@ export default class RavineGenerator extends Generator {
             this.SNOW_LAYER_ID
         ]);
 
-        // Ravine paths are shared by every chunk they touch. Caching the
-        // simulated path avoids walking the same ravine dozens of times.
         this.ravineCache = new Map();
         this.ravineCacheLimit = 512;
     }
@@ -76,11 +71,8 @@ export default class RavineGenerator extends Generator {
 
         const steps = 36 + this.random.nextInt(27);
         const stepLength = 1.0 + this.random.nextFloat() * 0.25;
-        // The floor is wide, while the surface opening is only a thin slit.
         const radiusX = 3.5 + this.random.nextFloat() * 3.5;
         const radiusZ = 3.5 + this.random.nextFloat() * 3.5;
-        // The surface slit keeps a radius of about one block, whatever the
-        // floor size is, so it always stays open while still very thin.
         const topRadius = 0.85 + this.random.nextFloat() * 0.5;
         const topNarrow = topRadius / Math.max(radiusX, radiusZ);
         const wallSlope = 0.7 + this.random.nextFloat() * 0.6;
@@ -117,9 +109,6 @@ export default class RavineGenerator extends Generator {
             }
         }
 
-        // Each stretch can carry single source blocks on its walls. They are
-        // all the liquid that is generated; the normal liquid flow spreads
-        // them down the walls.
         for (const slice of slices) {
             slice.sources = [];
             if (this.random.nextFloat() < 0.55) {
@@ -159,8 +148,6 @@ export default class RavineGenerator extends Generator {
                 ravine.wallSlope, ravine.topNarrow
             );
         }
-        // Place liquid after every slice is carved, so a later slice cannot
-        // carve away the wall that holds a source.
         for (let i = 0; i < slices.length; i++) {
             this.placeRavineSources(primer, heightCache, originChunkX, originChunkZ, slices[i], ravine.topNarrow);
         }
@@ -202,16 +189,11 @@ export default class RavineGenerator extends Generator {
                     continue;
                 }
 
-                // Water and lava only occur at the surface in this generator;
-                // skipping the whole column keeps oceans and lava pools intact
-                // without a second full-column scan.
                 const topId = primer.get(localX, topY, localZ);
                 if (topId === this.WATER_ID || topId === this.LAVA_ID) {
                     continue;
                 }
 
-                // The floor is wide. The walls lean inward as they rise, so
-                // the top opening is only a thin slit.
                 const bottomY = Math.max(1, Math.floor(floorY + distanceSq * wallSlope));
                 if (bottomY >= topY) {
                     continue;
@@ -274,8 +256,6 @@ export default class RavineGenerator extends Generator {
                 continue;
             }
 
-            // Put the source in the solid wall next to this open cell, so it
-            // sits flush on the wall and never hangs in open air.
             const neighbors = [
                 [localX - 1, localZ],
                 [localX + 1, localZ],

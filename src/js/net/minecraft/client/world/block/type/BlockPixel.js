@@ -2,8 +2,6 @@ import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Block from "../Block.js";
 
-// A pixel with no drawn detail: the whole cube is solid white while it has
-// bluestone power and solid black while it does not.
 export default class BlockPixel extends Block {
 
     constructor(id, textureSlotId) {

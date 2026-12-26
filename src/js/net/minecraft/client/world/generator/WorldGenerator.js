@@ -12,6 +12,7 @@ import BigTreeGenerator from "./structure/BigTreeGenerator.js";
 import Generator from "./Generator.js";
 import UndergroundHouseGenerator from "./structure/UndergroundHouseGenerator.js";
 import DockGenerator from "./structure/DockGenerator.js";
+import VillageGenerator from "./structure/VillageGenerator.js";
 import {BiomeRegistry} from "../biome/BiomeRegistry.js";
 
 const AIR_ID = 0;
@@ -93,10 +94,25 @@ export default class WorldGenerator extends Generator {
         this.WHITE_TERRACOTTA_ID = BlockRegistry.WHITE_TERRACOTTA.getId();
         this.LIGHT_GRAY_TERRACOTTA_ID = BlockRegistry.LIGHT_GRAY_TERRACOTTA.getId();
 
-        // One band list per world, shared by every mesa column.
         this.mesaBandNoise = new NoiseGeneratorOctaves(this.random, 1);
         this.random.setSeed(seed);
         this.mesaBands = this.buildMesaBands();
+        this.villageRegions = [];
+    }
+
+    isInVillage(x, z) {
+        for (let i = 0; i < this.villageRegions.length; i++) {
+            if (VillageGenerator.contains(this.villageRegions[i], x, z)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    populateVillage(chunkX, chunkZ) {
+        this.setChunkSeed(chunkX, chunkZ);
+        const villageGenerator = new VillageGenerator(this.world, this.random.seed, this.seaLevel, this.villageRegions);
+        villageGenerator.generateAtChunk(chunkX, chunkZ);
     }
 
     isTreeBlock(typeId) {
@@ -105,7 +121,6 @@ export default class WorldGenerator extends Generator {
         return block instanceof BlockLeave || block instanceof BlockLog || block instanceof BlockLogBark;
     }
 
-    // True when any tree block stands above the given point in this column.
     hasTreeAbove(x, z, fromY) {
         for (let y = fromY; y < 256; y++) {
             if (this.isTreeBlock(this.world.getBlockAt(x, y, z))) return true;
@@ -117,7 +132,6 @@ export default class WorldGenerator extends Generator {
         const bands = new Array(64).fill(this.TERRACOTTA_ID);
         const rand = this.random;
 
-        // Orange bands with gaps of plain terracotta.
         for (let i = 0; i < 64; i++) {
             i += rand.nextInt(5) + 1;
             if (i < 64) bands[i] = this.ORANGE_TERRACOTTA_ID;
@@ -150,7 +164,6 @@ export default class WorldGenerator extends Generator {
             }
         }
 
-        // Thin white and light gray bands near the top.
         count = rand.nextInt(3) + 3;
         let cursor = 0;
         for (let i = 0; i < count; i++) {
@@ -186,19 +199,11 @@ export default class WorldGenerator extends Generator {
         return this.getMesaBandId(x, y, z);
     }
 
-    // Biomes follow the biome temperature/humidity table. The temperature
-    // noise picks one climate band, and the humidity noise picks a biome in
-    // that band whose own temperature and humidity match it. Freezing biomes
-    // stay in the cold band and mesa/desert stay in the hot band, so a mesa
-    // can never touch a snowy biome: cool and temperate bands sit between.
     getBiomeAt(x, z) {
         const R = BiomeRegistry;
-        // Use one smooth octave for both climate fields. The full multi-octave
-        // noise jumps too fast, which let a hot and a freezing band touch.
-        const t = this.biomeGenerator.generatorCollection[0].perlin(x * 0.003, z * 0.003);
-        const h = this.humidityGenerator.generatorCollection[0].perlin(x * 0.006, z * 0.006);
+        const t = this.biomeGenerator.generatorCollection[0].perlin(x * 0.0007, z * 0.0007);
+        const h = this.humidityGenerator.generatorCollection[0].perlin(x * 0.001, z * 0.001);
 
-        // Freezing climate: biome temperatures 0.05 and below.
         if (t < -0.3) {
             if (h < -0.55) return R.FROZEN_OCEAN;
             if (h < -0.42) return R.FROZEN_RIVER;
@@ -212,7 +217,6 @@ export default class WorldGenerator extends Generator {
             return R.ICE_MOUNTAINS;
         }
 
-        // Cool climate: biome temperatures around 0.2 to 0.3.
         if (t < 0.0) {
             if (h < -0.55) return R.EXTREME_HILLS_EDGE;
             if (h < -0.42) return R.EXTREME_HILLS;
@@ -230,7 +234,6 @@ export default class WorldGenerator extends Generator {
             return R.MEGA_TAIGA;
         }
 
-        // Temperate climate: biome temperatures around 0.5 to 0.8.
         if (t < 0.22) {
             if (h < -0.42) return R.SUNFLOWER_PLAINS;
             if (h < -0.28) return R.PLAINS;
@@ -251,8 +254,6 @@ export default class WorldGenerator extends Generator {
             return R.DEEP_OCEAN;
         }
 
-        // Hot climate: biome temperatures 0.8 and above. Dry air gives mesa,
-        // desert and savanna; wet air gives jungle and mushroom island.
         if (h < -0.62) return R.MESA;
         if (h < -0.55) return R.MESA_PLATEAU_F;
         if (h < -0.49) return R.MESA_PLATEAU;
@@ -322,14 +323,11 @@ export default class WorldGenerator extends Generator {
 
         this.caveGenerator.generateInChunk(chunkX, chunkZ, primer);
         this.ravineGenerator.generateInChunk(chunkX, chunkZ, primer);
-        // Slime blocks go in last, after caves and ravines are carved, so they
-        // only replace surviving stone and never hang in carved air.
         this.caveGenerator.generateSlimeBlocks(chunkX, chunkZ, primer);
         this.generateOres(chunkX, chunkZ, primer);
         this.freezeSnowyWater(chunkX, chunkZ, primer);
     }
 
-    // Cold biomes freeze the top water block of each column into ice.
     freezeSnowyWater(chunkX, chunkZ, primer) {
         const absoluteX = chunkX * 16;
         const absoluteZ = chunkZ * 16;
@@ -355,7 +353,13 @@ export default class WorldGenerator extends Generator {
         }
     }
 
-    populateChunk(chunkX, chunkZ) {
+    populateChunk(chunkX, chunkZ, skipVillage = false) {
+        this.setChunkSeed(chunkX, chunkZ);
+
+        if (!skipVillage) {
+            this.populateVillage(chunkX, chunkZ);
+        }
+
         this.setChunkSeed(chunkX, chunkZ);
 
         let absoluteX = chunkX * 16;
@@ -369,11 +373,10 @@ export default class WorldGenerator extends Generator {
         for (let i = 0; i < treeAttempts; i++) {
             let totalX = absoluteX + this.random.nextInt(16) + 8;
             let totalZ = absoluteZ + this.random.nextInt(16) + 8;
+            if (this.isInVillage(totalX, totalZ)) continue;
             let totalY = this.world.getHeightAt(totalX, totalZ);
             if (totalY <= 0 || totalY >= 255) continue;
 
-            // Jungle chunks use their centre biome so the whole chunk fills
-            // with trees, even where the narrow jungle patch noise changes.
             let biome = isJungle ? centerBiome : this.getBiomeAt(totalX, totalZ);
             const treeType = biome ? biome.tree : null;
             if (!treeType) continue;
@@ -408,8 +411,6 @@ export default class WorldGenerator extends Generator {
                 tg = new TreeGenerator(this.world, treeSeed, 'oak');
             }
             if (tg.generateAtBlock(totalX, totalY, totalZ)) continue;
-            // A mega jungle tree needs 2x2 clear ground. Fall back to a normal
-            // jungle tree so dense jungle chunks keep their trees.
             if (treeType === 'jungle' && !(tg instanceof TreeGenerator && tg.style === 'jungle')) {
                 new TreeGenerator(this.world, treeSeed, 'jungle').generateAtBlock(totalX, totalY, totalZ);
             }
@@ -461,6 +462,7 @@ export default class WorldGenerator extends Generator {
             for (let j = 0; j < patchCount; j++) {
                 let plantX = patchX + this.random.nextInt(7) - 3;
                 let plantZ = patchZ + this.random.nextInt(7) - 3;
+                if (this.isInVillage(plantX, plantZ)) continue;
                 let plantY = this.world.getHeightAt(plantX, plantZ);
 
                 if (plantY <= 0 || plantY >= 256) continue;
@@ -520,6 +522,7 @@ export default class WorldGenerator extends Generator {
             for (let j = 0; j < patchCount; j++) {
                 let plantX = patchX + this.random.nextInt(5) - 2;
                 let plantZ = patchZ + this.random.nextInt(5) - 2;
+                if (this.isInVillage(plantX, plantZ)) continue;
                 let plantY = this.world.getHeightAt(plantX, plantZ);
 
                 if (plantY <= 0 || plantY >= 256) continue;
@@ -557,7 +560,6 @@ export default class WorldGenerator extends Generator {
                         }
                         if (underTree) continue;
 
-                        // Only cover the top block of the column.
                         if (this.world.getBlockAt(worldX, y + 1, worldZ) !== 0) continue;
 
                         let block = Block.getById(blockId);
@@ -612,7 +614,6 @@ export default class WorldGenerator extends Generator {
             }
         }
 
-        // Presents turn up now and then on open ground, mostly in snowy biomes.
         const presentBlock = BlockRegistry.PRESENT;
         if (presentBlock && typeof presentBlock.getId === "function") {
             const centerSnowy = centerBiome ? centerBiome.isSnowy() : false;
@@ -623,7 +624,6 @@ export default class WorldGenerator extends Generator {
                     const presentX = absoluteX + this.random.nextInt(16);
                     const presentZ = absoluteZ + this.random.nextInt(16);
                     const placeBiome = this.getBiomeAt(presentX, presentZ);
-                    // Outside snowy land, keep the few presents on snowy ground too.
                     if (!centerSnowy && placeBiome && !placeBiome.isSnowy() && this.random.nextInt(4) !== 0) continue;
                     const presentY = this.findPresentPlaceY(presentX, presentZ);
                     if (presentY < 0) continue;
@@ -633,8 +633,6 @@ export default class WorldGenerator extends Generator {
         }
     }
 
-    // Lowest ground that can hold a present. Snow layers are replaced, and
-    // trees, liquid and open air are refused.
     findPresentPlaceY(x, z) {
         for (let y = 255; y > 0; y--) {
             const typeId = this.world.getBlockAt(x, y, z);
@@ -825,8 +823,6 @@ export default class WorldGenerator extends Generator {
                 let biomeTopId = this.getBiomeBlockId(columnBiome?.topBlock, this.GRASS_ID);
                 const biomeFillerId = this.getBiomeBlockId(columnBiome?.fillerBlock, this.DIRT_ID);
 
-                // Jungle floors get patches of podzol. The 4x4 cells keep the
-                // patches blocky, and the hash keeps the pattern stable.
                 if (biomeTopId === this.GRASS_ID && columnBiome && columnBiome.tree === 'jungle') {
                     const cellX = Math.floor(worldX / 4);
                     const cellZ = Math.floor(worldZ / 4);

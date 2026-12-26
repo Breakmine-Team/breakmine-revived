@@ -63,7 +63,6 @@ export default class RoadBuilder {
         return Block.getById(heldItem.getType())?.isRoadBuilder === true;
     }
 
-    
     adjustWidth(delta) {
         if (!delta) {
             return;
@@ -79,7 +78,6 @@ export default class RoadBuilder {
         this.minecraft.addMessageToChat(`§aRoad width: §f${this.width}`);
     }
 
-    
     cycleVariant() {
         const variants = this.variants;
         this.variantIndex = (this.variantIndex + 1) % variants.length;
@@ -167,7 +165,6 @@ export default class RoadBuilder {
         return Math.abs(end.y - start.y) <= horizontal + 1e-6;
     }
 
-    
     getCells(start, end, width) {
         const x0 = start.x + 0.5;
         const z0 = start.z + 0.5;
@@ -213,7 +210,6 @@ export default class RoadBuilder {
         return cells;
     }
 
-    
     getPlacements(cells) {
         const variant = this.getVariant();
         const placements = new Map();
@@ -270,7 +266,6 @@ export default class RoadBuilder {
         return placed;
     }
 
-    
     notifyServer(world, placement) {
         const minecraft = this.minecraft;
         if (!minecraft || minecraft.isSingleplayer()) {

@@ -45,9 +45,6 @@ export default class NetworkPlayHandler extends PacketHandler {
 
         this.networkManager.sendPacket(new ClientOffGridRequestPacket());
 
-        // The server keeps ragdoll and contraption poses and hands them out on
-        // request, so ask once the world exists and this client can build the
-        // bodies.
         Promise.resolve(this.minecraft.worldLoadPromise).then(() => {
             if (this.networkManager.isConnected()) {
                 this.networkManager.sendJson({type: 'ragdoll:request'});
@@ -83,10 +80,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
 
         if (this.minecraft.player) {
-            // Snap the previous position with it: ticks do not run while the
-            // loading screen is up, so a plain setPosition would leave the
-            // camera sweeping between the old spot and spawn until the first
-            // tick after joining.
             const player = this.minecraft.player;
             player.setPositionAndRotation(
                 world.spawnX, world.spawnY, world.spawnZ,
@@ -305,8 +298,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
     }
 
-    // Another player's held stack. Their remote entity keeps it in the slot it
-    // is held in, so PlayerRenderer draws it like a local player's item.
     handleEntityEquipment(packet) {
         const entity = this.minecraft.world.getEntityById(packet.getEntityId());
         if (!entity || !entity.inventory || entity === this.minecraft.player) {
@@ -338,8 +329,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
     }
 
-    // Another player broke or placed a block nearby: replay the local effects
-    // (break particles / block sound) so their actions are visible to us.
     handleBlockEffect(packet) {
         const world = this.minecraft.world;
         const player = this.minecraft.player;
@@ -366,9 +355,6 @@ export default class NetworkPlayHandler extends PacketHandler {
             );
             this.minecraft.particleRenderer.spawnBlockBreakParticle(world, x, y, z, null, block);
         } else if (action === ServerBlockEffectPacket.INTERACT) {
-            // A door (or any block with a world sound) was used by someone
-            // else. The block change already arrived, so the sound can be read
-            // from the state the block ended up in.
             if (typeof block.getInteractSound === "function") {
                 const interactSound = block.getInteractSound(world, x, y, z);
                 if (interactSound) {
@@ -448,21 +434,13 @@ export default class NetworkPlayHandler extends PacketHandler {
         let typeId = blockState >> 4;
         let blockData = blockState & 0xF;
 
-        // A tuned radio whose block was changed by something other than the
-        // radio packet stops being a source.
         BlockRadio.blockSourceInvalidated(this.minecraft.world, position.getX(), position.getY(), position.getZ(), typeId);
 
-        // A cell carried by an off-grid field owns that position; writing the
-        // server's copy into the world would leave a hidden block behind that
-        // still culls the faces of its neighbours.
         const world = this.minecraft.world;
         const field = world && typeof world.getOffGridFieldAt === "function"
             ? world.getOffGridFieldAt(position.getX(), position.getY(), position.getZ())
             : null;
         if (field) {
-            // The field keeps the position either way: it is the owner of that
-            // cell. Fields that simulate their own cells (contraptions) ignore
-            // the server's stale copy instead of losing the cell.
             field.applyRemoteWrite(position.getX(), position.getY(), position.getZ(), typeId, blockData);
             return;
         }
@@ -490,10 +468,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         this.minecraft.world.setBlockAtNoEvents(position.getX(), position.getY(), position.getZ(), typeId, blockData);
     }
 
-    // A server announces a block move as two block changes: the source turns
-    // into air, then the block appears in the next cell. Pair them up and play
-    // the same slide the local simulation uses, so falls and pushes are smooth
-    // online as well.
     smoothBlockChange(x, y, z, typeId) {
         const world = this.minecraft ? this.minecraft.world : null;
         if (!world || typeof world.animateBlockMove !== "function") return false;
@@ -528,7 +502,6 @@ export default class NetworkPlayHandler extends PacketHandler {
                 time: now
             });
 
-            // Keep the cell empty underneath; the animation draws the block.
             world.setBlockAtNoEvents(x, y, z, 0, 0);
             return true;
         }
@@ -574,8 +547,6 @@ export default class NetworkPlayHandler extends PacketHandler {
 
             const renderer = this.minecraft.worldRenderer?.signTextRenderer;
             if (renderer) {
-                // Sticky notes receive their text through the sign packet too,
-                // but draw it as a block label instead of a hanging sign board.
                 const block = Block.getById(world.getBlockAt(
                     position.getX(),
                     position.getY(),
@@ -599,16 +570,12 @@ export default class NetworkPlayHandler extends PacketHandler {
                 }
             }
 
-            // Sticky notes pick their texture from their text, so the section
-            // has to be meshed again for the written variant to show up.
             if (typeof world.onBlockChanged === "function") {
                 world.onBlockChanged(position.getX(), position.getY(), position.getZ());
             }
         }
     }
 
-    // Another player tuned a radio: play that station from the source until it
-    // is turned off or, for a portable radio, the carrier leaves.
     handleRadioState(packet) {
         const world = this.minecraft.world;
         if (!world) {
@@ -658,7 +625,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         this.showDisconnectScreen(reason);
     }
 
-    
     showDisconnectScreen(reason) {
         const screen = new GuiDisconnected(this.disconnectReason || reason || "Disconnected from server");
         this.minecraft.displayScreen(screen);

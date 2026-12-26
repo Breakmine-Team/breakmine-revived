@@ -1,7 +1,4 @@
-// Natural animal spawns are decided by the server. This only checks how many
-// animals a client already holds, so a join that restored a full herd from
-// entities.bin does not stack a second herd on top of it when the server's
-// spawn messages arrive.
+
 const POPULATION_RADIUS = 64;
 const MAX_ANIMALS = 12;
 

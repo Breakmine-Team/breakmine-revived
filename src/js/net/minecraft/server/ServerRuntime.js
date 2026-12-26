@@ -32,9 +32,6 @@ let lastWeatherVersion = -1;
 
 const MAX_CAPE_DATA_URL_LENGTH = 512 * 1024;
 
-// Paint is stored by the server so it survives a restart and every player sees
-// the same colors. The client that painted already shows the color, so the
-// echo also corrects it if the two disagreed.
 function broadcastPaint(entry) {
     const message = JSON.stringify({
         type: 'paint',
@@ -64,13 +61,8 @@ function handlePaintMessage(player, payload) {
     const z = Math.trunc(Number(payload.z));
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
 
-    // The server decides which dimension the painter is in; a client cannot
-    // paint a cell of another dimension by sending its own number.
     const dimension = player.dimension ?? 0;
 
-    // Paint changes the block, so server mods that intercept block actions
-    // must be able to cancel it. The client already showed the color locally,
-    // so send the real color back when the action is canceled.
     const interactAction = emitServerBlockAction('interact', player, x, y, z, { face: null });
     if (interactAction.canceled) {
         if (player.ws && player.ws.readyState === 1) {
@@ -92,8 +84,6 @@ function handlePaintMessage(player, payload) {
     broadcastPaint(entry);
 }
 
-// Ropes are world data, not blocks. The server validates both endpoints and
-// broadcasts the canonical connection so every client draws the same line.
 function broadcastRope(rope) {
     const message = JSON.stringify({ type: 'rope:add', rope });
     for (const peer of getPlayers().values()) {
@@ -159,7 +149,6 @@ function handleRopeRemoveMessage(player, payload) {
     const rope = getRope(payload.id);
     if (rope === null) return;
 
-    // Cutting only needs the player at one end; the other end can be far away.
     if (!isWithinRopeReach(player, rope.x1, rope.y1, rope.z1)
         && !isWithinRopeReach(player, rope.x2, rope.y2, rope.z2)) {
         return;
@@ -171,13 +160,13 @@ function handleRopeRemoveMessage(player, payload) {
     broadcastRopeRemoved(rope.id);
 }
 
-// Ragdolls are simulated by one client and reported to the server, which keeps
-// the latest pose, hands it to players who join later and stores it with the
-// world. Physics never runs on the server.
 function sendRagdolls(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
 
     for (const state of listRagdolls()) {
+        if (state.owner == null && target.eid != null) {
+            setRagdollOwner(state.id, target.eid);
+        }
         target.ws.send(JSON.stringify(state));
     }
 }
@@ -190,9 +179,6 @@ function relayRagdolls(player, state) {
     }
 }
 
-// A sitter is simulated by their own client alone. The server keeps just the
-// part everyone else needs to draw them: that they are seated, and which way a
-// chair holds them. Seats live in the world, so nothing here is saved.
 function sanitizeSeatBlock(block) {
     if (!block || typeof block !== 'object') return null;
 
@@ -210,7 +196,6 @@ function sanitizeSeatBlock(block) {
 function sanitizeSeatState(seat) {
     if (!seat || seat.sitting !== true) return null;
 
-    // A cart rider is left facing where they look; only a chair fixes the body.
     if (seat.cart === true) return {sitting: true, cart: true, yaw: null, block: null, slot: 0};
 
     const yaw = Number(seat.yaw);
@@ -252,8 +237,6 @@ function sendSeatStates(target) {
     }
 }
 
-// Sword blocking is also simulated by the player's own client. The server only
-// passes on whether they hold a block, so other clients draw the block pose.
 function blockingStateMessage(player) {
     return JSON.stringify({type: 'blocking:state', eid: player.eid, blocking: player.blocking === true});
 }
@@ -279,13 +262,8 @@ function sendBlockingStates(target) {
     }
 }
 
-// Minecarts are simulated on whichever client is driving them. The poses are
-// kept on disk (carts.js) and the owner only in memory, so a cart outlives its
-// owner logging off but nobody can move it until a client claims it again.
-const cartRuntime = new Map(); // id -> {owner, occupant, updatedAt}
+const cartRuntime = new Map(); 
 
-// A client that goes quiet leaves its cart parked where it was: a crash, a
-// dimension change, or a cart unloaded with its chunk all look the same here.
 const CLIENT_CART_TIMEOUT_MS = 10 * 1000;
 
 function sanitizeCartState(payload) {
@@ -335,7 +313,6 @@ function handleCartState(player, payload) {
     const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
     if (id.length === 0) return;
 
-    // Only the client simulating a cart may say where it is.
     const runtime = cartRuntime.get(id);
     if (runtime && runtime.owner != null && runtime.owner !== player.eid) return;
 
@@ -357,8 +334,6 @@ function handleCartState(player, payload) {
     relayCarts(player.eid, cartStateMessage(cart));
 }
 
-// Clicking somebody else's cart asks for the simulation to move here, so the
-// rider's own client is the one that drives it.
 function handleCartClaim(player, payload) {
     if (!player || player.eid == null) return;
 
@@ -390,7 +365,6 @@ function handleCartRemove(player, payload) {
     const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
     if (getCart(id) === null) return;
 
-    // A cart with somebody in it is theirs to keep.
     const runtime = cartRuntime.get(id);
     if (runtime && runtime.occupant === true) return;
 
@@ -405,8 +379,6 @@ function sendCarts(target) {
     }
 }
 
-// A cart whose client stopped reporting stays in the world; it is simply
-// nobody's to move until a client claims it again.
 function expireCarts() {
     const cutoff = Date.now() - CLIENT_CART_TIMEOUT_MS;
 
@@ -452,11 +424,8 @@ function handleRagdollMessage(player, payload) {
         return;
     }
 
-    // The list was just cleared: a report sent before its removal arrived must
-    // not put the deleted body back.
     if (isRagdollReportSuppressed()) return;
 
-    // Only the client that currently simulates a body may report its pose.
     if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
         return;
     }
@@ -464,11 +433,13 @@ function handleRagdollMessage(player, payload) {
     const state = storeRagdoll(id, payload, player.eid);
     if (state === null) return;
 
+    if (existing === null || existing.owner == null) {
+        broadcastRagdoll({type: 'ragdoll:owner', id: id, owner: player.eid});
+    }
+
     relayRagdolls(player, state);
 }
 
-// A client that wants to touch somebody else's ragdoll asks for it first; the
-// server moves the simulation there and tells everyone else to stop running it.
 function handleRagdollClaim(player, payload) {
     if (!player || player.eid == null) return;
 
@@ -483,8 +454,6 @@ function handleRagdollClaim(player, payload) {
     }
 }
 
-// When a client leaves, its bodies are handed to another client (round robin)
-// so their physics keeps running instead of freezing in mid air.
 function removeRagdollsFor(player) {
     if (!player || player.eid == null) return;
 
@@ -501,16 +470,10 @@ function removeRagdollsFor(player) {
     }
 }
 
-// Contraptions work like ragdolls: a client simulates the body and reports its
-// cells and pose, and the server keeps the latest report so it can be written
-// with the world and handed to players who join later.
 function sendContraptions(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
 
     for (const state of listContraptions()) {
-        // A restored body has nobody simulating it yet, so it goes to the client
-        // that asks first. That client runs its physics and reports the pose;
-        // everybody else replays it.
         if (state.owner == null && target.eid != null) {
             setContraptionOwner(state.id, target.eid);
         }
@@ -519,8 +482,6 @@ function sendContraptions(target) {
     }
 }
 
-// When the client that simulates a body leaves, hand it to another one, or its
-// physics would stop and every other client would keep replaying a frozen pose.
 function removeContraptionsFor(player) {
     if (!player || player.eid == null) return;
 
@@ -534,13 +495,10 @@ function removeContraptionsFor(player) {
         const next = peers.length === 0 ? null : peers[index++ % peers.length];
         setContraptionOwner(state.id, next === null ? null : next.eid);
 
-        // The new owner has to hear about it, or it would go on replaying a body
-        // that nobody simulates any more.
         if (next !== null) {
             try {
                 next.ws.send(JSON.stringify(state));
             } catch (error) {
-                // The next owner dropped too; the following report fixes it up.
             }
         }
     }
@@ -567,17 +525,10 @@ function handleContraptionMessage(player, payload) {
         return;
     }
 
-    // The list was just cleared: a report sent before its removal arrived must
-    // not rebuild the deleted body.
     if (isContraptionReportSuppressed()) return;
 
     const stored = getContraption(id);
 
-    // A body that already exists only moves on a full report. Who simulates it
-    // is settled when it is claimed or handed on, never by whoever reports last,
-    // and its cells change only through the cell edits below. Letting a report
-    // replace the cells and the owner is what made two players building on one
-    // hull revert each other's blocks, each report redrawing the other's copy.
     if (stored !== null) {
         if (stored.owner != null && stored.owner !== player.eid) return;
 
@@ -594,9 +545,6 @@ function handleContraptionMessage(player, payload) {
     relayContraptions(player, state);
 }
 
-// The physics wand picks a body up on the client that clicked it, so that client
-// becomes the one simulating it. The relayed state tells the previous owner to
-// go back to replaying the pose instead of running its own physics next to it.
 function handleContraptionClaim(player, payload) {
     if (!player || player.eid == null) return;
 
@@ -609,10 +557,6 @@ function handleContraptionClaim(player, payload) {
     relayContraptions(player, state);
 }
 
-// A block placed on or broken out of a hull somebody else is driving. The edit
-// is added to the stored cells and relayed to every client, the one simulating
-// the body included, so the change shows up for everyone without anybody taking
-// the physics away from its owner.
 function handleContraptionCell(player, payload) {
     if (!player || player.eid == null) return;
 
@@ -625,10 +569,6 @@ function handleContraptionCell(player, payload) {
     relayContraptions(player, message);
 }
 
-// A contraption is moved by the one client that simulates it. A player at the
-// helm on another client sends their keys here, and the server hands them to
-// that client, so WASD steering works between players instead of only for the
-// player whose game assembled the hull.
 function handleContraptionControl(player, payload) {
     if (!player || player.eid == null) return;
 
@@ -656,20 +596,15 @@ function handleContraptionControl(player, payload) {
             yaw: Number.isFinite(yaw) ? yaw : 0
         }));
     } catch (error) {
-        // The owner dropped mid-key; the next report puts the boat back intact.
     }
 }
 
-// Pose only reports go out far more often than full ones, so a contraption
-// another player is driving moves smoothly on this client instead of jumping
-// once a second - and carries whoever stands on it.
 function handleContraptionPose(player, payload) {
     if (!player || player.eid == null) return;
 
     const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
     if (id.length === 0) return;
 
-    // Only the client that currently simulates a body may move it.
     const stored = getContraption(id);
     if (stored === null || (stored.owner != null && stored.owner !== player.eid)) return;
 
@@ -710,6 +645,32 @@ function broadcastCapeState(player) {
     }
 }
 
+function sendSlimStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    for (const player of getPlayers().values()) {
+        if (!player.username) continue;
+        target.ws.send(JSON.stringify({
+            type: 'slim:state',
+            username: player.username,
+            slim: player.slim === true
+        }));
+    }
+}
+
+function broadcastSlimState(player) {
+    if (!player?.username) return;
+    const message = JSON.stringify({
+        type: 'slim:state',
+        username: player.username,
+        slim: player.slim === true
+    });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
 function sendCctvState(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
     target.ws.send(JSON.stringify({
@@ -739,10 +700,6 @@ function handleCctvPair(player, payload) {
     sendCctvState(player);
 }
 
-
-
-
-
 function probeLatency(player) {
     if (!player?.ws || player.ws.readyState !== 1) return;
 
@@ -758,11 +715,6 @@ function probeLatency(player) {
     }
 }
 
-
-
-
-// Pause only the world tick. The server keeps ticking while more than one
-// player is online, so a shared world never freezes for the others.
 export function setServerPaused(value) {
     paused = value === true;
 }
@@ -842,9 +794,6 @@ export function initServer() {
     log.info('Server', `Minecraft server started (world: ${getCurrentWorldName()})`);
 }
 
-
-
-
 export function onConnection(ws, req) {
     const player = {
         ws,
@@ -859,10 +808,8 @@ export function onConnection(ws, req) {
         onGround: true,
         isSneaking: false,
 
-        // What everyone else draws this player sitting with, or null.
         seat: null,
 
-        // True while the player holds a sword block, for the pose on other clients.
         blocking: false
     };
 
@@ -897,8 +844,6 @@ export function onConnection(ws, req) {
                     player.pingSentAt = 0;
                 }
             } else if (payload && payload.type === 'clientCapabilities') {
-                // Only clients that can build the world themselves get terrain
-                // descriptors instead of chunk packets.
                 player.clientWorldGen = payload.clientWorldGen === true;
             } else if (payload && payload.type === 'inventory') {
                 player.inventory = normalizeInventoryState(payload.inventory);
@@ -912,6 +857,14 @@ export function onConnection(ws, req) {
                 if (player.username && typeof payload.modId === 'string' && payload.modId.length <= 64) {
                     handleModMessage(player, payload.modId, payload.payload);
                 }
+            } else if (payload && payload.type === 'slim:request') {
+                sendSlimStates(player);
+            } else if (payload && payload.type === 'slim:update') {
+                if (typeof payload.slim !== 'boolean') return;
+                if (player.slim === payload.slim) return;
+                player.slim = payload.slim;
+                savePlayerData(player);
+                broadcastSlimState(player);
             } else if (payload && payload.type === 'cape:request') {
                 sendCapeStates(player);
             } else if (payload && payload.type === 'cape:update') {
@@ -1014,8 +967,6 @@ export function onConnection(ws, req) {
                 const targetId = payload.target;
                 const damage = payload.damage || 2;
                 const attacker = player.username;
-                // Enforce the attack cooldown on the server as well, so a client
-                // cannot skip the wait and hit faster than the weapon allows.
                 const now = Date.now();
                 const cooldownMs = Math.max(250, Math.min(1000, Number(payload.cooldown) * 50 || 250));
                 if (now - (player.lastAttackTime || 0) < cooldownMs) {
@@ -1072,8 +1023,6 @@ export function onConnection(ws, req) {
         }
     });
 }
-
-
 
 export function stopServer() {
     if (!started) {

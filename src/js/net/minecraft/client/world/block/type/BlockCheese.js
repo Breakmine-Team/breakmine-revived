@@ -8,9 +8,6 @@ import {
     sliceSlicedFood
 } from "./SlicedFoodHelper.js";
 
-// A cheese block. Using a knife on it cuts a cheese slice item, removes 2
-// pixels from the clicked side, and removes the block after 8 slices. Right
-// clicking without a knife still eats a bite and heals the player.
 export default class BlockCheese extends Block {
 
     static SLICE_COUNT = SLICE_COUNT;
@@ -59,7 +56,6 @@ export default class BlockCheese extends Block {
             });
         }
 
-        // Eating with a hand still works: heal and cut one slice off.
         if (!sliceSlicedFood(this, world, x, y, z, face, {
             itemId: null,
             sound: 'random.eat'

@@ -7,8 +7,6 @@ export default class GrassColorizer {
     }
 
     getColor(temperature, humidity) {
-        // Biome temperatures run from -0.5 (cold taiga) to 2.0 (desert/mesa).
-        // The color map covers 0 to 1, so clamp before sampling it.
         temperature = Math.max(0.0, Math.min(1.0, temperature));
         humidity = Math.max(0.0, Math.min(1.0, humidity));
         humidity *= temperature;

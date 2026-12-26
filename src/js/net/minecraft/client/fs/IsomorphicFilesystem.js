@@ -2,8 +2,6 @@ import { Buffer } from '../../../../../../libraries/buffer.js';
 import BrowserFS from './Filesystem.js';
 import { inflate } from '../../lib/pako.js';
 
-
-
 const isNode =
     (typeof process !== 'undefined' &&
     !!process.versions &&
@@ -30,10 +28,6 @@ if (isNode) {
 function nodeFsUnavailable(methodName) {
     return new Error(`IsomorphicFilesystem.${methodName} is only supported in Node.js mode`);
 }
-
-
-
-
 
 function normalizeKey(filePath) {
     return String(filePath == null || filePath === '' ? '' : filePath)

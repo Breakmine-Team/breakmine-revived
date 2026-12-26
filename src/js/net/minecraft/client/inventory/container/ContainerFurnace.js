@@ -39,8 +39,6 @@ export default class ContainerFurnace extends Container {
         const before = this.getSlotsSignature();
         ContainerFurnace.tickFurnace(this.tileEntity, this.blockPosition, this.minecraft?.world);
 
-        // Rebuilding the item renderer every tick makes the slot contents flicker,
-        // so only invalidate it when the smelting actually changed a slot.
         if (this.getSlotsSignature() !== before) {
             this.dirty = true;
         }

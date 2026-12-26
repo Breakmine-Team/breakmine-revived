@@ -2,9 +2,6 @@ import BlockEntity from "../BlockEntity.js";
 import TagInt from "../../../../nbt/tag/builtin/IntTag.js";
 import BlockEntityRegistry from "./BlockEntityRegistry.js";
 
-// Remembers how many slices were cut from each side of a bread or cheese
-// block, plus the bread block's front facing. The block data keeps the total
-// cut count so the server and other players can still limit it to 8.
 export default class BlockEntitySlicedFood extends BlockEntity {
 
     static id = "sliced_food";

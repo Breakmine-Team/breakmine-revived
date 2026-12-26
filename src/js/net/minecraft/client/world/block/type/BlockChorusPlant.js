@@ -2,8 +2,6 @@ import Block from "../Block.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import { BlockRegistry } from "../BlockRegistry.js";
 
-// Chorus plant is a regular solid block (full 3D bounding box), not a
-// cross-shaped decoration: you can stand on it and it blocks light.
 export default class BlockChorusPlant extends Block {
 
     constructor(id, textureSlotId, textureName, name) {

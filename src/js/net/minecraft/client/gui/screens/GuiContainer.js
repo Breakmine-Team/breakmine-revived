@@ -19,7 +19,6 @@ export default class GuiContainer extends GuiScreen {
         this.tooltip = null;
     }
 
-    
     usesGuiItems() {
         return true;
     }
@@ -96,7 +95,6 @@ export default class GuiContainer extends GuiScreen {
         }
     }
 
-    
     getShiftTooltipText(block) {
         const info = typeof block.getShiftDescription === "function" ? block.getShiftDescription() : null;
         if (!info || (Array.isArray(info) && info.length === 0)) {
@@ -130,8 +128,6 @@ export default class GuiContainer extends GuiScreen {
             }
         }
 
-        // The item on the cursor goes above the slot count text, and its own
-        // count goes above the item.
         this.minecraft.itemRenderer.renderCursor(stack);
 
         const cursorItem = this.minecraft.player.inventory.itemInCursor;
@@ -160,7 +156,6 @@ export default class GuiContainer extends GuiScreen {
             }
         }
 
-        // Clicking outside the slots discards the stack held on the cursor.
         if (!clickedSlot) {
             const inventory = this.minecraft.player.inventory;
             const cursor = inventory.itemInCursor;

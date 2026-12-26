@@ -1,10 +1,4 @@
 
-
-
-
-
-
-
 import { getBlockAt, getBlockMetadata, addWorldChange, getActiveDimension } from './world.js';
 import { getPlayers } from './players.js';
 import { addItemEntity } from './entities.js';
@@ -15,20 +9,10 @@ import config from './config.js';
 
 const TICK_MS = 50; 
 
-// A saved world can hold hundreds of thousands of sections and millions of
-// blocks. Re-seeding every stored block and then draining all of those ticks in
-// one server tick used to block the event loop for minutes after a restart, so
-// the server accepted connections but answered none of them and every player
-// timed out. Both the seeding scan and the tick drain are now spread over
-// several ticks.
 const SEED_BUDGET_MS = 4;
 const BLOCK_TICK_BUDGET_MS = 10;
 const MAX_BLOCK_TICKS_PER_TICK = 2000;
 const MAX_PENDING_BLOCK_TICKS = 100000;
-
-
-
-
 
 let blockActionEmitter = null;
 
@@ -75,9 +59,6 @@ class ServerWorld {
         return getBlockMetadata(x, y, z);
     }
 
-    // Blocks that react to bodies (pressure plates) ask the world for its
-    // entities. Server players live in their own store rather than in a world
-    // list, so they are handed out here in the same shape.
     getEntities() {
         const dimension = getActiveDimension();
         const entities = [];
@@ -101,9 +82,6 @@ class ServerWorld {
         this._set(x, y, z, getBlockAt(x, y, z), data);
     }
 
-
-    // Used by liquid spreading to run the same mod guards as a player
-    // placement. Returns false when a mod vetoes the change.
     canChangeBlockAt(x, y, z, type, options = {}) {
         if (typeof blockActionEmitter !== 'function') {
             return true;
@@ -140,8 +118,6 @@ class ServerWorld {
         this.broadcastBlockChange(x, y, z, type, metadata);
     }
 
-    // Moves a block between two cells. The source is cleared first so clients
-    // receive "air, then the block", which is what makes them animate the move.
     applyBlockMove(fromX, fromY, fromZ, toX, toY, toZ) {
         if (fromX === toX && fromY === toY && fromZ === toZ) return false;
         if (toY < 0) return false;
@@ -284,10 +260,6 @@ class ServerWorld {
         }
     }
 
-    // Saved sections hold blocks that were part way through a tick (a liquid
-    // still spreading, a rail waiting for a shape update), so they are given a
-    // tick again. Walking every section here would freeze the freshly started
-    // server, so the walk is handed to processSeed and done a little per tick.
     seedScheduledTicks(subChunks) {
         this.pendingSeedSections = subChunks.storedSections();
     }
@@ -295,8 +267,6 @@ class ServerWorld {
     processSeed() {
         if (this.pendingSeedSections === null) return;
 
-        // Do not queue ticks faster than the tick loop can answer them, or the
-        // backlog becomes a memory problem of its own.
         if (this.blockTickQueue.length + this.scheduledBlockTicks.size >= MAX_PENDING_BLOCK_TICKS) return;
 
         const deadline = Date.now() + SEED_BUDGET_MS;
@@ -340,10 +310,6 @@ class ServerWorld {
             }
         }
 
-        // The queue can be far longer than one tick can answer. Walk it with a
-        // cursor instead of shift() (which moved the whole array every time and
-        // turned a large backlog into quadratic work) and stop at a budget,
-        // leaving the rest due for the next tick.
         const startedAt = Date.now();
         let processed = 0;
         while (processed < this.blockTickQueue.length && processed < MAX_BLOCK_TICKS_PER_TICK) {

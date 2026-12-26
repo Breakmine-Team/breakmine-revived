@@ -6,7 +6,6 @@ import GuiSwitchButton from "../widgets/GuiSwitchButton.js";
 import GuiTooltip from "../widgets/GuiTooltip.js";
 import GameSettings from "../../GameSettings.js";
 
-
 const KEY_BINDING_GROUPS = [
     {
         category: "Movement",
@@ -225,7 +224,6 @@ export default class GuiControls extends GuiScreen {
         this.refreshConflicts();
     }
 
-
     rowY(row) {
         return Math.floor(this.top + row.offset - this.amountScrolled);
     }
@@ -315,7 +313,6 @@ export default class GuiControls extends GuiScreen {
 
         this.clampScroll();
     }
-
 
     updateListPositions() {
         for (const row of this.rows) {
@@ -420,7 +417,6 @@ export default class GuiControls extends GuiScreen {
         this.drawRect(stack, sb.x, sb.y, sb.x + sb.width, sb.y + sb.height, thumbColor);
     }
 
-
     getBindingKey(binding) {
         if (binding.modKeybind) {
             return this.minecraft.settings.getModKeybind(binding.modKeybind, binding.defaultKey);
@@ -475,7 +471,6 @@ export default class GuiControls extends GuiScreen {
 
         this.refreshConflicts();
     }
-
 
     mouseClicked(mouseX, mouseY, mouseButton) {
         if (this.handleScrollBarClick(mouseX, mouseY)) {

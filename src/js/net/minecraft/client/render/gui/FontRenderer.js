@@ -177,7 +177,6 @@ export default class FontRenderer {
         return -1;
     }
 
-    
     getScreenMatrix(stack) {
         try {
             const transform = stack.getTransform();
@@ -200,7 +199,6 @@ export default class FontRenderer {
         }
     }
 
-    
     bakeItalicGlyph(index, resolution) {
         const size = FontRenderer.FIELD_SIZE;
         const rows = Math.max(1, Math.round(size * resolution));

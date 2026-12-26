@@ -17,7 +17,6 @@ export default class GuiTabScroll {
         "give": "blocks"
     };
 
-    
     static commandNames() {
         return [...new Set([
             ...GuiTabScroll.BASE_COMMANDS,
@@ -349,7 +348,6 @@ export default class GuiTabScroll {
         return false;
     }
 
-    
     _getBoxX() {
         const text = this.inputField.getText();
         const cursorPosition = Math.min(this.inputField.cursorPosition, text.length);

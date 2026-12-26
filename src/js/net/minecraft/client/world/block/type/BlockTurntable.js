@@ -4,16 +4,13 @@ import BlockShaftPart from "./BlockShaftPart.js";
 import ShaftRenderer from "../../../render/ShaftRenderer.js";
 import BoundingBox from "../../../../util/BoundingBox.js";
 
-
 const P = (pixels) => pixels / 16;
 
 const AXLE_TEXTURE = 'spruce_log';
 const CASE_TEXTURE = 'spruce_planks';
 const TOP_TEXTURE = 'stone';
 
-
 const TEXTURE = CASE_TEXTURE;
-
 
 const AXLE = [6, 0, 6, 10, 7, 10];
 const CASE_LOWER = [1, 3.9, 1, 15, 5.9, 15];
@@ -45,7 +42,6 @@ function getParts() {
 
 export default class BlockTurntable extends BlockShaftPart {
 
-    
     static DEGREES_PER_RPM = 0.3;
 
     constructor(id, textureSlotId) {
@@ -60,7 +56,6 @@ export default class BlockTurntable extends BlockShaftPart {
         this.isTurntable = true;
     }
 
-    
     getShaftParts() {
         return [];
     }
@@ -77,7 +72,6 @@ export default class BlockTurntable extends BlockShaftPart {
         return getParts();
     }
 
-    
     getPlacementMetadata() {
         return ShaftRenderer.AXIS.Y;
     }
@@ -86,7 +80,6 @@ export default class BlockTurntable extends BlockShaftPart {
         return ShaftRenderer.AXIS.Y;
     }
 
-    
     getTurntableSpin(world, x, y, z) {
         const tick = (world && world.ticks) || 0;
 
@@ -100,12 +93,10 @@ export default class BlockTurntable extends BlockShaftPart {
         return direction * rpm * BlockTurntable.DEGREES_PER_RPM;
     }
 
-    
     getSpinDirection(world, x, y, z) {
         return this.getShaftDirection(world, x, y, z, (world && world.ticks) || 0) < 0 ? -1 : 1;
     }
 
-    
     getBoundingBox(world, x, y, z) {
         return new BoundingBox(0.0, 0.0, 0.0, 1.0, 0.5, 1.0);
     }

@@ -1,8 +1,6 @@
 import * as THREE from "../../../../../../../libraries/three.module.js";
 import Block from "../../world/block/Block.js";
 
-// Vanilla-style armor rendering on the player model. Each piece is a box
-// wrapped with the real armor layer textures (64x32) from the resource pack.
 export const ARMOR_COLORS = {
     leather: 0xa06540,
     chainmail: 0x9a9aa2,
@@ -75,9 +73,6 @@ function createMaterial(item, layer, minecraft, stack) {
     return material;
 }
 
-// Adds a box at the model-space position (x, y, z) with the given size. The
-// texture offset (u, v) and the original box size pick the faces from the
-// 64x32 armor sheet, and the box is inflated by the given amount.
 function addBox(bone, x, y, z, width, height, depth, inflate, u, v, mirror, material, brightness, meshes) {
     const geometry = new THREE.BoxGeometry(
         width + inflate * 2,
@@ -85,19 +80,15 @@ function addBox(bone, x, y, z, width, height, depth, inflate, u, v, mirror, mate
         depth + inflate * 2
     );
 
-    // Face order matches THREE.BoxGeometry: +X, -X, +Y, -Y, +Z, -Z.
-    // Rect positions follow the player model (see ModelRenderer.addBox).
     const rects = [
-        [u + depth + width, v + depth, depth, height],                 // +X
-        [u, v + depth, depth, height],                                 // -X
-        [u + depth + width, v, width, depth],                          // +Y
-        [u + depth, v, width, depth],                                  // -Y
-        [u + depth + width + depth, v + depth, width, height],         // +Z
-        [u + depth, v + depth, width, height]                          // -Z
+        [u + depth + width, v + depth, depth, height],                 
+        [u, v + depth, depth, height],                                 
+        [u + depth + width, v, width, depth],                          
+        [u + depth, v, width, depth],                                  
+        [u + depth + width + depth, v + depth, width, height],         
+        [u + depth, v + depth, width, height]                          
     ];
 
-    // A mirrored box is the left-right image of the normal one, so its +X side
-    // uses the -X texture strip and its -X side uses the +X strip.
     if (mirror) {
         const plusX = rects[0];
         rects[0] = rects[1];
@@ -112,9 +103,6 @@ function addBox(bone, x, y, z, width, height, depth, inflate, u, v, mirror, mate
             const index = face * 4 + corner;
             const localU = uv.getX(index);
             const localV = uv.getY(index);
-            // Match the player model: side faces run right-to-left on the
-            // sheet with image y growing downward; top and bottom faces keep
-            // u and flip y instead.
             if (isSide) {
                 const fx = mirror ? localU : 1 - localU;
                 const px = x0 + fx * rw;
@@ -143,8 +131,6 @@ function addBox(bone, x, y, z, width, height, depth, inflate, u, v, mirror, mate
     meshes.push(mesh);
 }
 
-// Attaches armor meshes to the bones of the given ModelPlayer. The caller owns
-// the meshes array and must pass it to clearArmor to remove the armor again.
 export function attachArmor(model, inventory, brightness, meshes, minecraft) {
     clearArmor(meshes);
     if (!model || !inventory) return;

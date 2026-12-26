@@ -52,5 +52,4 @@ for (const definition of BIOME_DEFINITIONS) {
     BiomeRegistry[definition.key] = biome;
 }
 
-// Old names kept as aliases so existing code keeps working.
 BiomeRegistry.SNOWY = BiomeRegistry.ICE_PLAINS;

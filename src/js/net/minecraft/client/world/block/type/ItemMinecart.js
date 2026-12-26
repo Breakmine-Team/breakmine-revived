@@ -29,8 +29,6 @@ export default class ItemMinecart extends Item {
             return false;
         }
 
-        // Items are used on the cell beside the block that was clicked, so the
-        // rail itself is one step back along the face.
         let railX = x;
         let railY = y;
         let railZ = z;

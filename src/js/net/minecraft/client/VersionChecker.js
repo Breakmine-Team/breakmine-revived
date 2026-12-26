@@ -1,6 +1,5 @@
 import { Version } from "../../../../resources/version.js";
 
-
 export const VERSION_URL =
     "https://raw.githubusercontent.com/Breakmine-Team/breakmine-revived/refs/heads/main/src/resources/version.js";
 
@@ -8,21 +7,12 @@ const REQUEST_TIMEOUT_MS = 10000;
 
 export function stripGitHash(version) {
     if (typeof version !== "string") return "";
-    // Beta builds carry the prerelease and channel marker in VERSION itself
-    // ("1.7.1b-fe11d7c-p1"); compare releases, so beta does not report itself
-    // as older than the stable version it is ahead of.
     return version.trim()
         .replace(/-p\d+$/i, "")
         .replace(/\s*\(beta\)$/i, "")
         .replace(/-[0-9a-f]{7,40}$/i, "");
 }
 
-/**
- * Compares two game versions ("1.6.3b-7e24527", "1.6.3b", "1.6.4") component
- * by component. Returns a positive number when `a` is newer than `b`, a
- * negative number when it is older, and 0 when they are the same version.
- * A letter suffix (the "b" in "1.6.3b") counts as newer than no suffix.
- */
 export function compareVersions(a, b) {
     const split = (version) => stripGitHash(version).split(".");
     const partsA = split(a);

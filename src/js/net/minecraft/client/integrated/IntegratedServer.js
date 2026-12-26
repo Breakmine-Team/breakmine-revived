@@ -1,14 +1,8 @@
 
-
-
-
-
 import { globalLoopbackServer } from '../../util/IsomorphicWebSocket.js';
 import { serverNameForKey } from './shared.js';
 
 export { serverNameForKey };
-
-
 
 export const integrated = {
     running: false,
@@ -32,7 +26,6 @@ function ensureWorker() {
 
     return worker;
 }
-
 
 function post(message, transfer) {
     const w = ensureWorker();
@@ -113,24 +106,14 @@ export function getIntegratedServerName() {
     return integrated.serverName;
 }
 
-// Stop or resume the integrated server tick loop. The server keeps ticking
-// while another player is online, so a pause only freezes a solo world.
 export function setIntegratedPaused(paused) {
     if (!worker) return;
     worker.postMessage({ type: 'pause', paused: !!paused });
 }
 
-
-
-
-
 export async function listServerWorlds() {
     return await post({ type: 'listWorlds' });
 }
-
-
-
-
 
 export async function saveWorldIcon(worldKey, pngBytes) {
     const data = pngBytes instanceof Uint8Array ? pngBytes : new Uint8Array(pngBytes);

@@ -53,9 +53,6 @@ function sendJoinGame(player) {
     player.ws.send(makePacket(0x01, data.subarray(0, offset)));
 }
 
-
-
-
 function sendServerRules(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
         return;
@@ -66,9 +63,6 @@ function sendServerRules(player) {
         allowLiquidFlow: config.allowLiquidFlow !== false
     }));
 }
-
-
-
 
 function sendServerMods(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
@@ -109,12 +103,6 @@ function sendSpawnPosition(player) {
     player.ws.send(makePacket(0x05, data));
 }
 
-// Client-side world generation
-// ---------------------------
-// Flat and normal worlds are reproducible from their type and seed, so a
-// joining client can build the terrain itself instead of receiving every
-// chunk. The server still generates the few columns it needs for physics, and
-// still sends chunks that hold block changes (see checkAndSendChunks).
 const CLIENT_TERRAIN_VIEW_DISTANCE = 4;
 
 let flatTerrainLayers = null;
@@ -177,8 +165,6 @@ function getClientTerrain(player) {
     return descriptor;
 }
 
-// Sends the descriptor when the player first joins (or when it changes) and
-// returns it when this player generates the world locally.
 function announceClientTerrain(player) {
     const descriptor = getClientTerrain(player);
     if (descriptor === null) {
@@ -295,8 +281,6 @@ const BLOCK_EFFECT_BREAK = 0;
 const BLOCK_EFFECT_PLACE = 1;
 const BLOCK_EFFECT_INTERACT = 2;
 
-// Another player's break/place, so nearby clients can replay its particles and
-// block sound (the block change itself carries no effects).
 function createBlockEffectPacket(x, y, z, blockId, action) {
     const data = Buffer.alloc(16);
     let offset = 0;
@@ -330,8 +314,6 @@ function sendSignTextUpdate(ws, x, y, z, text) {
     ws.send(makePacket(0x49, data.subarray(0, offset)));
 }
 
-// Which station a radio is tuned to (empty = off). A portable radio is
-// identified by the player carrying it, a placed one by its block position.
 function createRadioStatePacket(source) {
     const kind = source && source.kind === RADIO_SOURCE_BLOCK ? RADIO_SOURCE_BLOCK : 0;
     const str = String((source && source.station) || '');
@@ -351,6 +333,14 @@ function createRadioStatePacket(source) {
     offset += writeString(data, str, offset);
 
     return makePacket(RADIO_STATE_PACKET_ID, data.subarray(0, offset));
+}
+
+function formatServerMessage(text) {
+    const raw = String(text ?? '');
+    if (raw.startsWith('{Server} ')) {
+        return raw;
+    }
+    return '{Server} ' + raw;
 }
 
 function sendChatMessage(text) {
@@ -421,8 +411,6 @@ function createDestroyEntityPacket(eid) {
 
 const ENTITY_EQUIPMENT_PACKET_ID = 0x04;
 
-// The item a player holds is not entity metadata, so other clients get it in
-// its own packet whenever the held stack or the selected hotbar slot changes.
 function createEntityEquipmentPacket(player) {
     const data = Buffer.alloc(32);
     const inventory = player.inventory;
@@ -437,7 +425,7 @@ function createEntityEquipmentPacket(player) {
     if (typeId > 0) {
         data.writeInt16BE(typeId, offset); offset += 2;
         data.writeUInt8(Math.max(1, Math.min(64, item.count || 1)), offset); offset += 1;
-        data.writeInt16BE(0, offset); offset += 2;   // damage
+        data.writeInt16BE(0, offset); offset += 2;   
     } else {
         data.writeInt16BE(-1, offset); offset += 2;
     }
@@ -556,9 +544,6 @@ function sendPlayerListEntry(players, action = 0) {
 
     return makePacket(0x38, data.subarray(0, offset));
 }
-
-
-
 
 class PacketDataWriter {
     constructor() {
@@ -732,6 +717,7 @@ export {
     sendSignTextUpdate,
     createRadioStatePacket,
     sendChatMessage,
+    formatServerMessage,
     createSpawnPlayerPacket,
     createEntityTeleportPacket,
     createDestroyEntityPacket,

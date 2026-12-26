@@ -78,8 +78,6 @@ export default class GuiStickyNote extends GuiScreen {
                 this.blockPosition.z
             );
 
-            // An empty note shows the blank sheet and a written one shows the
-            // doodled sheet, so the section has to be meshed again.
             if (typeof world.onBlockChanged === "function") {
                 world.onBlockChanged(this.blockPosition.x, this.blockPosition.y, this.blockPosition.z);
             }

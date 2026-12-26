@@ -5,7 +5,6 @@ import { clickSound } from "../../../../assetManifest.js";
 
 const CAVE_SOUND_ASSET = "sound/random/cave_entity.mp3";
 
-// Per-sound volume scale so a few loud effects can sit lower than the rest.
 const SOUND_VOLUME_SCALE = {
     'random.pop': 0.35
 };
@@ -67,7 +66,6 @@ export default class SoundManager {
         if (typeof name !== 'string') {
             return 'misc';
         }
-        // Grass and glass reuse the random pool for break sounds.
         if (name === 'random.grass' || name === 'random.glass' || name === 'explode') {
             return 'blocks';
         }
@@ -88,7 +86,6 @@ export default class SoundManager {
             : this.miscVolume;
     }
 
-    // Full multiplier for audio elements that bypass the master gain node.
     getVolume(name) {
         return this.clampVolume(this.masterVolume) * this.clampVolume(this.getCategoryGain(name));
     }
@@ -110,8 +107,6 @@ export default class SoundManager {
         }
     }
 
-    // Continuous ambience (rain, radiation, synthesized thunder) is routed through
-    // this node so the master slider reaches it too.
     getMasterGain(context) {
         if (!this.masterGain) {
             this.masterGain = context.createGain();
@@ -394,16 +389,12 @@ export default class SoundManager {
         }
     }
 
-    // Continuous hiss made from white noise pushed up into the high end, so it
-    // reads as electric crackle rather than the low rumble used for rain.
     createRadiationSound(context) {
         const rate = context.sampleRate;
         const length = Math.floor(rate * 2);
         const buffer = context.createBuffer(1, length, rate);
         const data = buffer.getChannelData(0);
 
-        // Irregular decaying impulses read as a Geiger counter crackle. A
-        // smooth white-noise bed is what made the old version sound like rain.
         let envelope = 0;
         for (let i = 0; i < length; i++) {
             if (Math.random() < 0.00055) {
@@ -417,7 +408,6 @@ export default class SoundManager {
                 envelope = 0;
             }
 
-            // Barely-there sizzle so the gaps between clicks are not dead air.
             data[i] += (Math.random() * 2 - 1) * 0.012;
         }
 
@@ -447,8 +437,6 @@ export default class SoundManager {
         this.radiationSource = source;
         this.radiationGain = gain;
 
-        // The overlay stops calling us when the player leaves the world, so the
-        // hiss has to fade out on its own instead of hanging at the last level.
         this.radiationWatchdog = setInterval(() => {
             if (!this.radiationGain) {
                 return;
@@ -459,9 +447,6 @@ export default class SoundManager {
         }, 250);
     }
 
-    // Always uses the distant thunder sample for now; the close sample stays
-    // bundled for when nearby strikes should sound different. If the sample
-    // cannot be played the synthesized rumble keeps thunder audible.
     playThunder(volume = 1) {
         if (this.disabled) {
             return;
@@ -533,9 +518,6 @@ export default class SoundManager {
         }
     }
 
-    // A plain PC-speaker / BIOS style tone, synthesized rather than sampled so
-    // it always sounds on the first press (no buffer to wait for) and lasts
-    // exactly as long as asked.
     playBeep(durationMs = 300, frequency = 1000, volume = 0.35) {
         if (this.disabled) {
             return;
@@ -558,7 +540,6 @@ export default class SoundManager {
                 return;
             }
 
-            // A square wave is what a motherboard speaker actually emits.
             const oscillator = context.createOscillator();
             oscillator.type = 'square';
             oscillator.frequency.value = Number(frequency) || 1000;

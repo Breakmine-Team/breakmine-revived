@@ -1,19 +1,12 @@
 import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
 
-// Ragdolls are simulated by one of the clients and only reported to the server.
-// The server keeps the latest pose, hands it out to players who join later and
-// writes it next to the world so bodies survive a restart. It never runs the
-// physics itself.
 const MAX_RAGDOLL_BONES = 24;
 const MAX_RAGDOLL_HEALTH = 1000;
 const SAVE_FILE = 'ragdolls.json';
 
 const ragdolls = new Map();
 
-// A body deleted a moment ago can still have a pose report in flight. Storing
-// that report would bring the body back as a ghost nobody simulates, so reports
-// are ignored briefly after the whole list is cleared.
 const REPORT_GRACE_MS = 1000;
 let ignoreReportsUntil = 0;
 
@@ -84,8 +77,6 @@ function storeRagdoll(id, payload, owner = null) {
         state.health = Math.max(0, Math.min(MAX_RAGDOLL_HEALTH, payload.health));
     }
 
-    // Dead-player corpses keep the name and the items they hold, so somebody
-    // who was not the one that died can still loot them.
     if (typeof payload.name === 'string' && payload.name.length > 0) {
         state.name = payload.name.slice(0, 32);
     }
@@ -99,15 +90,11 @@ function storeRagdoll(id, payload, owner = null) {
     return state;
 }
 
-// Restore a body from a world save. Saved bodies have no live owner: whoever
-// touches one takes the simulation over.
 function storeSavedState(value) {
     if (!value || typeof value !== 'object') {
         return null;
     }
 
-    // A restored body has nobody simulating it yet, so it starts frozen in its
-    // saved pose and wakes up when a player kicks or hits it.
     return storeRagdoll(value.id, {...value, asleep: true}, null);
 }
 
@@ -174,7 +161,6 @@ function saveRagdolls(worldDir) {
             fs.mkdirSync(worldDir, { recursive: true });
         }
 
-        // Owners are only meaningful while their client is connected.
         const saved = listRagdolls().map((state) => ({...state, owner: null}));
         fs.writeFileSync(getRagdollFile(worldDir), JSON.stringify(saved), 'utf8');
     } catch (error) {

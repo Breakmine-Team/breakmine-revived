@@ -16,13 +16,9 @@ const RAIL_HEIGHT = 1 / 16;
 
 const FULL_TURN = Math.PI * 2;
 
-// Carts are made by a client, so the reporter's prefix keeps the ids of two
-// clients apart before the counter does.
 const CART_SYNC_PREFIX = "cart:" + Math.random().toString(36).slice(2, 8) + ":";
 let nextCartSyncNumber = 0;
 
-// Folds an angle into the half turn either side of zero, which is what the
-// corner maths needs to compare positions on a circle.
 function wrapAngle(angle) {
     let wrapped = angle % FULL_TURN;
     if (wrapped > Math.PI) {
@@ -33,14 +29,6 @@ function wrapAngle(angle) {
     return wrapped;
 }
 
-// A cart that follows the rail under it. Rails are read from the block below
-// the cart's feet; the cart sits on the rail surface, snaps to the line of the
-// rail it is on, and takes its speed from its own motion along that line. With
-// no rail under it, it falls like any other loose object.
-//
-// A player can ride one: the cart keeps running its rail physics and the rider
-// is held at the seat, which is the surface of the cart's floor, two pixels
-// above the rail.
 export default class MinecartEntity extends Entity {
 
     static SAVE_TYPE_ID = 4;
@@ -52,23 +40,16 @@ export default class MinecartEntity extends Entity {
         this.height = 0.7;
         this.stepHeight = 0;
 
-        // Where a rider's feet go: the cart's floor is two pixels above the
-        // rail surface the entity stands on.
         this.seatHeight = 2 / 16;
 
-        // The player riding along, or null.
         this.passenger = null;
 
         this.tickCount = 0;
         this.health = HEALTH;
 
-        // The id other clients file this cart under, and where it should be on
-        // a client that is only drawing it.
         this.syncId = CART_SYNC_PREFIX + (++nextCartSyncNumber).toString(36);
         this.remote = false;
 
-        // Whether somebody is in the cart, as its owner last reported it, and
-        // who is waiting to board once a claim comes back.
         this.hasRider = false;
         this.pendingPassenger = null;
         this.targetX = x;
@@ -79,16 +60,12 @@ export default class MinecartEntity extends Entity {
         this.setPositionAndRotation(x, y, z, yaw, 0);
     }
 
-    // Seat a player. Only one at a time, only if the cart is still here, and
-    // only if they are not already riding something.
     board(player) {
         const alreadySeated = typeof player?.isSitting === "function" && player.isSitting() === true;
         if (this.isDead || this.passenger !== null || !player || alreadySeated) {
             return false;
         }
 
-        // Somebody else's cart: ask for the simulation to move to this client
-        // and take the seat as soon as the server says it did.
         if (this.remote) {
             return this.hasRider ? false : this.claim(player);
         }
@@ -96,7 +73,6 @@ export default class MinecartEntity extends Entity {
         this.passenger = player;
         player.ridingEntity = this;
 
-        // Everyone else has to be told they are sitting down now.
         if (typeof player.sendSeatState === "function") {
             player.sendSeatState();
         }
@@ -104,16 +80,12 @@ export default class MinecartEntity extends Entity {
         return true;
     }
 
-    // Ask the server for this cart. The client that has it now keeps driving it
-    // until the answer arrives, then stops.
     claim(player) {
         this.pendingPassenger = player;
         this.sendCartSync({type: "cart:claim", id: this.syncId});
         return true;
     }
 
-    // The cart is ours to simulate now: pick it up where its last owner left it
-    // and seat whoever asked for it.
     takeControl() {
         const rider = this.pendingPassenger;
         this.pendingPassenger = null;
@@ -130,8 +102,6 @@ export default class MinecartEntity extends Entity {
         }
     }
 
-    // Another client simulates this cart now, so stop running it here and let
-    // go of anyone sitting in it.
     releaseControl() {
         if (this.remote) {
             return;
@@ -149,8 +119,6 @@ export default class MinecartEntity extends Entity {
         this.targetYaw = this.rotationYaw;
     }
 
-    // Hand the rider back to their own feet: their dismount knows how to step
-    // them out of the cart and releases both sides of the link.
     ejectPassenger() {
         const passenger = this.passenger;
         if (passenger === null) {
@@ -166,8 +134,6 @@ export default class MinecartEntity extends Entity {
         passenger.ridingEntity = null;
     }
 
-    // The rider's keys: forward and back nudge the cart along the rail it is
-    // sitting on, and sneaking steps back off.
     applyRiderInput(forward, sneaking) {
         if (sneaking) {
             this.ejectPassenger();
@@ -180,15 +146,10 @@ export default class MinecartEntity extends Entity {
 
         const info = BlockRail.findRailUnder(this.world, this)?.info;
 
-        // A bend has no single axis to push along; the cart is already being
-        // carried round it, so the keys do nothing there.
         if (info?.axis !== "x" && info?.axis !== "z") {
             return;
         }
 
-        // Forward drives the way the cart is already rolling, so holding it
-        // speeds the cart up and back slows it down. A cart standing still goes
-        // the way the rider is looking.
         const speed = Math.hypot(this.motionX, this.motionZ);
         const look = this.passenger && typeof this.passenger.getLook === "function"
             ? this.passenger.getLook(1.0)
@@ -209,7 +170,6 @@ export default class MinecartEntity extends Entity {
         this.clampSpeed();
     }
 
-    // The client that simulates a cart is the only one that talks about it.
     getNetworkManager() {
         const controller = this.minecraft?.playerController;
         const handler = controller && typeof controller.getNetworkHandler === "function"
@@ -235,8 +195,6 @@ export default class MinecartEntity extends Entity {
         try {
             manager.sendJson(payload);
         } catch (error) {
-            // A lost report only leaves the other clients a step behind for a
-            // moment; the next one catches them up.
         }
     }
 
@@ -252,8 +210,6 @@ export default class MinecartEntity extends Entity {
         });
     }
 
-    // Another client's cart, as it last reported itself. This copy is never
-    // simulated, so it only stores where it should be.
     applySyncState(state) {
         this.remote = true;
 
@@ -276,15 +232,11 @@ export default class MinecartEntity extends Entity {
 
         this.hasRider = state.occupant === true;
 
-        // The seat was taken while we were asking for the cart: drop the wait so
-        // a later report cannot seat us somewhere we no longer asked for.
         if (this.hasRider) {
             this.pendingPassenger = null;
         }
     }
 
-    // Reports arrive ten times a second at best, so slide towards the last one
-    // rather than snapping onto it.
     followSyncState() {
         const k = 0.4;
 
@@ -326,15 +278,11 @@ export default class MinecartEntity extends Entity {
 
         this.faceMotion();
 
-        // Ten reports a second look smooth on the other clients without
-        // chattering on the wire.
         if (this.tickCount % 2 === 0) {
             this.syncToServer();
         }
     }
 
-    // Walking into a cart nudges it along, which is how one gets moving on a
-    // flat stretch of rail.
     pushAwayFromPlayer() {
         const player = this.minecraft?.player;
         if (!player || player.isDead || !player.boundingBox || this.passenger !== null) {
@@ -363,15 +311,10 @@ export default class MinecartEntity extends Entity {
         this.onGround = true;
         this.motionY = 0;
 
-        // A bend positions the cart itself, along its own circle, so it returns
-        // here rather than being moved a second time by the straight-line code
-        // below.
         if (info.kind === "corner") {
             this.followCorner(railX, railY, railZ, info);
             return;
         }
-        // Only motion along the rail survives; a straight rail keeps the
-        // sign, a slope also feeds gravity into the speed.
         this.motionX = info.axis === "x" ? this.motionX : 0;
         this.motionZ = info.axis === "z" ? this.motionZ : 0;
 
@@ -391,7 +334,6 @@ export default class MinecartEntity extends Entity {
         let nextX = this.x + this.motionX;
         let nextZ = this.z + this.motionZ;
 
-        // Keep the cart on the middle of the rail line.
         if (info.axis === "x") {
             nextZ += (railZ + 0.5 - nextZ) * 0.5;
         } else {
@@ -409,7 +351,6 @@ export default class MinecartEntity extends Entity {
         this.setPosition(nextX, surfaceY, nextZ);
     }
 
-    // A sloped rail climbs a whole block from one end of its cell to the other.
     getSurfaceHeight(rail, info, x, z) {
         const base = rail.y + RAIL_HEIGHT;
         if (info.kind !== "slope") {
@@ -421,12 +362,6 @@ export default class MinecartEntity extends Entity {
         return base + MathHelper.clamp(progress, 0, 1);
     }
 
-    // A bend is a quarter circle of radius half a block, centred on the cell
-    // corner the two arms meet at, running from the middle of one arm's edge to
-    // the middle of the other's. Keeping the cart on that circle makes it swing
-    // round the bend instead of cutting diagonally across the cell, and the
-    // circle's tangent is the direction it faces, so it turns gradually rather
-    // than snapping square.
     followCorner(railX, railY, railZ, info) {
         const RADIUS = 0.5;
         const centreX = railX + (info.x > 0 ? 1 : 0);
@@ -439,13 +374,9 @@ export default class MinecartEntity extends Entity {
         const progress = wrapAngle(Math.atan2(this.z - centreZ, this.x - centreX) - startAngle);
         const speed = Math.hypot(this.motionX, this.motionZ);
 
-        // Round the bend the way the cart is already travelling: the tangent of
-        // the circle at its position, compared with its motion.
         const tangent = this.motionX * (centreZ - this.z) + this.motionZ * (this.x - centreX);
         const direction = tangent < 0 ? -1 : 1;
 
-        // The arc runs between progress 0 and span, and which of those two the
-        // cart leaves by depends on the way round it is going.
         const exit = direction === Math.sign(span) ? span : 0;
         const overshoots = direction * (progress + direction * speed / RADIUS - exit) > 0;
         const angle = startAngle + (overshoots ? exit : progress + direction * speed / RADIUS);
@@ -454,20 +385,14 @@ export default class MinecartEntity extends Entity {
         let nextZ = centreZ + RADIUS * Math.sin(angle);
 
         if (overshoots) {
-            // The rest of the step carries straight on out along the arm, which
-            // is where the bend's tangent points.
             const leftover = Math.max(0, speed - Math.abs(exit - progress) * RADIUS);
             nextX += -Math.sin(angle) * direction * leftover;
             nextZ += Math.cos(angle) * direction * leftover;
         }
 
-        // The heading is the circle's tangent rather than the chord that one
-        // step actually covers, so the cart leaves the bend square on the next
-        // rail with its whole speed still along it.
         this.motionX = -Math.sin(angle) * direction * speed;
         this.motionZ = Math.cos(angle) * direction * speed;
 
-        // A bend is level, so the cart keeps the rail surface height.
         const surfaceY = railY + RAIL_HEIGHT;
         if (this.isBlocked(nextX, surfaceY, nextZ)) {
             this.motionX = 0;
@@ -513,7 +438,6 @@ export default class MinecartEntity extends Entity {
         this.motionZ *= scale;
     }
 
-    // Carts can be punched apart; breaking one hands the cart back as an item.
     damageEntity(amount) {
         if (this.isDead) {
             return;
@@ -544,8 +468,6 @@ export default class MinecartEntity extends Entity {
             return;
         }
 
-        // A dropped item is a client-side object here, so only singleplayer
-        // gets one; elsewhere the cart simply disappears.
         if (typeof this.minecraft?.isSingleplayer === "function"
             && this.minecraft.isSingleplayer()
             && typeof this.world.addEntity === "function") {

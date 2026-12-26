@@ -6,9 +6,6 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import GuiStickyNote from "../../../gui/screens/GuiStickyNote.js";
 import ItemEntity from "../../../entity/ItemEntity.js";
 
-// A sticky note is a small square of paper stuck to the side of a block. It
-// keeps two lines of text in the world's block inventory data, the same place
-// signs keep theirs, so the text saves and syncs with the existing sign packet.
 export default class BlockStickyNote extends Block {
 
     static FACE_OFFSETS = [
@@ -27,8 +24,6 @@ export default class BlockStickyNote extends Block {
         this.description = name;
         this.shiftDescription = "Right-click to write on it";
         this.textureName = textureName;
-        // A note that has been written on shows the doodled sheet instead; it
-        // is the same block, so the texture is picked from the text it holds.
         this.writtenTextureName = `${textureName}-drawn`;
         this.hardness = 0.1;
         this.sound = Block.sounds.cloth;
@@ -83,7 +78,6 @@ export default class BlockStickyNote extends Block {
         world.setBlockDataAt(x, y, z, BlockStickyNote.getFaceDirection(face));
     }
 
-    // A 14x14 sheet, one pixel thick and pressed against the block it hangs on.
     getBoundingBox(world, x, y, z) {
         const direction = world ? world.getBlockDataAt(x, y, z) : 2;
         switch (direction) {
@@ -121,9 +115,6 @@ export default class BlockStickyNote extends Block {
             return null;
         }
 
-        // The sheet sits one pixel inside the cell, against the block it hangs
-        // on. The label offset is measured from the far cell boundary, so the
-        // visible face is 15/16 of the way across in every direction.
         const surface = 0.9375;
 
         return {

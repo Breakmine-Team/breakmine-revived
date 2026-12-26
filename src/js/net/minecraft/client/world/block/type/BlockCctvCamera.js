@@ -10,6 +10,25 @@ export default class BlockCctvCamera extends Block {
         this.hardness = 0.5;
         this.sound = Block.sounds.stone;
         this.inventoryTab = EnumCreativeInventoryTab.MACHINES;
+
+        this.noFaceCull = true;
+    }
+
+    onRender(world, x, y, z, blockRenderer) {
+        blockRenderer.renderCamera(world, x, y, z);
+        return true;
+    }
+
+    shouldRenderFace(world, x, y, z, face) {
+        return true;
+    }
+
+    canCastAmbientOcclusion() {
+        return false;
+    }
+
+    getOpacity() {
+        return 0;
     }
 
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {

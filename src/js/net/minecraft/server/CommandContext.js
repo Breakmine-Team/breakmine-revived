@@ -9,6 +9,7 @@ import {
     sendBlockChange,
     sendTimeUpdate
 } from './packets.js';
+import Logger from './logger.js';
 import { getPlayers, isSpectator, savePlayerData, findPlayerByUsername } from './players.js';
 import { getWorldTime, setWorldTime, addWorldChange, getBlockAt as getServerBlockAt } from './world.js';
 import { makePacket, writeString } from './protocol.js';
@@ -32,8 +33,13 @@ function canSee(viewer, target) {
     return true;
 }
 
-
 export function sendChatMessageToPlayer(player, message) {
+    if (!player || !player.ws || player.ws.readyState !== 1) {
+        if (player && player.isConsole) {
+            Logger.info('Console', String(message ?? '').replace(/§./g, ''));
+        }
+        return;
+    }
     const chatJson = JSON.stringify({ text: message });
     const chatData = Buffer.alloc(Buffer.byteLength(chatJson) + 6);
     let offset = 0;
@@ -60,8 +66,6 @@ function broadcastBlockChange(x, y, z, typeId) {
     }
 }
 
-
-
 function snapshotState(player) {
     const healths = new Map();
     const positions = new Map();
@@ -75,9 +79,6 @@ function snapshotState(player) {
         positions
     };
 }
-
-
-
 
 function createPlayerAdapter(player) {
     const flags = {
@@ -209,8 +210,6 @@ function createPlayerAdapter(player) {
     return adapter;
 }
 
-
-
 function createWorldAdapter() {
     return {
         get time() {
@@ -235,9 +234,6 @@ function createWorldAdapter() {
         }
     };
 }
-
-
-
 
 export function createCommandContext(player, commandHandler) {
     const playerAdapter = createPlayerAdapter(player);
@@ -291,9 +287,10 @@ export function createCommandContext(player, commandHandler) {
     return context;
 }
 
-
-
 function applyGamemodeChange(player, oldGamemode, gamemode) {
+    if (player.isConsole) {
+        return;
+    }
     if (player.ws.readyState === 1) {
         player.ws.send(JSON.stringify({ type: 'gamemode', gamemode, flying: player.isFlying }));
     }
@@ -320,8 +317,6 @@ function applyGamemodeChange(player, oldGamemode, gamemode) {
     }
 }
 
-
-
 export function syncCommandState(player, context) {
     const before = context._before;
     if (!before) {
@@ -330,7 +325,6 @@ export function syncCommandState(player, context) {
 
     let changed = false;
 
-    // Commands such as /tp can move other players too, so compare everyone.
     for (const [eid, p] of getPlayers()) {
         const oldPosition = before.positions.get(eid);
         if (!oldPosition || (p.x === oldPosition.x && p.y === oldPosition.y && p.z === oldPosition.z)) {
@@ -362,12 +356,12 @@ export function syncCommandState(player, context) {
         }
     }
 
-    if (context.player._inventoryChanged && player.ws.readyState === 1) {
+    if (context.player._inventoryChanged && player.ws && player.ws.readyState === 1) {
         player.ws.send(JSON.stringify({ type: 'inventory', inventory: player.inventory }));
         changed = true;
     }
 
-    if (changed && player.username) {
+    if (changed && player.username && !player.isConsole) {
         savePlayerData(player);
     }
 }

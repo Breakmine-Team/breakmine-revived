@@ -1,27 +1,10 @@
 import BoundingBox from "./BoundingBox.js";
 
-// A block that has been rotated out of the world grid, kept as the box it really
-// is instead of being squared off around its corners.
-//
-// The axis aligned extent is still there, so everything that only needs a rough
-// idea of where the box is keeps working, but vertical movement is clipped
-// against the real tilted faces: the top or bottom face over the part of the
-// footprint the mover covers. Without that, standing on a leaning contraption
-// left the player a lattice step above the deck, or inside it, depending on
-// which way the cell had been rounded.
 export default class PosedCollisionBox extends BoundingBox {
 
-    // Corner index bits: 1 = max x, 2 = max y, 4 = max z. Listed so the four
-    // corners of a face form a ring instead of a bowtie.
     static TOP = [2, 3, 7, 6];
     static BOTTOM = [0, 1, 5, 4];
 
-    // How far inside a face a mover may be and still be put back outside it.
-    // A hull that rocks up under a rider, or a solver that leaves the feet a
-    // hair under the surface, would otherwise be "already inside" and let the
-    // body fall the rest of the way through the boat. Kept under half a block
-    // so someone standing in a cabin half a block below its ceiling is not
-    // hoisted through the deck.
     static SNAP = 0.4;
 
     constructor(corners) {
@@ -46,7 +29,6 @@ export default class PosedCollisionBox extends BoundingBox {
         this.corners = corners;
     }
 
-    
     offsetBox(x, y, z) {
         return new PosedCollisionBox(this.corners.map((corner) => ({
             x: corner.x + x,
@@ -55,10 +37,6 @@ export default class PosedCollisionBox extends BoundingBox {
         })));
     }
 
-    // Highest (or lowest) point of a face over the part of the mover's footprint
-    // that face covers, or null when it covers none of it. The face is a plane,
-    // so clipping its quad to the footprint and taking the extreme vertex is
-    // exact rather than an approximation.
     faceHeightOver(mover, top) {
         let polygon = (top ? PosedCollisionBox.TOP : PosedCollisionBox.BOTTOM)
             .map((index) => this.corners[index]);
@@ -84,7 +62,6 @@ export default class PosedCollisionBox extends BoundingBox {
         return height;
     }
 
-    // Keep the part of the polygon on one side of an axis aligned plane.
     static clip(polygon, axis, limit, keepAbove) {
         const points = [];
 
@@ -119,8 +96,6 @@ export default class PosedCollisionBox extends BoundingBox {
         return points;
     }
 
-    // The same job BoundingBox.clipYCollide does, but against the real top and
-    // bottom faces instead of the squared off extent.
     clipYCollide(mover, y) {
         if (mover.maxX <= this.minX || mover.minX >= this.maxX) {
             return y;
@@ -135,13 +110,10 @@ export default class PosedCollisionBox extends BoundingBox {
             const bottom = face === null ? this.minY : face;
 
             if (mover.maxY > bottom) {
-                // The head has just poked into the underside. Stop the rise
-                // rather than let the body slide up through the block.
                 if (mover.minY < bottom && mover.maxY - bottom <= PosedCollisionBox.SNAP) {
                     return 0.0;
                 }
 
-                // Body well inside already: nothing here can help it.
                 return y;
             }
 
@@ -153,9 +125,6 @@ export default class PosedCollisionBox extends BoundingBox {
             const top = face === null ? this.maxY : face;
 
             if (mover.minY < top) {
-                // Feet slightly inside the surface: put them back on it. Deeper
-                // than a step and the mover is under the deck on purpose, so
-                // leave that to the axis aligned behaviour.
                 if (top - mover.minY <= PosedCollisionBox.SNAP) {
                     return Math.max(y, top - mover.minY + this.epsilon);
                 }

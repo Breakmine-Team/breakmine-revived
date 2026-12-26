@@ -10,14 +10,10 @@ export default class Block {
 
     static sounds = {};
 
-    // Selection ray for blocks that opt into setSelectionBoxFull: the whole
-    // 1x1x1 cell is pickable even when the block is rendered as a smaller shape.
     static FULL_SELECTION_BOX = new BoundingBox(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
 
     static handHardnessMultiplier = 1.0;
 
-    // Placement rotation modes: set this.rotationType in a block constructor
-    // to get yaw-based facing metadata for free.
     static ROTATION_NONE = 0;
     static ROTATION_HORIZONTAL = 1;
 
@@ -36,8 +32,6 @@ export default class Block {
 
         this.hardness = 1.0;
 
-        // How heavy one block of this is, in kilograms. Contraption physics
-        // adds these up, so every block weighs 1 kg unless it says otherwise.
         this.mass = 1.0;
 
         Block.blocks.set(id, this);
@@ -46,13 +40,8 @@ export default class Block {
         this.noFaceCull = false;
         this.multipart = false;
 
-        // Natural world terrain. An Assembler leaves these behind so a machine
-        // parked on the ground does not take the ground with it.
         this.isTerrain = false;
 
-        // Blocks whose mesh must be animated even when their current rotation
-        // is zero. Their section mesh would otherwise be built as static and
-        // never rebuilt when power reaches them from another subchunk.
         this.alwaysAnimated = false;
 
         this.renderInside = null;
@@ -106,7 +95,6 @@ export default class Block {
         return this;
     }
 
-    // How heavy this block is for contraption physics, in kilograms.
     setMass(mass) {
         this.mass = Number.isFinite(mass) && mass > 0.0 ? mass : 1.0;
         return this;
@@ -191,8 +179,6 @@ export default class Block {
         return 'missing';
     }
 
-    // Text drawn on a face of this block by the sign text renderer. Blocks that
-    // return null here never get a label mesh.
     getBlockLabel(world, x, y, z) {
         return null;
     }
@@ -206,7 +192,6 @@ export default class Block {
     static FLIP_V = 2;
     static FLIP_BOTH = 3;
 
-    // Return a bitmask of Block.FLIP_* flags to mirror this face's UVs.
     getFlipForFace(face, data, x, y, z, world) {
         return Block.FLIP_NONE;
     }
@@ -255,16 +240,10 @@ export default class Block {
         return !block.occludesNeighborFace(world, x + face.x, y + face.y, z + face.z, face);
     }
 
-    // Whether this block hides the touching face of the block next to it.
-    // neighborFace is the face of that neighbor pointing into this block.
-    // Direction-aware blocks such as partial snow layers override this.
     occludesNeighborFace(world, x, y, z, neighborFace) {
         return this.occludesNeighborFaces();
     }
 
-    // Sound nearby players should hear when this block is used, or null when
-    // using it is silent. The player who clicked hears it locally; the server
-    // broadcasts the same sound to everyone else.
     getInteractSound(world, x, y, z) {
         return null;
     }
@@ -273,8 +252,6 @@ export default class Block {
         return 0xffffff;
     }
 
-    // When true, the tint from getColor() only goes on the grayscale parts of
-    // the block texture. Colored pixels keep their own color.
     tintExcludesColor() {
         return false;
     }
@@ -287,8 +264,6 @@ export default class Block {
         return this.id;
     }
 
-    // The block picked by creative middle-click. Defaults to this block and
-    // follows pickedItem() overrides (bed head -> bed item, pusher head, etc.).
     getMiddleClick() {
         const picked = this.pickedItem();
         return picked === this.id ? this : Block.getById(picked);
@@ -469,7 +444,6 @@ export default class Block {
         return new MovingObjectPosition(vec36.addVector(x, y, z), face, x, y, z);
     }
 
-    
     isVecInsideYZBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.y >= bounds.minY
@@ -478,7 +452,6 @@ export default class Block {
             && point.z <= bounds.maxZ;
     }
 
-    
     isVecInsideXZBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.x >= bounds.minX
@@ -487,7 +460,6 @@ export default class Block {
             && point.z <= bounds.maxZ;
     }
 
-    
     isVecInsideXYBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.x >= bounds.minX
@@ -500,8 +472,6 @@ export default class Block {
         return false;
     }
 
-    // Click face as a direction number: 0 bottom, 1 top, 2 north, 3 south,
-    // 4 west, 5 east. Accepts a number or an EnumBlockFace.
     static faceDirection(face) {
         if (typeof face === "number") return face;
         if (!face) return 0;
@@ -514,10 +484,6 @@ export default class Block {
         return 0;
     }
 
-    // Collision boxes (in world coordinates) of `block` placed at x,y,z.
-    // They use the placement metadata and the block's own shape, so a slab's
-    // empty half or the gap under a stair does not count. A door bottom also
-    // includes its top half in the cell above.
     static getPlacedCollisionBoxes(world, block, x, y, z, face, yaw = 0, dataOverride = null) {
         if (!block || !world) return [];
 
@@ -553,8 +519,6 @@ export default class Block {
         return boxes;
     }
 
-    // A light view of `world` that shows `cells` instead of the real blocks
-    // there, so a block shape can read the metadata it is about to get.
     static createShapeWorld(world, cells) {
         const getCell = (x, y, z) => cells.get(x + "," + y + "," + z);
         const getBlockAt = (x, y, z) => {
@@ -624,9 +588,6 @@ export default class Block {
         }
     }
 
-    // A plain solid block can carry a signal from a source on one side to a
-    // wire or device on the other side. Wires, devices and non-solid blocks
-    // do not count as conductors.
     static isPowerConductor(block) {
         if (!block) return false;
         if (typeof block.isSolid !== "function" || !block.isSolid()) return false;
@@ -638,9 +599,6 @@ export default class Block {
         return true;
     }
 
-    // Power arriving at a conductor from its other neighbours, so one solid
-    // block lets a signal pass through. The asking cell is skipped to avoid a
-    // block feeding its own power back to itself.
     static getIndirectPower(world, x, y, z, originX, originY, originZ) {
         const offsets = [
             [1, 0, 0, EnumBlockFace.EAST],
@@ -670,8 +628,6 @@ export default class Block {
         return best;
     }
 
-    // Power from the neighbour cell at x,y,z. A plain solid neighbour passes
-    // the strongest power from its other sides through itself.
     static getPowerFromNeighbor(world, x, y, z, neighborFace, originX, originY, originZ) {
         const id = world.getBlockAt(x, y, z);
         if (id === undefined || id === null || id === -1 || id === 0) return 0;

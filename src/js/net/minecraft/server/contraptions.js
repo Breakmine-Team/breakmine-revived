@@ -2,19 +2,12 @@ import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
 import PaintPalette from '../client/world/block/PaintPalette.js';
 
-// Contraptions are simulated by the clients and only reported to the server.
-// The server keeps the latest reported cells and pose, hands them out to players
-// who join later and writes them next to the world so an assembled contraption
-// is still there after a restart. It never runs the physics itself.
 const MAX_CELLS = 256;
 const MAX_COORDINATE = 1000000;
 const SAVE_FILE = 'contraptions.json';
 
 const contraptions = new Map();
 
-// A body deleted a moment ago can still have a report in flight. Storing that
-// report would rebuild it as a ghost nobody simulates, so reports are ignored
-// briefly after the whole list is cleared.
 const REPORT_GRACE_MS = 1000;
 let ignoreReportsUntil = 0;
 
@@ -51,7 +44,6 @@ function sanitizeCells(value) {
             z: z,
             id: id,
             data: Number.isInteger(rawData) ? Math.max(0, Math.min(15, rawData)) : 0,
-            // The palette index the cell was painted with; 0 is unpainted.
             paint: Number.isInteger(rawPaint) && rawPaint > 0 && rawPaint < PaintPalette.size
                 ? rawPaint
                 : 0
@@ -102,8 +94,6 @@ function storeContraption(id, payload, restored = false, owner = null) {
     const state = {
         type: 'contraption:state',
         id: id,
-        // A body saved mid-flight keeps its velocity and keeps falling when it
-        // comes back; a resting one stays where it was.
         asleep: payload.asleep !== false,
         cells: cells,
         center: center,
@@ -111,13 +101,10 @@ function storeContraption(id, payload, restored = false, owner = null) {
         quat: sanitizeQuaternion(payload.quat) || {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
     };
 
-    // A saved body has no client simulating it yet. Whoever edits it takes over.
     if (restored) {
         state.restored = true;
     }
 
-    // Which client currently simulates the body. Only that client can move it,
-    // so a helm on another client has its keys relayed there.
     if (owner !== null && owner !== undefined) {
         state.owner = owner;
     }
@@ -136,10 +123,6 @@ function storeContraption(id, payload, restored = false, owner = null) {
     return state;
 }
 
-// A moving contraption reports only its pose between full updates. The stored
-// state follows along so a player joining mid-drive finds it where it is, and
-// the pose is relayed so every other client moves the body smoothly and can
-// carry a player standing on it.
 function storeContraptionPose(id, payload) {
     const state = typeof id === 'string' ? contraptions.get(id) : undefined;
     if (!state || !payload || typeof payload !== 'object') {
@@ -169,10 +152,6 @@ function storeContraptionPose(id, payload) {
     return {type: 'contraption:pose', id: id, pos: pos, quat: quat};
 }
 
-// The pose of a body, reported by the client that simulates it. The cells are
-// shared between everybody building on the hull, so a full report only moves the
-// body: rewriting the cells from one client's copy is what made a block another
-// player placed disappear as soon as the owner moved the boat.
 function updateContraptionPose(id, payload) {
     const state = typeof id === 'string' ? contraptions.get(id) : undefined;
     if (!state || !payload || typeof payload !== 'object') {
@@ -207,10 +186,6 @@ function updateContraptionPose(id, payload) {
     return state;
 }
 
-// A block placed on or broken out of a hull. The edit is the only thing that
-// changes the cells, so edits from several players add up instead of the last
-// whole-group report wiping the others out. Returns the message to relay, which
-// is the removal once the last cell is gone.
 function applyCellEdits(id, add, remove) {
     const state = typeof id === 'string' ? contraptions.get(id) : undefined;
     if (!state) {
@@ -271,7 +246,6 @@ function applyCellEdits(id, add, remove) {
     return {type: 'contraption:cell', id: id, add: added, remove: removed};
 }
 
-// Restore a contraption from a world save so it can be handed to a client.
 function storeSavedState(value) {
     if (!value || typeof value !== 'object') {
         return null;
@@ -284,8 +258,6 @@ function getContraption(id) {
     return contraptions.get(id) || null;
 }
 
-// Which client simulates the body. A restored contraption has no owner yet; the
-// first client to ask for it gets it, so exactly one client runs its physics.
 function setContraptionOwner(id, owner) {
     const state = typeof id === 'string' ? contraptions.get(id) : undefined;
     if (!state) {
@@ -353,8 +325,6 @@ function saveContraptions(worldDir) {
         const saved = listContraptions().map((state) => {
             const entry = {...state};
             delete entry.restored;
-            // Session ids mean nothing after a restart; the next client to
-            // report the body becomes its owner again.
             delete entry.owner;
             return entry;
         });

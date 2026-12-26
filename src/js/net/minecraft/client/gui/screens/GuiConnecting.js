@@ -76,7 +76,6 @@ export default class GuiConnecting extends GuiScreen {
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
     }
 
-
     onClose() {
         super.onClose();
 

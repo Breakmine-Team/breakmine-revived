@@ -11,10 +11,6 @@ let nextEntityId = 1;
 
 let log = Logger;
 
-
-
-
-
 function getPlayersDir() {
     return path.join(world.getWorldDir(world.getCurrentWorldName()), 'players');
 }
@@ -82,6 +78,9 @@ function resolveDefaultGamemode() {
 }
 
 function isOp(player) {
+    if (player && player.isConsole === true) {
+        return true;
+    }
     const username = String((player && player.username) || '').toLowerCase();
     if (!username) {
         return false;
@@ -101,9 +100,10 @@ function isOp(player) {
     return list.some(name => String(name).toLowerCase() === username);
 }
 
-
-
 function isSuperOp(player) {
+    if (player && player.isConsole === true) {
+        return true;
+    }
     const username = String((player && player.username) || '').toLowerCase();
     if (!username) {
         return false;
@@ -198,6 +198,7 @@ function savePlayerData(player) {
         dimension: player.dimension ?? 0,
         health: player.health,
         cape: player.cape || null,
+        slim: player.slim === true,
         cctvCamera: player.cctvCamera || null,
         inventory: normalizeInventoryState(player.inventory)
     };

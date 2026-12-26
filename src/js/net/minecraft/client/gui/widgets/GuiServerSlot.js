@@ -212,7 +212,6 @@ export default class GuiServerSlot extends GuiButton {
             mouseY >= iconY && mouseY < iconY + iconSize;
     }
 
-    
     getJoinBounds() {
         const size = GuiServerSlot.JOIN_SIZE;
         const offset = Math.floor((GuiServerSlot.ICON_SIZE - size) / 2);
@@ -224,7 +223,6 @@ export default class GuiServerSlot extends GuiButton {
         };
     }
 
-    
     getJoinMask(texture) {
         if (!texture || !texture.width || !texture.height) return null;
 
@@ -257,7 +255,6 @@ export default class GuiServerSlot extends GuiButton {
         }
     }
 
-    
     isMouseOverJoinButton(mouseX, mouseY) {
         const bounds = this.getJoinBounds();
 

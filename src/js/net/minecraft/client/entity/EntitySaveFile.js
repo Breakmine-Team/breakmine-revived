@@ -1,23 +1,9 @@
-// entities.bin layout, little endian:
-//   0  "ENTB"            magic
-//   4  uint32            version
-//   8  uint32            record count
-//   12 fixed-size records:
-//        uint8   type id
-//        float32 x, y, z
-//        float32 yaw
-//        float32 health
-//
-// Only entities that live on the client are stored here; players, dropped
-// items and ragdolls have their own save paths.
+
 const MAGIC = [0x45, 0x4e, 0x54, 0x42];
 const VERSION = 1;
 const HEADER_SIZE = 12;
 const RECORD_SIZE = 21;
 
-// Entity classes are resolved when a file is read rather than imported at the
-// top: spawn egg items already pull the animals out of BlockRegistry, and a
-// static import here would close that cycle from the save path as well.
 const TYPE_LOADERS = new Map([
     [1, () => import('./CowEntity.js')],
     [2, () => import('./PigEntity.js')],
@@ -31,7 +17,6 @@ export function encodeEntityFile(entities) {
     const records = [];
     if (Array.isArray(entities)) {
         for (const entity of entities) {
-            // A cart another player owns is only drawn here, never saved.
             if (!entity || entity.isDead || entity.remote === true) continue;
             const typeId = entity.constructor.SAVE_TYPE_ID;
             if (!TYPE_LOADERS.has(typeId)) continue;

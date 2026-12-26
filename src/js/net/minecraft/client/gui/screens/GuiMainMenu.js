@@ -91,7 +91,7 @@ export default class GuiMainMenu extends GuiScreen {
             realmsButton.drawButton = function(stack, enabled, mouseOver, x, y, width, height) {
                 this.drawRect(stack, x, y, x + width, y + height, "#000000");
                 const gradient = stack.createLinearGradient(x, y + 1, x, y + height - 1);
-                if (mouseOver && false) {  // for later, when I add an actual Realms service.
+                if (mouseOver && false) {  
                     gradient.addColorStop(1, "#6326a8");
                     gradient.addColorStop(0, "#8c4dd4");
                 } else {
@@ -122,7 +122,6 @@ export default class GuiMainMenu extends GuiScreen {
             }));
         }
 
-        // Patchwork's buttons
         const modButtons = this.minecraft.modLoader?.getGuiButtons('main-menu', this) || [];
         this.buttonList.push(...modButtons);
 
@@ -229,7 +228,6 @@ export default class GuiMainMenu extends GuiScreen {
 
         if (strip < width + 8) return null;
 
-        // Centre the whole group (name, preview, Account button) vertically.
         const nameHeight = 12;
         const accountHeight = 24;
         const accountGap = 8;
@@ -308,7 +306,6 @@ export default class GuiMainMenu extends GuiScreen {
         this.playerPreview.draw(stack, x, y, mouseX, mouseY, partialTicks, scale);
     }
 
-    
     async checkForUpdateInBackground() {
         if (window.location.protocol === 'file:') return;
 
@@ -333,7 +330,6 @@ export default class GuiMainMenu extends GuiScreen {
         this.addUpdateButton();
     }
 
-    
     addUpdateButton() {
         if (!this.updateInfo || this.updateButtonAdded) return;
         if (!this.buttonList) return;
@@ -367,16 +363,11 @@ export default class GuiMainMenu extends GuiScreen {
         this.camera.rotation.y = -MathHelper.toRadians(rotationY - 180);
         this.camera.updateProjectionMatrix();
 
-        // The panorama is drawn on the world canvas, which sits behind this
-        // (transparent) GUI canvas. Clear it to an opaque colour first so
-        // nothing the skybox fails to cover can let the last frame of a game
-        // show through behind the menu.
         const renderer = this.minecraft.worldRenderer.webRenderer;
         renderer.setClearColor(0x000000, 1);
         renderer.clear();
         renderer.render(this.scene, this.camera);
         renderer.setClearColor(0x000000, 0);
-
 
         this.drawLogo(stack, x, y, logoWidth, logoHeight);
 
@@ -395,11 +386,6 @@ export default class GuiMainMenu extends GuiScreen {
             this.drawRightString(stack, "Play at breakmine.com!", this.width - 2, 26, 0x00000000, false);
         }
 
-        //const discordText = "Join Discord";
-        //this.discordLinkWidth = this.getStringWidth(stack, discordText) + 4;
-        //const discordMouseOver = mouseX > this.width - 2 - this.discordLinkWidth && mouseY > this.height - 31 && mouseY < this.height - 21;
-        //this.drawRightString(stack, discordText, this.width - 2, this.height - 30, discordMouseOver ? 0x5865F2ff : 0xFFFFFFff);
-
         this.drawRightString(stack, "Built on " + Minecraft.TIMESTAMP, this.width - 2, this.height - 20, 0x00000000, false);
 
         this.drawString(stack, "Breakmine " + Minecraft.VERSION, 2, this.height - 10, 0x00000000, false);
@@ -409,10 +395,6 @@ export default class GuiMainMenu extends GuiScreen {
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
         this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF0000FF : 0x00000000, false);
         
-        // Beta-quality software warning
-        //this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0xFFFFFFff, true);
-        //this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0xFFFFFFff, true);
-
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
 
         this.drawPlayerPreview(stack, mouseX, mouseY, partialTicks);
@@ -430,7 +412,6 @@ export default class GuiMainMenu extends GuiScreen {
     }
 
     drawSplash(stack) {
-        // DON'T TOUCH THIS UNLESS YOU KNOW WHAT YOU ARE DOING!!!!!
         let f = 1.8 - Math.abs(Math.sin((new Date().getTime() % 1000) / 1000.0 * Math.PI * 2.0) * 0.1);
         f = f * 100.0 / (this.getStringWidth(stack, this.splashText) + 32);
 
@@ -452,12 +433,6 @@ export default class GuiMainMenu extends GuiScreen {
 
     mouseClicked(mouseX, mouseY, mouseButton) {
         super.mouseClicked(mouseX, mouseY, mouseButton);
-
-        //let discordMouseOver = mouseX > this.width - 2 - (this.discordLinkWidth || 70) && mouseY > this.height - 31 && mouseY < this.height - 21;
-        //if (discordMouseOver) {
-        //    this.minecraft.window.openUrl("https://discord.gg/JtNgEjx9hC", true);
-        //    return;
-        //}
 
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
         if (mouseOver) {

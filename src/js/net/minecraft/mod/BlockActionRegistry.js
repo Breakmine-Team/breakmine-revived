@@ -1,5 +1,4 @@
 
-
 export const BLOCK_ACTIONS = Object.freeze({
     PLACE: 'place',
     BREAK: 'break',
@@ -72,7 +71,6 @@ export default class BlockActionRegistry {
         return entry;
     }
 
-    
     unregister(action, handle) {
         const normalized = normalizeBlockAction(action);
         if (!normalized) return false;
@@ -130,7 +128,6 @@ export default class BlockActionRegistry {
         return !!normalized && (this.handlers.get(normalized)?.length || 0) > 0;
     }
 
-    
     emit(action, data = {}) {
         const normalized = normalizeBlockAction(action);
         const event = createBlockActionEvent(normalized, data);

@@ -16,8 +16,6 @@ export default class BlockBluestoneDust extends Block {
         this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.isBluestoneDust = true;
 
-        // Subclasses share this propagation code: they only change how far the
-        // charge reaches (wirePowerLoss) and which shape textures they draw.
         this.texturePrefix = 'bluestoneDust';
         this.wirePowerLoss = 1;
     }
@@ -194,7 +192,6 @@ export default class BlockBluestoneDust extends Block {
         this._propagate(world, x, y, z);
     }
 
-    
     _propagate(world, x, y, z) {
         const queue = [[x, y, z]];
         let steps = 0;

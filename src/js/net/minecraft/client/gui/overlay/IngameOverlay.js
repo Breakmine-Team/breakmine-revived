@@ -10,9 +10,8 @@ import PlayerListOverlay from "./PlayerListOverlay.js";
 import Keyboard from "../../../util/Keyboard.js";
 import GuiFunctions from "../screens/GuiFunctions.js";
 
-// Seconds of continuous exposure before the vignette reaches full thickness.
 const RADIATION_VIGNETTE_FULL = 20;
-// Grace period before the first tick of damage, then 1 HP per interval.
+
 const RADIATION_DAMAGE_DELAY = 1.5;
 const RADIATION_DAMAGE_INTERVAL = 2.5;
 const RADIATION_DAMAGE_THRESHOLD = 0.5;
@@ -134,8 +133,6 @@ export default class IngameOverlay extends Gui {
             stack.drawImage(this.window.canvasDebug, 0, 0);
         }
 
-        // Tab rotates a contraption the physics wand is carrying, so the player
-        // list stays out of the way while one is in the air.
         if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList)
             && !this.minecraft.isSingleplayer() && this.minecraft.heldContraption == null) {
             this.playerListOverlay.renderPlayerList(stack, this.window.width);
@@ -171,8 +168,6 @@ export default class IngameOverlay extends Gui {
             this.buildUraniumStatic();
         }
 
-        // Draw in device pixels so the grain is one texture pixel per screen pixel
-        // instead of being stretched by the GUI scale factor.
         stack.save();
         stack.setTransform(1, 0, 0, 1, 0, 0);
         stack.globalAlpha = Math.min(0.9, this.uraniumStaticIntensity * 0.9);
@@ -181,8 +176,6 @@ export default class IngameOverlay extends Gui {
 
         stack.globalAlpha = 1;
 
-        // Cool blue vignette; the clear centre shrinks as the source gets closer
-        // and keeps closing in the longer a survivor stays exposed.
         const width = stack.canvas.width;
         const height = stack.canvas.height;
         const exposure = Math.min(1, this.radiationExposure / RADIATION_VIGNETTE_FULL);
@@ -220,8 +213,6 @@ export default class IngameOverlay extends Gui {
                     const block = Block.getById(world.getBlockAt(playerX + dx, playerY + dy, playerZ + dz));
                     if (!block || block.isUranium !== true) continue;
 
-                    // Blocks declare their own strength; ore and raw uranium are
-                    // hot enough to saturate the effect well inside the radius.
                     const strength = typeof block.radioactivity === "number" ? block.radioactivity : 1;
                     const falloff = 1 - Math.sqrt(distSq) / radius;
                     intensity = Math.max(intensity, strength * falloff);
@@ -232,8 +223,6 @@ export default class IngameOverlay extends Gui {
         return Math.min(1, intensity);
     }
 
-    // Survival-only radiation sickness: the longer the player stays inside a
-    // strong field the thicker the vignette gets, and health drains until death.
     tickRadiation() {
         const now = performance.now();
         const dt = this.radiationLastUpdateAt === 0
@@ -276,7 +265,6 @@ export default class IngameOverlay extends Gui {
         const context = canvas.getContext('2d');
         const image = context.createImageData(canvas.width, canvas.height);
         const data = image.data;
-        // Denser grain the closer the player is to a source.
         const density = 0.12 + this.uraniumStaticIntensity * 0.25;
 
         for (let i = 0; i < data.length; i += 4) {
@@ -346,7 +334,6 @@ export default class IngameOverlay extends Gui {
         this.drawSprite(stack, this.textureCrosshair, 0, 0, 15, 15, x - size / 2, y - size / 2, size, size, 0.6);
     }
 
-    
     renderShaftRpm(stack, partialTicks) {
         const world = this.minecraft.world;
         const player = this.minecraft.player;
@@ -357,10 +344,6 @@ export default class IngameOverlay extends Gui {
 
         const field = hit.offGridField || (hit.fieldCell ? world.offGridField : null);
 
-        // A cell inside a contraption or bearing lives in the field's own block
-        // coordinates. Reading its data and shaft network from the real world
-        // asked about whatever block happened to sit there, so a shaft or cog on
-        // a physics body showed nothing like the speed it was really turning at.
         const queryWorld = field
             ? ((typeof field.createLocalWorld === 'function' ? field.createLocalWorld() : field) || field)
             : world;
@@ -385,7 +368,6 @@ export default class IngameOverlay extends Gui {
         this.renderRpmTooltip(stack, `${Math.round(Number(rpm))} RPM`);
     }
 
-    
     renderRpmTooltip(stack, text) {
         const padding = 2;
         const k = 8;

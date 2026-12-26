@@ -1,12 +1,8 @@
 import BoundingBox from "../../../../util/BoundingBox.js";
 
-// Bread and cheese blocks can be sliced 8 times. Each slice removes 2 pixels
-// from the side that was cut, so the shape shrinks from that side only.
 export const SLICE_COUNT = 8;
 export const SLICE_THICKNESS = 2 / 16;
 
-// Direction numbers match Block.faceDirection:
-// 0 bottom, 1 top, 2 north, 3 south, 4 west, 5 east.
 export function faceToDirection(face) {
     if (typeof face === 'number') {
         return face >= 0 && face <= 5 ? face : 2;
@@ -43,8 +39,6 @@ export function getSliceCuts(world, x, y, z) {
             cuts[i] = Math.max(0, entity.cuts[i] | 0);
             sum += cuts[i];
         }
-        // Other players receive only the total cut count from the server.
-        // Put any cuts they do not know about on the north side.
         while (sum < total) {
             cuts[2]++;
             sum++;

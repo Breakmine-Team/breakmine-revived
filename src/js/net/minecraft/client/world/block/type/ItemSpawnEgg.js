@@ -1,9 +1,6 @@
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Item from "../Item.js";
 
-// Spawn eggs all use the one generic egg sprite; each mob tints it with its own
-// colour through getColor(), the same multiply tint blocks use. No per-mob egg
-// textures are needed.
 export default class ItemSpawnEgg extends Item {
 
     constructor(id, entityName, tint) {
@@ -22,7 +19,6 @@ export default class ItemSpawnEgg extends Item {
         return this.tint;
     }
 
-    // Subclasses return the mob this egg spawns at the given position.
     createEntity(minecraft, world, x, y, z) {
         return null;
     }

@@ -7,8 +7,6 @@ const CENTRE = 0.5;
 const SPLIT_X = 8;
 const EDGE_EPSILON = 1e-6;
 
-// How far the sloped side panels are pulled back from an end that has no
-// barrier attached to it.
 const RECESS_PX = 0.1 / PIXEL;
 
 const FACING_NORTH = 2;
@@ -23,16 +21,10 @@ const MODEL = [
     {box: [0, 4, 9, 16, 11, 12], tilt: -17.5, pivot: [0, 4, 12]}
 ];
 
-// The model is cut in half down its middle. The two halves reach the cell
-// edges on their own, so a straight run needs nothing else.
 const SPLIT = MODEL.map((entry) => [splitEntry(entry, false, false), splitEntry(entry, true, false)]);
 
-// Which way the model's -x end points once the block is turned to face a given
-// direction, one entry per quarter turn.
 const END_STEPS = [[-1, 0], [0, 1], [1, 0], [0, -1]];
 
-// Sides an arm can reach out to, in quarter turns of that front half: 0 leaves
-// it west, 1 turns it south, 2 east and 3 north.
 const ARMS = [
     {dx: 0, dz: -1, quarters: 3},
     {dx: 0, dz: 1, quarters: 1},
@@ -46,7 +38,6 @@ function splitEntry(entry, second, recess) {
     let minX = second ? Math.max(x0, SPLIT_X) : x0;
     let maxX = second ? x1 : Math.min(x1, SPLIT_X);
 
-    // Only the sloped panels are recessed; the flat boxes make up the ends.
     if (recess && entry.tilt) {
         if (second) {
             maxX -= RECESS_PX;
@@ -80,30 +71,8 @@ function bodyEntries(recessStart, recessEnd, keepStart, keepEnd) {
     return entries;
 }
 
-// The arm is an unrecessed front half: its outer end meets the barrier it is
-// reaching towards.
 const ARM_ENTRIES = SPLIT.map((halves) => halves[0]);
 
-/**
- * A New Jersey style concrete barrier: a flared base, an upright post on top of
- * it and the two sloped faces that join the flare to the post.
- *
- * The shapes are the Blockbench model as it was drawn, facing north, in model
- * pixels. The two sloped faces keep the model's 17.5 degree tilt, which they
- * carry as their own part rotation so the boxes themselves stay boxes.
- *
- * Placement turns the whole set in quarter turns rather than rotating it at
- * draw time, so the boxes stay axis aligned and the shape the player sees is
- * also the shape they can hit and stand against, whichever way it faces.
- *
- * The model is split down its middle into two halves. A block on its own draws
- * both of them, which is the same barrier it always was. A barrier that meets
- * another one side on -- across its run rather than along it -- also draws that
- * half turned a quarter turn into that side, so the two runs join up instead of
- * ending in mid air. An arm only fills the strip between the cell edge and this
- * block's own surface: each of its boxes stops where the box it grows out of
- * begins, so the arm never draws a second skin over the barrier itself.
- */
 export default class BlockConcreteBarrier extends Block {
 
     static TEXTURE = 'pavement_light';
@@ -139,8 +108,6 @@ export default class BlockConcreteBarrier extends Block {
         return false;
     }
 
-    // The model is drawn facing north, so every other facing is a quarter turn
-    // away from it: east is three quarters, south is halfway, west is one.
     static getQuarters(facing) {
         switch (facing) {
             case FACING_EAST:
@@ -154,7 +121,6 @@ export default class BlockConcreteBarrier extends Block {
         }
     }
 
-    // North and south barriers run along x, east and west ones along z.
     static runsAlongX(facing) {
         return facing !== FACING_EAST && facing !== FACING_WEST;
     }
@@ -176,8 +142,6 @@ export default class BlockConcreteBarrier extends Block {
         ];
     }
 
-    // A tilt about the model's x axis becomes a tilt about z once the block is
-    // turned onto its side, and the sign follows the turn.
     static turnTilt(tilt, quarters) {
         switch (((quarters % 4) + 4) % 4) {
             case 1:
@@ -230,8 +194,6 @@ export default class BlockConcreteBarrier extends Block {
         return Block.getById(world.getBlockAt(x, y, z)) instanceof BlockConcreteBarrier;
     }
 
-    // The model's -x end and +x end point at these cells once it is turned; an
-    // end with no barrier in it is an open end and gets the recess.
     static openEnds(world, x, y, z, quarters) {
         const [stepX, stepZ] = END_STEPS[quarters];
 
@@ -241,8 +203,6 @@ export default class BlockConcreteBarrier extends Block {
         };
     }
 
-    // The face of a box turned the block's own way that an arm running in the
-    // given direction has to stop at.
     static nearFace(arm, box) {
         if (arm.dz < 0) {
             return box.minZ;
@@ -253,8 +213,6 @@ export default class BlockConcreteBarrier extends Block {
         return arm.dx < 0 ? box.minX : box.maxX;
     }
 
-    // An arm runs along one axis only: it is cut back to the surface of the
-    // barrier it grows out of, so it fills the gap to that surface and no more.
     static clipArm(bbox, limit, arm) {
         if (arm.dz < 0) {
             bbox.maxZ = Math.min(bbox.maxZ, limit);
@@ -278,10 +236,6 @@ export default class BlockConcreteBarrier extends Block {
         return ARMS.filter((arm) => BlockConcreteBarrier.isBarrierAt(world, x + arm.dx, y, z + arm.dz));
     }
 
-    // A barrier with one neighbour, that neighbour turned across it, and
-    // nothing else hanging off either of them, is a corner and not a junction:
-    // the two keep one half each so they turn into each other at right angles
-    // instead of crossing.
     static cornerArm(world, x, y, z, facing) {
         const arms = BlockConcreteBarrier.neighbourArms(world, x, y, z);
         if (arms.length !== 1) {
@@ -297,7 +251,6 @@ export default class BlockConcreteBarrier extends Block {
             return null;
         }
 
-        // Our own block is the neighbour's only neighbour too.
         if (BlockConcreteBarrier.neighbourArms(world, nx, y, nz).length !== 1) {
             return null;
         }
@@ -336,8 +289,6 @@ export default class BlockConcreteBarrier extends Block {
         const open = BlockConcreteBarrier.openEnds(world, x, y, z, quarters);
         const corner = BlockConcreteBarrier.cornerArm(world, x, y, z, facing);
 
-        // Both halves make a full block. At a corner only the half that turns
-        // towards the other run is kept.
         let keepStart = true;
         let keepEnd = true;
         if (corner !== null) {
@@ -361,8 +312,6 @@ export default class BlockConcreteBarrier extends Block {
         }
 
         for (const arm of ARMS) {
-            // A side along our own run already meets the next barrier exactly,
-            // so only the two sides across the run can need an arm.
             if ((arm.dx !== 0) === runAlongX) {
                 continue;
             }
@@ -375,14 +324,10 @@ export default class BlockConcreteBarrier extends Block {
             }
 
             const neighbourFacing = (world.getBlockDataAt(nx, y, nz) | 0);
-            // Two parallel runs are separate barriers, not a junction.
             if (BlockConcreteBarrier.runsAlongX(neighbourFacing) === runAlongX) {
                 continue;
             }
 
-            // The flat boxes each stop at the same box of the barrier, while
-            // both sloped panels stop at whichever of its panels reaches out
-            // furthest, so neither panel is drawn over its neighbours.
             const flatLimits = MODEL.map((entry) => BlockConcreteBarrier.nearFace(arm, BlockConcreteBarrier.orientBox(entry, quarters)));
             const panelLimits = [flatLimits[2], flatLimits[3]];
             const panelLimit = arm.dz < 0 || arm.dx < 0
@@ -395,8 +340,6 @@ export default class BlockConcreteBarrier extends Block {
                 const bbox = BlockConcreteBarrier.orientBox(entry, arm.quarters);
                 const limit = entry.tilt ? panelLimit : flatLimits[i];
 
-                // Nothing left of the arm means this block already fills the
-                // cell right up to that side.
                 if (!BlockConcreteBarrier.clipArm(bbox, limit, arm)) {
                     continue;
                 }
@@ -404,8 +347,6 @@ export default class BlockConcreteBarrier extends Block {
                 armParts.push(bbox);
             }
 
-            // An empty arm means this block already fills the cell right up to
-            // that side, so the two runs need nothing more between them.
             for (const bbox of armParts) {
                 parts.push(["block", this.id, bbox]);
             }

@@ -5,9 +5,6 @@ import GuiWorldSlotContainer from "../widgets/GuiWorldSlotContainer.js";
 import GuiModBrowserSlot from "../widgets/GuiModBrowserSlot.js";
 import GuiYesNo from "./GuiYesNo.js";
 
-
-
-
 const MODS_SITE = "https://mods.breakmine.com";
 const SEARCH_TIMEOUT_MS = 15000;
 const DOWNLOAD_TIMEOUT_MS = 60000;
@@ -45,7 +42,6 @@ export default class GuiModBrowser extends GuiScreen {
         this._downloadController = null;
     }
 
-
     setSelectedWorld(index) {
         this.selectedIndex = index;
         this.statusMessage = "";
@@ -76,7 +72,6 @@ export default class GuiModBrowser extends GuiScreen {
             )
         );
     }
-
 
     async init() {
         super.init();
@@ -167,7 +162,6 @@ export default class GuiModBrowser extends GuiScreen {
         }
     }
 
-
     normalizeName(name) {
         return String(name ?? '').trim().toLowerCase();
     }
@@ -257,7 +251,6 @@ export default class GuiModBrowser extends GuiScreen {
             }
         }
     }
-
 
     downloadUrlFor(mod) {
         const raw = typeof mod.download_url === "string" ? mod.download_url : "";
@@ -410,7 +403,6 @@ export default class GuiModBrowser extends GuiScreen {
         this.buttonInstall.string = this.installingModId !== null ? "Installing..." : "Install";
     }
 
-
     drawInfoPane(stack) {
         const left = this.paneX;
         const right = this.paneRight;
@@ -552,8 +544,6 @@ export default class GuiModBrowser extends GuiScreen {
         }
     }
 
-
-    
     wrapText(stack, text, maxWidth) {
         const lines = [];
 
@@ -590,7 +580,6 @@ export default class GuiModBrowser extends GuiScreen {
         }
         return result + '\u2026';
     }
-
 
     mouseClicked(mouseX, mouseY, mouseButton) {
         if (this.modListContainer) {

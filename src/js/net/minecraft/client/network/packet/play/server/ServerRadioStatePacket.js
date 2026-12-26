@@ -4,9 +4,6 @@ import {
     RADIO_SOURCE_BLOCK
 } from "../../../../../util/RadioConstants.js";
 
-// Tells clients that a radio was tuned to a station (empty station = off).
-// Portable radios are identified by the player entity carrying them, placed
-// radios by their block position.
 export default class ServerRadioStatePacket extends Packet {
 
     constructor() {

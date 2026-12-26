@@ -6,17 +6,12 @@ import config from './config.js';
 
 const log = Logger;
 
-
-
 const BINARY_EXTENSIONS = new Set([
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp',
     '.ogg', '.wav', '.mp3'
 ]);
 
 let cache = null;
-
-
-
 
 let injectedMods = [];
 let injectedGeneration = 0;

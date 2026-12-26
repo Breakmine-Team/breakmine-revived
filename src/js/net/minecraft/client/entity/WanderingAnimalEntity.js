@@ -4,15 +4,11 @@ import Block from '../world/block/Block.js';
 import { BlockRegistry } from '../world/block/BlockRegistry.js';
 import BoundingBox from '../../util/BoundingBox.js';
 
-// An animal that wanders by picking a random spot nearby, planning a path over
-// the block grid with A*, then walking the waypoints. The grid is small (the
-// search is capped), so several animals can be around without costing much.
 export default class WanderingAnimalEntity extends EntityLiving {
 
     static WANDER_RADIUS = 8;
     static MAX_PATH_NODES = 600;
 
-    // Marks passive animals for the natural spawner's population count.
     static IS_ANIMAL = true;
 
     constructor(minecraft, world, id, x, y, z, width, height, health) {
@@ -91,8 +87,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         }
     }
 
-    // Called when the animal is attacked: it runs away from the attacker for
-    // a few seconds before wandering again.
     startFlee(fromX, fromZ) {
         if (Number.isFinite(fromX) && Number.isFinite(fromZ)) {
             this.fleeFromX = fromX;
@@ -130,7 +124,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         this.lastProgressZ = this.z;
     }
 
-    // Picks a standable spot farther away from the attacker.
     pickFleeTarget() {
         let dx = this.x - this.fleeFromX;
         let dz = this.z - this.fleeFromZ;
@@ -217,8 +210,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         let dx = waypoint.x + 0.5 - this.x;
         let dz = waypoint.z + 0.5 - this.z;
 
-        // Reaching a waypoint is tested on the horizontal plane; the vertical
-        // axis is handled by walking off edges and jumping up steps.
         if (dx * dx + dz * dz < 0.16) {
             this.pathIndex++;
             if (this.pathIndex >= this.path.length) {
@@ -239,7 +230,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         this.jumping = this.onGround && target.y > groundY;
 
         if (this.collision && this.onGround && !this.jumping) {
-            // A lip in the way (a slab, a one-block rise) is hopped over.
             this.jumping = true;
         }
 
@@ -257,8 +247,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         const dy = this.y - this.lastProgressY;
         const dz = this.z - this.lastProgressZ;
 
-        // Twenty ticks without moving means the waypoint cannot be reached
-        // (a wall, a fence, a hole). Give up on this spot and pick another.
         if (dx * dx + dy * dy + dz * dz < 0.09) {
             this.finishWander();
             this.aiCooldown = 20 + Math.floor(Math.random() * 40);
@@ -327,9 +315,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         return null;
     }
 
-    // A* over standable block cells. Moves are cardinal or diagonal, and a
-    // one-block rise is allowed (the walker jumps it); drops go down at most
-    // three blocks.
     findPath(target) {
         const startX = Math.floor(this.x);
         const startY = Math.floor(this.y + 0.05);
@@ -375,8 +360,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
             for (const [dx, dz] of directions) {
                 const diagonal = dx !== 0 && dz !== 0;
 
-                // Diagonals only run on one level, and only when neither
-                // adjacent side cell is blocked (no corner cutting).
                 const steps = diagonal ? [0] : [0, 1, -1];
 
                 for (const dy of steps) {
@@ -434,7 +417,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
 
         path.reverse();
 
-        // The first cell is where the animal already stands.
         if (path.length > 1) {
             path.shift();
         }
@@ -534,7 +516,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         }
     }
 
-    // Animals bob at the surface instead of walking the lake bed.
     travelInWater(forward, vertical, strafe) {
         this.moveRelative(forward, vertical, strafe, 0.02);
 
@@ -575,7 +556,6 @@ export default class WanderingAnimalEntity extends EntityLiving {
         this.startFlee(sourceX, sourceZ);
     }
 
-    // Subclasses spawn their drops here.
     dropLoot() {
     }
 

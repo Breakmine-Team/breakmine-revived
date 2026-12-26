@@ -73,8 +73,6 @@ export default class PlayerListOverlay extends Gui {
 
         let backgroundWidth = columnWidth * columns + (columns - 1) * 5;
 
-        
-
         this.drawRect(
             stack,
             Math.floor(screenWidth / 2) - Math.floor(backgroundWidth / 2) - 1,
@@ -146,7 +144,6 @@ export default class PlayerListOverlay extends Gui {
             i++;
         }
 
-        
     }
 
     getPing(ping) {

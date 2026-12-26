@@ -6,7 +6,7 @@ import BobWorldGenerator from '../client/world/generator/BobWorldGenerator.js';
 import IslandsWorldGenerator from '../client/world/generator/IslandsWorldGenerator.js';
 import {
     generateBaseBlocks as generateSharedBaseBlocks,
-    generateColumnBlocks as generateSharedColumnBlocks,
+    generateColumnData as generateSharedColumnData,
     flatBlockId
 } from '../client/world/generator/ColumnGenerator.js';
 import Primer from '../client/world/generator/Primer.js';
@@ -53,8 +53,6 @@ function seedToLong(seedText) {
 
 let resolvedSeedText = null;
 
-// An empty seed means "random", but it has to stay the same for every chunk
-// and for the clients that generate the world themselves, so resolve it once.
 function getWorldSeedText() {
     const raw = String(config.seed ?? '');
     if (raw.length > 0) {
@@ -102,9 +100,6 @@ function getGenerator(worldType = getWorldType()) {
     return cachedGenerator;
 }
 
-
-
-
 class ServerChunk {
     constructor() {
         this.blocks = new Uint16Array(16 * 256 * 16);
@@ -118,8 +113,6 @@ class ServerChunk {
         this.blocks[(y << 8) | (z << 4) | x] = typeId;
     }
 }
-
-
 
 const baseCache = new Map();
 const BASE_CACHE_MAX = 256;
@@ -143,38 +136,38 @@ function getBaseBlocks(chunkX, chunkZ, worldType = getWorldType()) {
 const blockCache = new Map();
 const BLOCK_CACHE_MAX = 64;
 
-function getColumnBlocks(chunkX, chunkZ, worldType = getWorldType()) {
+function getColumnEntry(chunkX, chunkZ, worldType = getWorldType()) {
     if (worldType === 'flat') return null;
 
     const key = getGeneratorKey(worldType) + ':' + chunkX + ',' + chunkZ;
-    let blocks = blockCache.get(key);
-    if (blocks) return blocks;
+    let entry = blockCache.get(key);
+    if (entry) return entry;
 
-    blocks = generateSharedColumnBlocks(worldType, getWorldSeedText(), chunkX, chunkZ);
-    if (!blocks) return null;
+    entry = generateSharedColumnData(worldType, getWorldSeedText(), chunkX, chunkZ);
+    if (!entry) return null;
 
-    blockCache.set(key, blocks);
+    blockCache.set(key, entry);
     if (blockCache.size > BLOCK_CACHE_MAX) {
         const oldestKey = blockCache.keys().next().value;
         blockCache.delete(oldestKey);
     }
-    return blocks;
+    return entry;
 }
 
+function getColumnBlocks(chunkX, chunkZ, worldType = getWorldType()) {
+    const entry = getColumnEntry(chunkX, chunkZ, worldType);
+    return entry ? entry.blocks : null;
+}
 
-
-
-
-
-
-
-
-
-
+function getColumnData(chunkX, chunkZ, worldType = getWorldType()) {
+    const entry = getColumnEntry(chunkX, chunkZ, worldType);
+    return entry ? entry.blocksData : null;
+}
 
 function generateChunkColumn(chunkX, chunkZ, subChunks, worldType = getWorldType()) {
     const buffer = Buffer.alloc(SECTION_SIZE * SECTION_COUNT + 256);
     const column = getColumnBlocks(chunkX, chunkZ, worldType);
+    const columnData = getColumnData(chunkX, chunkZ, worldType);
 
     for (let sectionIndexY = 0; sectionIndexY < SECTION_COUNT; sectionIndexY++) {
         const sectionOffset = sectionIndexY * SECTION_SIZE;
@@ -193,7 +186,8 @@ function generateChunkColumn(chunkX, chunkZ, subChunks, worldType = getWorldType
                         const blockIndex = yBase | zBase | x;
                         const localIndex = (y << 8) | zBase | x;
                         const id = column ? column[blockIndex] : flatBlockId(worldY);
-                        buffer.writeUInt16LE(id << 4, sectionOffset + localIndex * 2);
+                        const meta = columnData ? (columnData[blockIndex] & 15) : 0;
+                        buffer.writeUInt16LE(((id << 4) | meta) & 0xFFFF, sectionOffset + localIndex * 2);
                     }
                 }
             }
@@ -209,9 +203,6 @@ function generateChunkColumn(chunkX, chunkZ, subChunks, worldType = getWorldType
     return buffer;
 }
 
-
-
-
 function getBaseBlockAt(x, y, z, worldType = getWorldType()) {
     const cx = Math.floor(x / 16);
     const cz = Math.floor(z / 16);
@@ -222,9 +213,6 @@ function getBaseBlockAt(x, y, z, worldType = getWorldType()) {
     return blocks[((y & 255) << 8) | ((z & 15) << 4) | (x & 15)];
 }
 
-
-
-
 function getGeneratedColumn(chunkX, chunkZ, worldType = getWorldType()) {
     return getColumnBlocks(chunkX, chunkZ, worldType);
 }
@@ -233,18 +221,11 @@ function getFlatBlockId(worldY) {
     return flatBlockId(worldY);
 }
 
-
-
 const NON_SURFACE_IDS = new Set([17, 18]); 
-
-
 
 const LIQUID_IDS = new Set([9, 55]); 
 
-
-
 const SPAWN_SEARCH_RADII = [16, 32, 64, 96];
-
 
 function getSurfaceTop(x, z, blocks, worldType = getWorldType()) {
     const lx = x & 15;
@@ -265,7 +246,6 @@ function getColumnBlock(blocks, x, y, z) {
     return blocks[(y << 8) | ((z & 15) << 4) | (x & 15)];
 }
 
-
 function getSpawnTop(blocks, x, z, requireDry = true, worldType = getWorldType()) {
     const top = getSurfaceTop(x, z, blocks, worldType);
     if (top <= 1 || top + 2 >= 256) return -1;
@@ -278,12 +258,6 @@ function getSpawnTop(blocks, x, z, requireDry = true, worldType = getWorldType()
 
     return top;
 }
-
-
-
-
-
-
 
 function findSpawnInRadius(radius, getBlocks, requireDry, worldType = getWorldType()) {
     let best = null;
@@ -318,10 +292,6 @@ function findSpawnInRadius(radius, getBlocks, requireDry, worldType = getWorldTy
     return best;
 }
 
-
-
-
-
 const probeCache = new Map();
 const PROBE_CACHE_MAX = 256;
 
@@ -352,9 +322,6 @@ function getProbeBlocks(chunkX, chunkZ, worldType = getWorldType()) {
 
     return chunk.blocks;
 }
-
-
-
 
 function confirmSpawn(candidate, worldType = getWorldType()) {
     const chunkX = Math.floor(candidate.x / 16);

@@ -7,9 +7,6 @@ const COLUMNS = 5;
 const SWATCH_SIZE = 30;
 const SWATCH_GAP = 6;
 
-// Swatch grid for the paint brush. Clicking a swatch sets the color the brush
-// paints with; hovering one names it. Every swatch is a plain rectangle rather
-// than a button so the chosen color can be outlined exactly.
 export default class GuiColorPicker extends GuiScreen {
 
     constructor(brush) {
@@ -27,8 +24,6 @@ export default class GuiColorPicker extends GuiScreen {
         this.gridHeight = rows * SWATCH_SIZE + (rows - 1) * SWATCH_GAP;
 
         this.gridX = Math.floor((this.width - this.gridWidth) / 2);
-        // Slightly above center, so the title fits above the grid and the
-        // selected label and Done button fit below it.
         this.gridY = Math.max(40, Math.floor((this.height - this.gridHeight) / 2) - 12);
 
         const buttonY = Math.min(this.gridY + this.gridHeight + 30, this.height - 28);
@@ -77,9 +72,6 @@ export default class GuiColorPicker extends GuiScreen {
         return -1;
     }
 
-    // A frame of exactly `thickness` pixels around the outside of a swatch. It
-    // is built from filled rects because a stroke is centered on its path,
-    // which left the right and bottom edges a pixel inside the box.
     drawSwatchOutline(stack, rect, thickness, color, alpha = 1) {
         const left = rect.x - thickness;
         const top = rect.y - thickness;
@@ -140,8 +132,6 @@ export default class GuiColorPicker extends GuiScreen {
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
-    // The wheel steps through the grid, matching the shortcut the brush has
-    // while it is held.
     onScroll(mouseX, mouseY, amount) {
         if (!amount) {
             return;

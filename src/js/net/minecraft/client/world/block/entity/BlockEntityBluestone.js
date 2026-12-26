@@ -10,13 +10,11 @@ export default class BlockEntityBluestone extends BlockEntity {
         this.data = 0;
     }
 
-    
     readFromBlockData(data) {
         this.data = data | 0;
         return this;
     }
 
-    
     getBlockData() {
         return this.data;
     }
@@ -31,7 +29,6 @@ export default class BlockEntityBluestone extends BlockEntity {
         this.data = tag.getValue("data", this.data) | 0;
     }
 
-    
     applyToChunk(chunk) {
         if (!chunk) return;
         chunk.setBlockDataAt(this.x & 15, this.y, this.z & 15, this.data);

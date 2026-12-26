@@ -133,9 +133,6 @@ export default class ChunkProviderGenerateWorker extends ChunkProvider {
     requestChunksInRadius(centerX, centerZ, radius) {
         if (!this.worker || this._gameplayBatchInFlight) return;
 
-        // Section meshing waits for the four horizontal neighbour chunks, so
-        // load one extra ring beyond the rendered area. Without it the outer
-        // ring of visible chunks never becomes ready to mesh.
         const loadRadius = radius + 1;
 
         const needed = [];

@@ -1,9 +1,6 @@
-// A rope joins two block faces. The connection is stored as the two block
-// positions and the face each end is tied to, so every client can rebuild the
-// same hanging line without sending geometry over the network.
+
 export default class Rope {
 
-    // Three block pixels across, the way items and blocks are measured.
     static THICKNESS = 3 / 16;
 
     static MAX_LENGTH = 64;
@@ -12,8 +9,6 @@ export default class Rope {
     static MAX_WORLD_Y = 255;
     static MAX_DIMENSION = 255;
 
-    // Face numbers match Minecraft.getFaceValue: 0 bottom, 1 top, 2 north,
-    // 3 south, 4 west, 5 east.
     static FACE_OFFSETS = [
         { x: 0, y: -0.5, z: 0 },
         { x: 0, y: 0.5, z: 0 },
@@ -94,7 +89,6 @@ export default class Rope {
             return null;
         }
 
-        // A rope must span two blocks, not loop back to another face of one.
         if (x1 === x2 && y1 === y2 && z1 === z2) {
             return null;
         }
@@ -109,9 +103,6 @@ export default class Rope {
         return rope;
     }
 
-    // The points a line renderer should draw. The straight line between the
-    // anchors is lowered by a parabola, so a rope between different heights
-    // still slopes while it sags below the chord.
     static points(rope, steps = null) {
         const start = Rope.attachment(rope, 1);
         const end = Rope.attachment(rope, 2);

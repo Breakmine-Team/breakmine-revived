@@ -1,9 +1,5 @@
 import { BlockRegistry } from "./world/block/BlockRegistry.js";
 
-
-
-
-
 export default class CctvManager {
 
     constructor(minecraft) {

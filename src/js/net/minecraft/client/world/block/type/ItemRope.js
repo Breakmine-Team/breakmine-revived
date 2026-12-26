@@ -2,9 +2,6 @@ import Item from "../Item.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Rope from "../../../../util/Rope.js";
 
-// A rope is an item, not a block. The first use marks a block face; the second
-// ties a cord between that face and the new one. The connection is stored by
-// the world/server, so it survives restarts and every player sees the same line.
 export default class ItemRope extends Item {
 
     static TEXTURE = 'lead';
@@ -26,8 +23,6 @@ export default class ItemRope extends Item {
             return;
         }
 
-        // A contraption cell is not a world block, so it has no stable position
-        // to tie a world rope to.
         if (world.isFieldLocalWorld) {
             return;
         }
@@ -39,8 +34,6 @@ export default class ItemRope extends Item {
             return;
         }
 
-        // The click arrives at the cell in front of the face, so step back onto
-        // the block that was actually hit.
         const targetX = x - (hitFace.x || 0);
         const targetY = y - (hitFace.y || 0);
         const targetZ = z - (hitFace.z || 0);
@@ -50,8 +43,6 @@ export default class ItemRope extends Item {
 
         const dimension = world.dimension ?? 0;
 
-        // Sneaking cuts the ropes tied here, which is the only way to undo a
-        // connection without editing the world file.
         const sneaking = typeof player.isSneaking === 'function'
             ? player.isSneaking()
             : !!player.isSneaking;
@@ -106,8 +97,6 @@ export default class ItemRope extends Item {
             return;
         }
 
-        // Show it immediately, then let the authoritative server add its copy
-        // and send the result to everyone else.
         world.addRope(rope);
         if (controller && typeof controller.sendJson === 'function') {
             controller.sendJson({ type: 'rope:add', rope });

@@ -15,7 +15,6 @@ export default class TeleportCommand extends Command {
         let positionArgs = args;
 
         if (args.length === 4) {
-            // Accept both "/tp <player> <x> <y> <z>" and "/tp <x> <y> <z> <player>".
             if (this.isPosition(args.slice(0, 3)) && !this.isCoordinate(args[3])) {
                 positionArgs = args.slice(0, 3);
                 targetName = args[3];
@@ -33,7 +32,6 @@ export default class TeleportCommand extends Command {
             return true;
         }
 
-        // Relative coordinates are relative to whoever ran the command.
         const origin = minecraft.player;
         const x = this.parseCoordinate(positionArgs[0], origin.x);
         const y = this.parseCoordinate(positionArgs[1], origin.y);

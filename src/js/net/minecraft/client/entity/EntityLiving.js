@@ -257,8 +257,6 @@ export default class EntityLiving extends Entity {
         return false;
     }
 
-    // Sword blocking halves blockable damage (pre-1.9), after the armor check.
-    // Fall damage is not blockable.
     applyArmorReduction(amount, blockable = true) {
         if (blockable && this.isBlocking()) {
             amount *= 0.5;
@@ -273,8 +271,6 @@ export default class EntityLiving extends Entity {
         return amount * (1 - points / 25);
     }
 
-    // Shove this entity away from the point (fromX, fromZ). The engine moves
-    // bodies by negative horizontal motion, so the push is subtracted.
     applyKnockback(fromX, fromZ, strength = 0.4) {
         if (!Number.isFinite(fromX) || !Number.isFinite(fromZ)) {
             return;

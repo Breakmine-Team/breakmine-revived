@@ -43,7 +43,6 @@ export default class CommandHandler {
         this.commands.push(new OffGridClearShortcutCommand());
     }
 
-    
     registerCommand(descriptor) {
         return CommandRegistry.register(descriptor);
     }
@@ -52,12 +51,10 @@ export default class CommandHandler {
         return CommandRegistry.unregister(name);
     }
 
-    
     getCommands() {
         return [...this.commands, ...CommandRegistry.getAll()];
     }
 
-    
     hasCommand(name) {
         const key = typeof name === 'string' ? name.toLowerCase() : '';
         return this.commands.some(command => command.command === key) || CommandRegistry.has(key);

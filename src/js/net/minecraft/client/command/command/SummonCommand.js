@@ -91,8 +91,6 @@ export default class SummonCommand extends Command {
             if (minecraft.broadcastEntitySpawn) {
                 minecraft.broadcastEntitySpawn(entity);
             } else if (minecraft.world && typeof minecraft.world.addEntity === 'function') {
-                // Singleplayer has no server to relay the spawn, so the local
-                // world is given the entity directly.
                 let spawned = null;
                 if (entity.type === "Creeper") {
                     spawned = new CreeperEntity(minecraft, minecraft.world, -2, x, y, z);

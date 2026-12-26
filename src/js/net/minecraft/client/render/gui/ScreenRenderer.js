@@ -75,7 +75,6 @@ export default class ScreenRenderer {
         this.stack2d.restore();
     }
 
-    
     drawItemLayers() {
         const itemRenderer = this.minecraft.itemRenderer;
         if (!itemRenderer) return;
@@ -86,13 +85,6 @@ export default class ScreenRenderer {
             return;
         }
 
-        // The item layers cover the whole screen in GUI space, but each one
-        // stores its pixels at its own density: the block item canvas uses the
-        // raw window size while the sprite canvas uses the capped GUI scale.
-        // Stretching both onto the screen canvas' backing store keeps a GUI
-        // unit the same size in every layer, whatever the GUI scale is. Doing
-        // this with the raw scale factor instead shifted and shrank the icons
-        // on large windows where the GUI scale is capped at 4.
         this.stack2d.save();
         this.stack2d.setTransform(1, 0, 0, 1, 0, 0);
 
@@ -106,7 +98,6 @@ export default class ScreenRenderer {
         this.stack2d.restore();
     }
 
-    
     renderHudLabels(mouseX, mouseY, partialTicks) {
         const overlay = this.minecraft.ingameOverlay;
         if (!this.minecraft.isInGame() || !overlay || typeof overlay.renderPostItem !== 'function') {

@@ -15,7 +15,6 @@ export default class Tag {
 
     }
 
-    
     toObject() {
         return this.getValue();
     }

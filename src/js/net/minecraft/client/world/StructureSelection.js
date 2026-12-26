@@ -6,7 +6,6 @@ export default class StructureSelection {
         this.p2 = null;
     }
 
-    
     setPoint(index, x, y, z) {
         const point = {x: Math.trunc(x), y: Math.trunc(y), z: Math.trunc(z)};
         if (index === 1) {
@@ -17,7 +16,6 @@ export default class StructureSelection {
         return point;
     }
 
-    
     getBounds() {
         if (this.p1 === null || this.p2 === null) {
             return null;
@@ -33,7 +31,6 @@ export default class StructureSelection {
         };
     }
 
-    
     getSize() {
         const bounds = this.getBounds();
         if (bounds === null) {

@@ -5,13 +5,8 @@ import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 const MODEL_SCALE = 7.0 / 120.0;
 
-// The player model is built with Y pointing down and X mirrored. A child turned
-// half a turn around Z and scaled by MODEL_SCALE maps the model's own axes onto
-// blocks, so a body transform can drive its part directly.
 const MODEL_ORIENTATION = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
 
-// Vanilla player part layout: the same boxes, texture offsets and mirroring the
-// default skin uses, with each part hanging off its own rotation point.
 const PART_DEFINITIONS = [
     {
         name: "head",
@@ -66,7 +61,6 @@ export default class RagdollRenderer extends EntityRenderer {
         this.texture.magFilter = THREE.NearestFilter;
         this.texture.minFilter = THREE.NearestFilter;
 
-        // A dead player's body wears the skin they had while alive.
         this.skinTextures = new Map();
         this.pendingSkinLoads = new Map();
         this.lastEntity = null;
@@ -87,7 +81,6 @@ export default class RagdollRenderer extends EntityRenderer {
         worldRenderer.overlay.add(this.nametagGroup);
 
         for (const definition of PART_DEFINITIONS) {
-            // Each part lives in its own container, which the rigid body moves.
             const container = new THREE.Object3D();
             const model = new THREE.Object3D();
             model.quaternion.copy(MODEL_ORIENTATION);
@@ -102,7 +95,6 @@ export default class RagdollRenderer extends EntityRenderer {
         }
     }
 
-    // The default skin stands in until the real one has loaded.
     getTextureForEntity(entity) {
         const username = entity && entity.displayName ? entity.displayName : null;
 
@@ -155,8 +147,6 @@ export default class RagdollRenderer extends EntityRenderer {
     prepareModel(entity) {
         this.lastEntity = entity;
 
-        // A fresh skin (or a body that now has a name) needs the meshes built
-        // again, otherwise they keep sampling whatever was bound first.
         const texture = this.getTextureForEntity(entity);
         if (texture !== this.boundTexture) {
             this.tessellator.bindTexture(texture);
@@ -182,8 +172,6 @@ export default class RagdollRenderer extends EntityRenderer {
             part.renderer.rebuild(this.tessellator, part.model);
         }
 
-        // Rebuilt meshes come back white, so let the next frame re-apply a hurt
-        // tint if the body is still flashing.
         this.hurtActive = false;
     }
 
@@ -204,8 +192,6 @@ export default class RagdollRenderer extends EntityRenderer {
             const position = this.position.lerpVectors(bone.prevPos, bone.pos, partialTicks);
             const rotation = this.rotation.copy(bone.prevQuat).slerp(bone.quat, partialTicks);
 
-            // The body state describes the centre of mass, while the renderer
-            // needs the rotation point the model part hangs from.
             this.offset.copy(bone.center).applyQuaternion(rotation);
 
             container.position.copy(position).sub(this.offset);
@@ -217,8 +203,6 @@ export default class RagdollRenderer extends EntityRenderer {
         this.group.visible = true;
     }
 
-    // Dead players keep their name floating over the body, so you know whose
-    // corpse you are about to loot.
     renderNametag(entity, partialTicks) {
         const name = entity.displayName;
 
@@ -284,8 +268,6 @@ export default class RagdollRenderer extends EntityRenderer {
         this.nametagGroup.lookAt(this.worldRenderer.camera.position);
     }
 
-    // A hit flashes the whole body red for a moment, the same way living
-    // entities do, so damage is visible without moving the ragdoll.
     applyHurtTint() {
         const hurt = typeof performance !== "undefined"
             && performance.now() - this.hurtTimestamp < 300;

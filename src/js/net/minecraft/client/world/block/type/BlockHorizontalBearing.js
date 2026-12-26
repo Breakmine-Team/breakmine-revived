@@ -3,9 +3,7 @@ import BlockMechanicalBearing from "./BlockMechanicalBearing.js";
 import ShaftRenderer from "../../../render/ShaftRenderer.js";
 import BearingDrive from "../BearingDrive.js";
 
-
 const P = (pixels) => pixels / 16;
-
 
 const BODY = [0, 1, 0, 16, 14, 16];
 const HEAD = [0, 14, 0, 16, 16, 16];
@@ -15,7 +13,6 @@ const FRAME = [
     [1, 0, 0, 15, 1, 1],
     [1, 0, 15, 15, 1, 16]
 ];
-
 
 const FACINGS = [
     {normal: {x: 0, y: 0, z: -1}, axis: "z", axisIndex: 2, sign: 1, rotate: (x, y, z) => [x, z, 16 - y]},
@@ -101,7 +98,6 @@ export default class BlockHorizontalBearing extends BlockMechanicalBearing {
         return FACINGS[(data | 0) & 3];
     }
 
-    
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {
         const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
         return YAW_TO_FACING[dirIndex];
@@ -113,7 +109,6 @@ export default class BlockHorizontalBearing extends BlockMechanicalBearing {
             : ShaftRenderer.AXIS.Z;
     }
 
-    
     getBearingAttachment(data) {
         const facing = this.getFacing(data);
         return {
@@ -134,7 +129,6 @@ export default class BlockHorizontalBearing extends BlockMechanicalBearing {
         return [...getCasingParts(facing), ...getHeadParts(facing)];
     }
 
-    
     getStaticMultipart(world, x, y, z) {
         BearingDrive.register(world, x, y, z);
 
@@ -153,7 +147,6 @@ export default class BlockHorizontalBearing extends BlockMechanicalBearing {
         return getHeadParts(facing);
     }
 
-    
     getRenderRotation(world, x, y, z, data, tick) {
         const group = world ? BearingDrive.getGroup(world, x, y, z) : null;
 

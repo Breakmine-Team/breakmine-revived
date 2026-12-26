@@ -50,7 +50,7 @@ export default class GameSettings {
         this.fancyLeaves = false;
         this.shadows = false;
         this.shadowResolution = '2048';
-        this.waterReflectivity = 0.4;
+        this.waterReflectivity = 0;
         this.waterWaviness = 0.5;
         this.sensitivity = 100;
         this.viewDistance = 4;
@@ -81,8 +81,6 @@ export default class GameSettings {
 
         this.tvmode = false;
 
-        // Keep the camera still until the browser has actually captured the
-        // cursor, instead of turning it with whatever movement arrives first.
         this.pointerLockDelay = false;
 
         this.token = ''; 
@@ -90,31 +88,25 @@ export default class GameSettings {
 
         this.loggedIn = false;
 
-        // Normal (4 pixel wide) player arms unless the slim model is picked.
         this.slimSkin = false;
 
         this.selectedTexturePack = null;
 
-        // Id of the active shaderpack, or null when shaders are off.
         this.shaderPack = null;
     }
 
-    
     getResolution() {
         const value = Number(this.resolution);
         if (!Number.isFinite(value)) return 1;
         return Math.min(1, Math.max(0.1, value));
     }
 
-    
     getShadowResolution() {
         const value = Number(this.shadowResolution);
         if (!Number.isFinite(value) || value <= 0) return 2048;
         return Math.min(4096, Math.max(256, Math.round(value)));
     }
 
-    // Slim arms only line up with a slim skin; the bundled Steve texture is
-    // classic, so the choice is ignored while signed out.
     isSlimSkin() {
         return Boolean(this.loggedIn && this.slimSkin);
     }
@@ -135,13 +127,11 @@ export default class GameSettings {
         return Math.max(0, Math.min(1, value));
     }
 
-    
     getMouseSensitivity() {
         const value = Number(this.sensitivity);
         return Number.isFinite(value) && value > 0 ? value : 100;
     }
 
-    
     getRemoteSensitivity() {
         const value = Number(this.remoteSensitivity);
         return Number.isFinite(value) && value > 0 ? value : 100;
@@ -182,7 +172,6 @@ export default class GameSettings {
         }
     }
 
-    
     getModKeybind(setting, fallback = null) {
         const map = this.modKeybinds;
         return map && Object.prototype.hasOwnProperty.call(map, setting)
@@ -190,7 +179,6 @@ export default class GameSettings {
             : fallback;
     }
 
-    
     setModKeybind(setting, key) {
         if (!this.modKeybinds || typeof this.modKeybinds !== 'object' || Array.isArray(this.modKeybinds)) {
             this.modKeybinds = {};

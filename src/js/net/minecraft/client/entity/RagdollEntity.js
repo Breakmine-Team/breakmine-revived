@@ -2,20 +2,12 @@ import Entity from "./Entity.js";
 import BoundingBox from "../../util/BoundingBox.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 
-// One model unit of the player skin is this many blocks, matching the scale
-// entity renderers use for the player model.
 const UNIT = 7.0 / 120.0;
 
-// The player model is built with the Y axis pointing down and the X axis
-// mirrored, so a model space offset becomes this world space vector.
 function modelToWorld(x, y, z) {
     return new THREE.Vector3(-x * UNIT, -y * UNIT, z * UNIT);
 }
 
-// The ragdoll is made of one rigid body per player model part. Pivot is the
-// model space offset of the part's rotation point from the neck, center is the
-// offset of its box centre from that rotation point and half is its box size.
-// Both offsets are in model units, just like ModelPlayer's boxes.
 const BODY_DEFINITIONS = [
     {name: "head", mass: 6.0, pivot: [0, 0, 0], center: [0, -4, 0], half: [4, 4, 4]},
     {name: "body", mass: 22.0, pivot: [0, 0, 0], center: [0, 6, 0], half: [4, 6, 2]},
@@ -25,9 +17,6 @@ const BODY_DEFINITIONS = [
     {name: "leftLeg", mass: 8.0, pivot: [2, 12, 0], center: [0, 6, 0], half: [2, 6, 2]}
 ];
 
-// Ball socket joints: the two anchors below name the same point on both bodies.
-// Model space coordinates are relative to each body's own rotation point. Limit
-// is how far, in radians, the limb may twist away from its rest orientation.
 const JOINT_DEFINITIONS = [
     {a: "body", anchorA: [0, 0, 0], b: "head", anchorB: [0, 0, 0], limit: 1.0},
     {a: "body", anchorA: [5, 2, 0], b: "leftArm", anchorB: [0, 0, 0], limit: 1.6},
@@ -36,9 +25,6 @@ const JOINT_DEFINITIONS = [
     {a: "body", anchorA: [-2, 12, 0], b: "rightLeg", anchorB: [0, 0, 0], limit: 1.3}
 ];
 
-// Contact solving runs for every corner of every bone against every nearby
-// block, several times a tick. These are reused so a pile of bodies does not
-// allocate thousands of throwaway vectors per tick.
 const contactPoint = new THREE.Vector3();
 const contactOffset = new THREE.Vector3();
 const contactNormal = new THREE.Vector3();
@@ -48,8 +34,6 @@ const contactImpulse = new THREE.Vector3();
 const contactAngular = new THREE.Vector3();
 const impulseTorque = new THREE.Vector3();
 
-// A single rigid body of the ragdoll: a box with a position, an orientation,
-// a velocity and an angular velocity.
 class RagdollBone {
 
     constructor(definition, origin, lean) {
@@ -63,7 +47,6 @@ class RagdollBone {
             definition.half[2] * UNIT
         );
 
-        // Centre of mass and rotation point, both relative to the neck.
         this.center = modelToWorld(definition.center[0], definition.center[1], definition.center[2]);
         this.pivot = modelToWorld(definition.pivot[0], definition.pivot[1], definition.pivot[2]);
 
@@ -78,7 +61,6 @@ class RagdollBone {
         this.quat = lean.clone();
         this.prevQuat = lean.clone();
 
-        // Box inertia around the centre of mass, expressed in body axes.
         const width = this.half.x * 2.0;
         const height = this.half.y * 2.0;
         const depth = this.half.z * 2.0;
@@ -107,7 +89,6 @@ class RagdollBone {
         this.updateInertiaWorld();
     }
 
-    // World inverse inertia: R * diag(invInertia) * R^T.
     updateInertiaWorld() {
         const elements = new THREE.Matrix4().makeRotationFromQuaternion(this.quat).elements;
         const columns = [
@@ -167,6 +148,8 @@ export default class RagdollEntity extends Entity {
 
     static GRAVITY = 0.04;
     static SUBSTEPS = 3;
+    static MAX_SUBSTEPS = 16;
+    static MAX_SUBSTEP_TRAVEL = 0.12;
     static JOINT_ITERATIONS = 8;
     static CONTACT_ITERATIONS = 2;
 
@@ -178,8 +161,6 @@ export default class RagdollEntity extends Entity {
     static RESTITUTION = 0.05;
     static FRICTION = 0.6;
 
-    // Contacts slow enough to be resting bleed off the left over rocking, so a
-    // body lying on the ground comes to a stop instead of buzzing.
     static RESTING_SPEED = 0.15;
     static GROUND_LINEAR_DAMPING = 0.9;
     static GROUND_ANGULAR_DAMPING = 0.8;
@@ -187,21 +168,14 @@ export default class RagdollEntity extends Entity {
     static SLEEP_ANGULAR_SPEED = 0.04;
     static JOINT_SLEEP_TOLERANCE = 0.02;
 
-    // A body that has not moved a noticeable amount for four seconds (80 ticks)
-    // is put to sleep and its physics stops completely: the leftover creep of
-    // corner contacts would otherwise buzz forever.
     static SLEEP_TICKS = 80;
     static SLEEP_MOVE_DISTANCE = 0.05;
 
-    // The owner of a ragdoll broadcasts its pose every 200ms. Other clients
-    // only replay that snapshot, easing toward it between packets.
     static SYNC_INTERVAL = 4;
     static REMOTE_BLEND = 0.45;
     static REMOTE_SNAP_DISTANCE = 0.01;
     static REMOTE_SNAP_ANGLE = 0.02;
 
-    // Punching hurts the body instead of shoving it around; once it runs out of
-    // health it breaks apart and drops its item.
     static MAX_HEALTH = 10;
 
     static MAX_LINEAR_SPEED = 2.0;
@@ -213,14 +187,11 @@ export default class RagdollEntity extends Entity {
     static SPAWN_SPIN = 0.04;
     static VOID_Y = -16;
 
-    // Walking into a body shoves it out of the way instead of passing through.
     static PUSH_SPEED = 0.14;
     static PUSH_BLEND = 0.4;
     static PUSH_FRICTION = 0.6;
     static PUSH_TWIST = 1.6;
 
-    // A dead player's corpse carries their items; cap how many stacks it can
-    // drop so a full inventory does not turn into hundreds of entities.
     static LOOT_LIMIT = 64;
 
     static KICK_SPEED = 0.35;
@@ -228,8 +199,6 @@ export default class RagdollEntity extends Entity {
     static KICK_SPIN = 0.2;
     static KICK_SPREAD = 0.9;
 
-    // A body grabbed with the right mouse button hangs at arm's length and is
-    // dragged after the crosshair instead of falling.
     static HOLD_DISTANCE = 2.0;
     static HOLD_SAG = 0.45;
     static HOLD_BLEND = 0.35;
@@ -251,33 +220,22 @@ export default class RagdollEntity extends Entity {
         this.settleAnchor = null;
         this.health = RagdollEntity.MAX_HEALTH;
 
-        // The body a player drops when they turn themselves into a ragdoll. It
-        // is not a corpse: it cannot be grabbed or damaged, and its player
-        // follows it instead of it being simulated on its own.
         this.isPlayerRagdoll = false;
 
-        // A dead player's corpse stays in the world after respawning.
         this.isCorpse = false;
 
-        // While a player carries the body it follows a moving anchor instead of
-        // running physics, and keeps its pose until it is dropped.
         this.held = false;
         this.heldAnchor = null;
         this.heldOffsets = null;
         this.heldVelocity = new THREE.Vector3();
 
-        // Who simulates this body right now (a server entity id, or null when
-        // nobody does and the stored pose is just replayed).
         this.ownerEid = null;
 
-        // Player corpses carry a nametag and the items the player had.
         this.displayName = options && typeof options.displayName === "string"
             ? options.displayName.slice(0, 32)
             : null;
         this.loot = RagdollEntity.sanitizeLoot(options && options.loot);
 
-        // A body received from the network is a replay of somebody else's
-        // simulation and never runs physics of its own.
         this.remote = !!(options && options.remote);
         this.remoteTargets = null;
         this.remoteSettled = false;
@@ -285,8 +243,6 @@ export default class RagdollEntity extends Entity {
             ? String(options.syncId)
             : RagdollEntity.makeSyncId();
 
-        // The body drops where it was clicked instead of standing up and
-        // sliding off, so it starts already lying on its back facing a random way.
         const yaw = Math.random() * Math.PI * 2.0;
         const facing = new THREE.Quaternion()
             .setFromAxisAngle(new THREE.Vector3(0.0, 1.0, 0.0), yaw);
@@ -294,9 +250,6 @@ export default class RagdollEntity extends Entity {
         let lean = facing;
 
         if (options && options.standing) {
-            // A player turning themselves into a ragdoll keeps standing for the
-            // first moment and then topples over. A small lean is enough: the
-            // body is balanced, so any lean puts its weight past the feet.
             const tiltAxis = new THREE.Vector3(Math.random() - 0.5, 0.0, Math.random() - 0.5);
             if (tiltAxis.lengthSq() < 1e-6) {
                 tiltAxis.set(1.0, 0.0, 0.0);
@@ -325,8 +278,6 @@ export default class RagdollEntity extends Entity {
                 bone.prevPos.copy(bone.pos);
                 bone.prevQuat.copy(bone.quat);
 
-                // A limp body never lies perfectly still, so let it twitch while
-                // it settles instead of freezing in the spawn pose.
                 bone.angVel.set(
                     (Math.random() - 0.5) * RagdollEntity.SPAWN_SPIN,
                     (Math.random() - 0.5) * RagdollEntity.SPAWN_SPIN,
@@ -367,8 +318,6 @@ export default class RagdollEntity extends Entity {
         return "ragdoll-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
     }
 
-    // Build a replay-only ragdoll from a network snapshot. Returns null when
-    // the snapshot does not describe a body we can trust.
     static fromNetworkState(minecraft, world, state) {
         if (!state || !Array.isArray(state.bones) || state.bones.length === 0) {
             return null;
@@ -391,7 +340,6 @@ export default class RagdollEntity extends Entity {
     }
 
     createBones(x, y, z, lean) {
-        // The player model put its neck this far above the feet.
         const origin = new THREE.Vector3(x, y + 24.0 * UNIT, z);
         const bonesByName = {};
 
@@ -414,7 +362,6 @@ export default class RagdollEntity extends Entity {
             });
         }
 
-        // Centre the body on the clicked spot and rest it on the surface there.
         const box = this.computeBoundingBox();
         const shiftX = x - (box.minX + box.maxX) / 2.0;
         const shiftY = y - box.minY;
@@ -444,8 +391,6 @@ export default class RagdollEntity extends Entity {
             bone.prevQuat.copy(bone.quat);
         }
 
-        // A carried body is not simulated: it hangs from the player's hand, so
-        // keep reporting the pose but skip gravity, contacts and sleeping.
         if (this.held) {
             this.updateHeld();
             this.updateBoundingBox();
@@ -464,19 +409,13 @@ export default class RagdollEntity extends Entity {
             return;
         }
 
-        // Walking into a body shoves it along and wakes it up if it was frozen.
-        // Touching somebody else's body claims its simulation first.
         this.pushFromPlayer();
 
-        // The owner keeps reporting the settled pose too, so players joining
-        // later see ragdolls that have been lying there for a while.
         if (!this.remote && (this.ticksExisted === 1
             || this.ticksExisted % RagdollEntity.SYNC_INTERVAL === 0)) {
             this.sendNetworkState();
         }
 
-        // Replays must keep following their snapshot even while it is reported
-        // as settled, so they come before the sleep check.
         if (this.remote) {
             this.interpolateRemote();
             return;
@@ -499,15 +438,17 @@ export default class RagdollEntity extends Entity {
     }
 
     simulate() {
-        const step = 1.0 / RagdollEntity.SUBSTEPS;
+        const speed = this.maxBoneSpeed();
+        const substeps = Math.max(
+            RagdollEntity.SUBSTEPS,
+            Math.min(RagdollEntity.MAX_SUBSTEPS,
+                Math.ceil(speed / RagdollEntity.MAX_SUBSTEP_TRAVEL))
+        );
+        const step = 1.0 / substeps;
 
-        // Contacts are gathered once per tick. Asking the world for them again
-        // for every substep walked the same blocks three times, which is what
-        // made a pile of bodies crawl. The query is grown by how far a bone can
-        // travel this tick, so a falling body still finds the floor ahead of it.
-        const boxes = this.getNearbyCollisionBoxes(this.maxBoneSpeed());
+        const boxes = this.getNearbyCollisionBoxes(speed);
 
-        for (let substep = 0; substep < RagdollEntity.SUBSTEPS; substep++) {
+        for (let substep = 0; substep < substeps; substep++) {
             this.integrateVelocities(step);
 
             for (let iteration = 0; iteration < RagdollEntity.JOINT_ITERATIONS; iteration++) {
@@ -520,8 +461,6 @@ export default class RagdollEntity extends Entity {
                 this.solveContacts(boxes);
             }
 
-            // Position projection last. Joints get the final word: a bone left a
-            // hair inside a block is invisible, a stretched joint is not.
             for (let iteration = 0; iteration < RagdollEntity.JOINT_POSITION_ITERATIONS; iteration++) {
                 this.solveContacts(boxes, false);
                 this.limitJointAngles();
@@ -532,8 +471,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Fastest bone this tick, in blocks per tick. It is how far past its own
-    // bounds the body may move before the tick is over.
     maxBoneSpeed() {
         let speed = 0.0;
 
@@ -544,9 +481,6 @@ export default class RagdollEntity extends Entity {
         return speed;
     }
 
-    // Every kick lands a little differently: the shove is jittered around the
-    // look direction and each limb takes its own share of it, so the body never
-    // tumbles the same way twice.
     kick(dirX, dirZ, speed = RagdollEntity.KICK_SPEED) {
         const length = Math.sqrt(dirX * dirX + dirZ * dirZ);
         if (length < 1e-4) {
@@ -587,19 +521,12 @@ export default class RagdollEntity extends Entity {
         this.settleAnchor = this.captureAnchor();
     }
 
-    // A player grabbed the body. Remember the pose it was in, so carrying it
-    // keeps the limbs where they were instead of folding into the hand. The
-    // anchor starts at the body itself: the player's hand then drags it along.
     grab() {
         if (this.isDead || this.isPlayerRagdoll) {
             return false;
         }
 
-        // Only one client simulates a body, so carrying somebody else's copy
-        // means taking its simulation over first.
-        if (this.remote) {
-            this.claim();
-        }
+        this.claim();
 
         this.wake();
 
@@ -627,8 +554,6 @@ export default class RagdollEntity extends Entity {
         return true;
     }
 
-    // Ease the carried body toward a point, so picking it up drags it after the
-    // crosshair instead of snapping it into the hand.
     holdAt(x, y, z) {
         if (!this.held || this.heldAnchor === null) {
             return;
@@ -664,8 +589,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Let go: the body keeps the speed of the carry, so dropping it while
-    // walking throws it ahead instead of leaving it hanging in mid air.
     release() {
         if (!this.held) {
             return;
@@ -689,11 +612,7 @@ export default class RagdollEntity extends Entity {
         this.wake();
     }
 
-    // The player does not collide with ragdolls (they are only a pile of bones),
-    // so walking into one pushes it aside and curls it around the player.
     pushFromPlayer() {
-        // The player carrying this body would otherwise shove their own limp
-        // body around from the inside every tick.
         if (this.isPlayerRagdoll) {
             return;
         }
@@ -709,10 +628,7 @@ export default class RagdollEntity extends Entity {
             return;
         }
 
-        // Pushing somebody else's body means taking the simulation over first.
-        if (this.remote) {
-            this.claim();
-        }
+        this.claim();
 
         const playerX = (playerBox.minX + playerBox.maxX) * 0.5;
         const playerZ = (playerBox.minZ + playerBox.maxZ) * 0.5;
@@ -722,7 +638,6 @@ export default class RagdollEntity extends Entity {
         const length = Math.sqrt(dirX * dirX + dirZ * dirZ);
 
         if (length < 1e-5) {
-            // Standing exactly inside it: shove it the way the player faces.
             const yaw = (Number(player.rotationYaw) || 0) * Math.PI / 180;
             dirX = -Math.sin(yaw);
             dirZ = Math.cos(yaw);
@@ -736,9 +651,6 @@ export default class RagdollEntity extends Entity {
         const walking = Math.sqrt(motionX * motionX + motionZ * motionZ);
         const speed = RagdollEntity.PUSH_SPEED + Math.min(0.25, walking) * 0.9;
 
-        // Where the player meets the pile. Bones at the contact barely move and
-        // the far side swings around it, so the body rolls around the player
-        // instead of sliding flat across the floor.
         const contactX = Math.max(box.minX, Math.min(playerX, box.maxX));
         const contactZ = Math.max(box.minZ, Math.min(playerZ, box.maxZ));
 
@@ -755,21 +667,16 @@ export default class RagdollEntity extends Entity {
             const targetX = dirX * speed * lever;
             const targetZ = dirZ * speed * lever;
 
-            // Grip first: a limp body being shoved is not a puck on ice.
             bone.vel.x *= RagdollEntity.PUSH_FRICTION;
             bone.vel.z *= RagdollEntity.PUSH_FRICTION;
 
             bone.vel.x += (targetX - bone.vel.x) * RagdollEntity.PUSH_BLEND;
             bone.vel.z += (targetZ - bone.vel.z) * RagdollEntity.PUSH_BLEND;
 
-            // Limbs on either side swing opposite ways, curling the body around
-            // the player instead of sliding it away in a straight line.
             bone.angVel.y += lateral * RagdollEntity.PUSH_TWIST * speed;
         }
     }
 
-    // Punching damages the body. The hit still wakes it so a broken block or a
-    // settled body reacts, but it is not shoved along the ground any more.
     damage(amount) {
         if (this.isDead || this.isPlayerRagdoll) {
             return false;
@@ -810,20 +717,24 @@ export default class RagdollEntity extends Entity {
         this.world.removeEntityById(this.id);
     }
 
-    // Physics only ever runs on a client. A client that wants to touch somebody
-    // else's body takes the simulation over first, and the server tells the old
-    // owner to go back to replaying.
     claim() {
-        if (!this.remote) {
+        const localEid = this.minecraft && this.minecraft.serverEntityId;
+
+        if (!this.remote && (typeof localEid !== "number" || this.ownerEid === localEid)) {
             return;
         }
 
-        this.adoptLocalSimulation();
+        if (this.remote) {
+            this.adoptLocalSimulation();
+        }
+
+        if (typeof localEid === "number") {
+            this.ownerEid = localEid;
+        }
+
         this.sendNetworkState({type: "ragdoll:claim", id: this.syncId});
     }
 
-    // Stop carrying without applying the carry velocity; used when the body is
-    // handed back to another client's simulation.
     dropHeld() {
         this.held = false;
         this.heldAnchor = null;
@@ -855,8 +766,6 @@ export default class RagdollEntity extends Entity {
             return;
         }
 
-        // Another client owns the body now, so whoever was carrying it has to
-        // let go before the snapshots take over.
         this.dropHeld();
 
         this.remote = true;
@@ -869,8 +778,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Remember where every bone is right now. The body sleeps once nothing has
-    // moved more than SLEEP_MOVE_DISTANCE away from this pose for four seconds.
     captureAnchor() {
         const anchor = new Float64Array(this.bones.length * 3);
 
@@ -900,8 +807,6 @@ export default class RagdollEntity extends Entity {
         return moved;
     }
 
-    // Wake up when the world changes around the body, so breaking the floor it
-    // rests on or putting a block into it makes it react again.
     onBlockChanged(x, y, z) {
         if (!this.asleep) {
             return;
@@ -918,8 +823,6 @@ export default class RagdollEntity extends Entity {
     }
 
     updateSleepState() {
-        // A joint that is still being pulled together means the body is not at
-        // rest yet, however little it has moved.
         if (this.maxJointGap() > RagdollEntity.JOINT_SLEEP_TOLERANCE
             || this.movedSinceAnchor() > RagdollEntity.SLEEP_MOVE_DISTANCE) {
             this.quietTicks = 0;
@@ -939,9 +842,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Remote bodies follow the snapshot the owner last broadcast. The renderer
-    // already blends between ticks, so easing here is enough to look smooth at
-    // one packet per second.
     interpolateRemote() {
         if (this.remoteTargets === null || this.remoteSettled) {
             return;
@@ -995,8 +895,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Take a snapshot of another client's ragdoll. Every bone must be present
-    // and finite, otherwise the body would jump to a nonsense pose.
     applyRemoteState(state, snap = false) {
         const bones = state && Array.isArray(state.bones) ? state.bones : null;
         if (bones === null) {
@@ -1032,8 +930,6 @@ export default class RagdollEntity extends Entity {
         if (Number.isFinite(state && state.health)) {
             const health = Math.max(0, Math.min(RagdollEntity.MAX_HEALTH, state.health));
 
-            // Another client's hit shows up as a drop in health, so flash the
-            // body here too instead of waiting for a separate hurt message.
             if (health < this.health && this.renderer && typeof performance !== "undefined") {
                 this.renderer.hurtTimestamp = performance.now();
             }
@@ -1124,12 +1020,10 @@ export default class RagdollEntity extends Entity {
             const state = this.serializeState();
             manager.sendJson({type: "ragdoll:state", ...state});
         } catch (error) {
-            // A network hiccup must never stop the physics loop.
         }
     }
 
     dampRestingContacts() {
-        // Never sleep a body that still has a stretched joint to close.
         if (this.maxJointGap() > RagdollEntity.JOINT_SLEEP_TOLERANCE) {
             for (const bone of this.bones) {
                 bone.restingContact = false;
@@ -1145,8 +1039,6 @@ export default class RagdollEntity extends Entity {
             bone.vel.multiplyScalar(RagdollEntity.GROUND_LINEAR_DAMPING);
             bone.angVel.multiplyScalar(RagdollEntity.GROUND_ANGULAR_DAMPING);
 
-            // Once a limb is only being pulled down by gravity it is asleep, so
-            // drop the leftover creep and stop it vibrating on its corners.
             if (bone.vel.length() < RagdollEntity.SLEEP_LINEAR_SPEED) {
                 bone.vel.set(0.0, 0.0, 0.0);
             }
@@ -1158,9 +1050,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // A single pass closes the gaps. simulate() runs it
-    // JOINT_POSITION_ITERATIONS times, so looping in here as well solved every
-    // joint sixteen times per substep without any extra accuracy.
     correctJointPositions(beta = RagdollEntity.JOINT_POSITION_BETA) {
         for (const joint of this.joints) {
             const a = joint.a;
@@ -1177,8 +1066,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Ball sockets are not hinges, but a limp body still cannot fold a limb
-    // through itself: cap how far each joint may twist from its rest pose.
     limitJointAngles() {
         for (const joint of this.joints) {
             const a = joint.a;
@@ -1191,7 +1078,6 @@ export default class RagdollEntity extends Entity {
                 continue;
             }
 
-            // Quaternions are double covered, so flip the axis when w is negative.
             const sign = relative.w < 0.0 ? -1.0 : 1.0;
             const axis = new THREE.Vector3(relative.x, relative.y, relative.z).multiplyScalar(sign);
 
@@ -1263,8 +1149,6 @@ export default class RagdollEntity extends Entity {
             const anchorA = a.pos.clone().add(offsetA);
             const anchorB = b.pos.clone().add(offsetB);
 
-            // Stop the two anchors drifting apart. Any gap the last step left is
-            // closed by the position projection once positions are integrated.
             const relativeVelocity = a.velocityAt(offsetA).sub(b.velocityAt(offsetB));
 
             const mass = this.computeJointMass(a, b, offsetA, offsetB).invert();
@@ -1278,8 +1162,6 @@ export default class RagdollEntity extends Entity {
         }
     }
 
-    // Effective mass matrix of a point to point joint, built column by column:
-    // how the relative anchor velocity responds to a unit impulse.
     computeJointMass(a, b, offsetA, offsetB) {
         const columns = [
             new THREE.Vector3(1.0, 0.0, 0.0),
@@ -1313,15 +1195,9 @@ export default class RagdollEntity extends Entity {
             return [];
         }
 
-        // A resting body only needs the usual margin; a moving one has to reach
-        // as far as it can travel before the tick is over.
         const margin = RagdollEntity.CONTACT_MARGIN
-            + Math.min(1.0, Math.max(0.0, travel));
+            + Math.min(3.0, Math.max(0.0, travel));
 
-        // A limp body is always resting on or falling onto what is below it, so
-        // ask for the downward shape. Blocks whose collision only exists from
-        // above (scaffolding answers the downward query and nothing else) fell
-        // through the body otherwise, because the ground query has no context.
         return this.world.getCollisionBoxes(
             this.computeBoundingBox().grow(margin, margin, margin),
             this.collidesWithOffGridField,
@@ -1344,8 +1220,6 @@ export default class RagdollEntity extends Entity {
                 point.copy(corner).applyQuaternion(bone.quat).add(bone.pos);
 
                 for (const box of boxes) {
-                    // Most blocks in the queried region are nowhere near this
-                    // corner, so cull them with a few comparisons first.
                     if (point.x < box.minX - radius || point.x > box.maxX + radius
                         || point.y < box.minY - radius || point.y > box.maxY + radius
                         || point.z < box.minZ - radius || point.z > box.maxZ + radius) {
@@ -1366,10 +1240,7 @@ export default class RagdollEntity extends Entity {
                     if (distance > 1e-6) {
                         normal.multiplyScalar(1.0 / distance);
                     } else {
-                        // Inside the block: leave through the nearest face and
-                        // count the depth as negative, so the corner ends up a
-                        // full radius outside the face instead of still inside.
-                        this.nearestFaceNormalInto(normal, box, point);
+                        this.insideFaceNormalInto(normal, box, point, bone.vel);
                         distance = -this.distanceToFace(box, point, normal);
                     }
 
@@ -1378,7 +1249,6 @@ export default class RagdollEntity extends Entity {
                         continue;
                     }
 
-                    // Move the contact out of the block, then stop it moving in.
                     bone.pos.addScaledVector(normal, penetration);
                     point.addScaledVector(normal, penetration);
 
@@ -1400,6 +1270,41 @@ export default class RagdollEntity extends Entity {
         if (normal.y > 0.0) return box.maxY - point.y;
         if (normal.z < 0.0) return point.z - box.minZ;
         return box.maxZ - point.z;
+    }
+
+    insideFaceNormalInto(normal, box, point, velocity) {
+        if (velocity && velocity.lengthSq() > 1e-8) {
+            const faces = [
+                [-1.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, -1.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, -1.0],
+                [0.0, 0.0, 1.0]
+            ];
+
+            let best = null;
+            let bestDot = Infinity;
+
+            for (const face of faces) {
+                const dot = face[0] * velocity.x + face[1] * velocity.y + face[2] * velocity.z;
+                if (dot < bestDot) {
+                    bestDot = dot;
+                    best = face;
+                }
+            }
+
+            if (best !== null) {
+                normal.set(best[0], best[1], best[2]);
+                return normal;
+            }
+        }
+
+        this.nearestFaceNormalInto(normal, box, point);
+        if (normal.y < 0.0) {
+            normal.set(0.0, 1.0, 0.0);
+        }
+        return normal;
     }
 
     nearestFaceNormalInto(normal, box, point) {
@@ -1451,7 +1356,6 @@ export default class RagdollEntity extends Entity {
         const bounce = -(1.0 + RagdollEntity.RESTITUTION) * normalSpeed / normalMass;
         bone.applyImpulse(offset, contactImpulse.copy(normal).multiplyScalar(bounce));
 
-        // Friction: stop the contact sliding along the surface it rests on.
         const sliding = contactDirection.copy(velocity).addScaledVector(normal, -normalSpeed);
         const speed = sliding.length();
 
@@ -1467,8 +1371,6 @@ export default class RagdollEntity extends Entity {
         bone.limitVelocity();
     }
 
-    // Extra effective mass a force along direction sees when applied offset
-    // from the centre of mass: direction . ((I^-1 (offset x direction)) x offset).
     angularDenominator(bone, offset, direction) {
         const angular = contactAngular
             .crossVectors(offset, direction)

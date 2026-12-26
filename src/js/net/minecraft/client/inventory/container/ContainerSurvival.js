@@ -131,6 +131,5 @@ export default class ContainerSurvival extends Container {
             this.itemList.push(block.getId());
         });
 
-
     }
 }

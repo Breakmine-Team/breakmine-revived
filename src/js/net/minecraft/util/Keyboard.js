@@ -47,8 +47,6 @@ export default class Keyboard {
     }
 
     static create() {
-        // Keys typed into a real text field (the IDE's editor, a launcher input)
-        // are not game input: recording them made the player walk away while typing.
         window.addEventListener('keydown', event => {
             if (Keyboard.isTextEntry(event.target) || Keyboard.isTextEntry(document.activeElement)) {
                 return;
@@ -80,7 +78,6 @@ export default class Keyboard {
         return Keyboard.state[key] && Keyboard.enabled;
     }
 
-    
     static isShiftDown() {
         return !!(Keyboard.state["ShiftLeft"] || Keyboard.state["ShiftRight"]);
     }

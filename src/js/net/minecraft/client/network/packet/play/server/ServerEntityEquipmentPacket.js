@@ -16,8 +16,6 @@ export default class ServerEntityEquipmentPacket extends Packet {
         this.entityId = buffer.readVarInt();
         this.slot = buffer.readShort();
 
-        // ByteBuf keeps shorts unsigned, so turn the empty-hand sentinel
-        // (0xFFFF) back into -1 before deciding whether a stack follows.
         let itemId = buffer.readShort() & 0xFFFF;
         if (itemId === 0xFFFF) {
             itemId = -1;

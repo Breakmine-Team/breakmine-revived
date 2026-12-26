@@ -4,7 +4,6 @@ import TagInt from "../../../nbt/tag/builtin/IntTag.js";
 
 export default class BlockEntity {
 
-    
     static id = "BlockEntity";
 
     constructor(world, x, y, z) {
@@ -16,7 +15,6 @@ export default class BlockEntity {
         this._closed = false;
     }
 
-    
     getId() {
         return this.constructor.id;
     }
@@ -28,7 +26,6 @@ export default class BlockEntity {
         return this;
     }
 
-    
     writeToNBT(tag) {
         tag.put(new TagString("id", this.getId()));
         tag.put(new TagInt("x", this.x));
@@ -36,25 +33,21 @@ export default class BlockEntity {
         tag.put(new TagInt("z", this.z));
     }
 
-    
     readFromNBT(tag) {
         this.x = tag.getValue("x", this.x) | 0;
         this.y = tag.getValue("y", this.y) | 0;
         this.z = tag.getValue("z", this.z) | 0;
     }
 
-    
     saveToNBT() {
         let tag = new TagCompound("");
         this.writeToNBT(tag);
         return tag;
     }
 
-    
     update() {
     }
 
-    
     markDirty() {
         this._dirty = true;
         if (this.world && typeof this.world.onBlockEntityChanged === "function") {
@@ -72,7 +65,6 @@ export default class BlockEntity {
         return this;
     }
 
-    
     onClose() {
         this._closed = true;
     }
@@ -81,12 +73,10 @@ export default class BlockEntity {
         return this._closed;
     }
 
-    
     onInteract(player, itemstack) {
         return false;
     }
 
-    
     static createFromNBT(world, x, y, z, tag) {
         let entity = new this(world, x, y, z);
         entity.readFromNBT(tag);

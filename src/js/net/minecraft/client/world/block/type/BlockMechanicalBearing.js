@@ -73,7 +73,6 @@ export default class BlockMechanicalBearing extends BlockShaftPart {
         this.isMechanicalBearing = true;
     }
 
-    
     getShaftParts() {
         return [];
     }
@@ -86,7 +85,6 @@ export default class BlockMechanicalBearing extends BlockShaftPart {
         return BlockMechanicalBearing.TEXTURE;
     }
 
-    
     getPlacementMetadata() {
         return ShaftRenderer.AXIS.Y;
     }
@@ -95,7 +93,6 @@ export default class BlockMechanicalBearing extends BlockShaftPart {
         return ShaftRenderer.AXIS.Y;
     }
 
-    
     getBearingAttachment(data) {
         return {
             normal: {x: 0, y: 1, z: 0},
@@ -111,7 +108,6 @@ export default class BlockMechanicalBearing extends BlockShaftPart {
         return [...BlockMechanicalBearing.getCasingParts(), ...BlockMechanicalBearing.getHeadParts()];
     }
 
-    
     getStaticMultipart(world, x, y, z) {
         BearingDrive.register(world, x, y, z);
 
@@ -122,7 +118,6 @@ export default class BlockMechanicalBearing extends BlockShaftPart {
         return BlockMechanicalBearing.getHeadParts();
     }
 
-    
     getRenderRotation(world, x, y, z, data, tick) {
         const group = world ? BearingDrive.getGroup(world, x, y, z) : null;
 

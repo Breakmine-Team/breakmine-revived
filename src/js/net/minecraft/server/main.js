@@ -8,16 +8,6 @@ const { runSelfUpdate, updateGame, gameStartPage } = require('./updater.js');
 const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
 app.commandLine.appendSwitch('disable-pointer-lock-options');
 
-
-
-
-
-
-
-
-
-
-
 const MODS_DIR = app.isPackaged
   ? path.join(app.getPath('userData'), 'mods')
   : path.join(app.getAppPath(), 'mods');
@@ -86,7 +76,6 @@ function toBase64(data) {
 function fromBase64(text) {
     return Buffer.from(text, 'base64');
 }
-
 
 let cachedGameState = { state: 'menu', singleplayer: false, username: '', world: null };
 
@@ -187,12 +176,6 @@ function isPlaying() {
     || cachedGameState.state === 'gui';
 }
 
-/**
- * Pull the published game on launch. The bundled build is already on screen,
- * so this runs in the background; once the download lands the window reloads
- * into the new copy - unless the player is already in a world, in which case
- * the new build is picked up on the next launch.
- */
 async function refreshGame(win) {
   const result = await updateGame({ window: win });
   if (!result.updated || win.isDestroyed()) return;
@@ -253,17 +236,11 @@ function createWindow() {
   return win;
 }
 
-
 const rpc = new RPC.Client({ transport: 'ipc' });
-
-
 
 function text(value) {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
-
-
-
 
 let presenceStartedAt = Date.now();
 let lastPresenceKey = null;
@@ -314,7 +291,6 @@ rpc.on('error', (err) => {
   console.error('Discord RPC error:', err);
 });
 
-
 ipcMain.on('discord:gameState', (_event, data) => {
   if (!data || typeof data.state !== 'string') return;
 
@@ -334,9 +310,6 @@ ipcMain.on('discord:gameState', (_event, data) => {
 
   updateDiscordRPC(cachedGameState);
 });
-
-
-
 
 const gotInstanceLock = app.requestSingleInstanceLock();
 
@@ -368,7 +341,6 @@ if (!gotInstanceLock) {
       deeplinks.handleSecondInstance(argv);
     }
 
-    // Dev runs against the vite server, so there is nothing to download.
     if (!isDev) refreshGame(win);
 
     rpc.login({ clientId: '1532728832660996116' }).catch((err) => {

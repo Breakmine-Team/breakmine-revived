@@ -25,7 +25,6 @@ export default class ItemCompass extends Item {
         const bearing = Math.atan2(dx, -dz) * (180 / Math.PI);
         const relative = (((bearing - player.rotationYaw) % 360) + 360) % 360;
 
-        // Frame 16 points up (straight ahead); each frame turns 11.25 degrees.
         const frame = (Math.round(relative / DEGREES_PER_FRAME) + 16) % FRAME_COUNT;
 
         return `compass_${String(frame).padStart(2, "0")}`;

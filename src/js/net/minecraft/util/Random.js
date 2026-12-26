@@ -1,18 +1,10 @@
 import Long from "../../../../../libraries/long.js";
 
-
-
-
 const MULT_HI = 0x5;
 const MULT_LO = 0xDEECE66D;
 const MULT_LO_HI = 0xDEEC; 
 const MULT_LO_LO = 0xE66D; 
 const ADDEND = 0xB;
-
-
-
-
-
 
 const M_BIG = 0x5DEECE66Dn;
 const C_BIG = 0xBn;

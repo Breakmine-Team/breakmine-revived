@@ -5,9 +5,6 @@ export default class FreezingRegistry {
     static thawRecipes = new Map();
     static spoilRecipes = new Map();
 
-    // Ticks one freezer slot needs before its contents freeze, ticks frozen
-    // food survives somewhere warm before it thaws back, and ticks raw meat
-    // survives somewhere warm before it spoils.
     static FREEZE_TICKS = 200;
     static THAW_TICKS = 600;
     static SPOIL_TICKS = 2400;
@@ -34,7 +31,6 @@ export default class FreezingRegistry {
         return this.recipes.delete(inputTypeId);
     }
 
-    // Raw meat spoils in warm storage; the result cannot be frozen again.
     static registerSpoilRecipe(inputTypeId, outputTypeId) {
         if (!inputTypeId || !outputTypeId) {
             return false;

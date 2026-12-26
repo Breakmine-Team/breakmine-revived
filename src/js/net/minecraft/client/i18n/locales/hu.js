@@ -598,8 +598,6 @@ const translations = {
     "Bluestone Rod": "Bluestone rúd"
 };
 
-
-
 const COLORS = {
     "White": "Fehér",
     "Orange": "Narancssárga",

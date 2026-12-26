@@ -6,12 +6,10 @@ import {
     RADIO_SOURCE_PORTABLE
 } from '../util/RadioConstants.js';
 
-// The station each player's portable radio is on, by entity id.
 const portableRadios = new Map();
-// The station each placed radio is on, by dimension and block position.
+
 const blockRadios = new Map();
 
-// A player may only tune a radio block they are standing next to.
 const BLOCK_RADIO_REACH = 8;
 
 function normalizeStation(station) {
@@ -19,8 +17,6 @@ function normalizeStation(station) {
         return '';
     }
 
-    // Every client builds a stream URL from this id, so drop control
-    // characters and keep it short.
     return station.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, RADIO_MAX_STATION_LENGTH);
 }
 
@@ -67,13 +63,10 @@ function setRadio(player, station) {
 
     portableRadios.set(player.eid, { station: value, dimension });
 
-    // A player who switched dimensions keeps the radio off in the old one.
     if (previous && previous.dimension !== dimension) {
         broadcast(previous.dimension, () => portableSource(player.eid, ''), player);
     }
 
-    // The tuner already plays the station locally, so they are skipped;
-    // everyone else in the dimension hears it from that player's body.
     broadcast(dimension, () => portableSource(player.eid, value), player);
 }
 
@@ -122,12 +115,9 @@ function setBlockRadio(player, x, y, z, station) {
 
     blockRadios.set(blockKey(dimension, x, y, z), { station: value, dimension, x, y, z });
 
-    // The tuner gets the state too: it is the same source they just started,
-    // and the echo keeps every client's dial readout identical.
     broadcast(dimension, () => blockSource(x, y, z, value));
 }
 
-// A placed radio stops being a source when the block is gone or replaced.
 function clearBlockRadio(dimension, x, y, z) {
     const key = blockKey(dimension, x, y, z);
     const previous = blockRadios.get(key);
@@ -139,7 +129,6 @@ function clearBlockRadio(dimension, x, y, z) {
     broadcast(dimension, () => blockSource(x, y, z, ''));
 }
 
-// A joining player has to hear radios that were already on around them.
 function sendRadioStates(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
         return;

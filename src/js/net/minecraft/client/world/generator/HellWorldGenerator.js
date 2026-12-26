@@ -7,9 +7,6 @@ import NoiseGeneratorPerlin from "./noise/NoiseGeneratorPerlin.js";
 const BEDROCK_Y = 0;
 const AIR_ID = 0;
 
-
-
-
 const GRID_STEP = 4;
 const GRID_X = 5;   
 const GRID_Z = 5;   
@@ -67,14 +64,12 @@ export default class HellWorldGenerator extends Generator {
         this.naturalize(chunkX, chunkZ, primer);
     }
 
-    
     getWarpAt(worldX, worldZ, warpOut) {
         warpOut.x = this.warpGenerator.perlinXYZ(worldX * 0.011, 0, worldZ * 0.011) * 6;
         warpOut.z = this.warpGenerator.perlinXYZ(worldX * 0.011 + 31.7, 0, worldZ * 0.011 + 17.3) * 6;
         return warpOut;
     }
 
-    
     sampleDensity(worldX, y, worldZ, warpX, warpZ) {
         if (warpX === undefined) {
             const warp = this.getWarpAt(worldX, worldZ, { x: 0, z: 0 });
@@ -100,7 +95,6 @@ export default class HellWorldGenerator extends Generator {
         return total / norm;
     }
 
-    
     isSolidAt(y, density) {
         if (y <= BEDROCK_Y) return true;
 
@@ -117,7 +111,6 @@ export default class HellWorldGenerator extends Generator {
         return density + bias > 0;
     }
 
-    
     getRoofBottomAt(worldX, worldZ) {
         const noise = this.roofGenerator.perlin(worldX * 0.05, worldZ * 0.05);
         const norm = Math.max(0, Math.min(1, noise * 0.5 + 0.5));
@@ -126,7 +119,6 @@ export default class HellWorldGenerator extends Generator {
         return HellWorldGenerator.ROOF_MIN + Math.min(span, Math.floor(norm * (span + 1)));
     }
 
-    
     getHeightAt(worldX, worldZ) {
         const warp = this.getWarpAt(worldX, worldZ, { x: 0, z: 0 });
 
@@ -256,14 +248,12 @@ export default class HellWorldGenerator extends Generator {
         }
     }
 
-    
     naturalize(chunkX, chunkZ, primer) {
         this.generateStalactites(chunkX, chunkZ, primer);
         this.generateCeilingGlowstone(chunkX, chunkZ, primer);
         this.generateGroundGlowstone(chunkX, chunkZ, primer);
     }
 
-    
     generateStalactites(chunkX, chunkZ, primer) {
         const stalactites = 1 + this.random.nextInt(3);
 
@@ -301,7 +291,6 @@ export default class HellWorldGenerator extends Generator {
         }
     }
 
-    
     generateCeilingGlowstone(chunkX, chunkZ, primer) {
         const clusters = 2 + this.random.nextInt(2);
 
@@ -332,7 +321,6 @@ export default class HellWorldGenerator extends Generator {
         }
     }
 
-    
     generateGroundGlowstone(chunkX, chunkZ, primer) {
         const clusters = 2 + this.random.nextInt(2);
 

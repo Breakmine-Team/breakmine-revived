@@ -48,8 +48,6 @@ export default class ItemRenderer {
         this.webRenderer.setClearColor(0x000000, 0);
         this.webRenderer.clear();
 
-        // The item held on the inventory cursor gets its own layer so it can
-        // be drawn after the stack count text, above it.
         this.cursorScene = new THREE.Scene();
         this.cursorScene.matrixAutoUpdate = false;
         this.cursorCanvas = document.createElement('canvas');
@@ -151,8 +149,6 @@ export default class ItemRenderer {
         }
     }
 
-    // Drawn by the container screen after the slot count text: the held item
-    // sits above those numbers instead of under them.
     renderCursor(stack) {
         if (this.cursorScene.children.length > 0) {
             this.renderCursorScene();
@@ -177,12 +173,10 @@ export default class ItemRenderer {
         }
     }
 
-    
     hasBlockItems() {
         return this.scene.children.length > 0;
     }
 
-    
     hasSprites() {
         return this.itemSprites.size > 0;
     }

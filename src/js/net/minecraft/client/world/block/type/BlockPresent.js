@@ -3,7 +3,6 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import { BlockRegistry } from "../BlockRegistry.js";
 import BlockDecorCube from "./BlockDecorCube.js";
 
-// Right clicking the present opens it and reveals a random ore block.
 export default class BlockPresent extends BlockDecorCube {
 
     static ORES = [
@@ -28,9 +27,6 @@ export default class BlockPresent extends BlockDecorCube {
         });
     }
 
-    // Each present gets a fixed random color from its block position. Only
-    // the grayscale parts of the present texture take this tint, so the
-    // colored ribbon stays its own color.
     getColor(world, x, y, z, face) {
         if (x === undefined || y === undefined || z === undefined) {
             return 0xffffff;

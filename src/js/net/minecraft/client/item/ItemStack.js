@@ -3,8 +3,6 @@ export default class ItemStack {
     constructor(typeId = 0, count = 1, color = null) {
         this.typeId = typeId === null ? 0 : typeId;
         this.count = count;
-        // Per-stack tint, used by dyed leather armor. Null means the item's
-        // own default color.
         this.color = color === undefined ? null : color;
     }
 

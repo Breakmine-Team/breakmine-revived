@@ -22,7 +22,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         this.isPowerSource = true;
     }
 
-    
     getTextureForFace(face, data, x, y, z, world) {
         if (world && typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
             return this.isLit(world, x, y, z) ? 'bluestone_torch' : 'bluestone_torch_off';
@@ -31,12 +30,10 @@ export default class BlockBluestoneTorch extends BlockTorch {
         return 'bluestone_torch';
     }
 
-    
     isLit(world, x, y, z) {
         return !this.isInverted(world, x, y, z);
     }
 
-    
     getSupportCell(world, x, y, z) {
         const data = (world && typeof world.getBlockDataAt === 'function')
             ? (world.getBlockDataAt(x, y, z) || 0)
@@ -51,7 +48,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         return {x: x + face.x, y: y + face.y, z: z + face.z};
     }
 
-    
     hasSupport(world, x, y, z) {
         if (!world || typeof world.isSolidBlockAt !== 'function') {
             return false;
@@ -61,7 +57,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         return world.isSolidBlockAt(support.x, support.y, support.z);
     }
 
-    
     isInverted(world, x, y, z) {
         if (!world || typeof world.getBlockAt !== 'function') {
             return false;
@@ -104,7 +99,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         return false;
     }
 
-    
     getPower(world, x, y, z, neighborFace) {
         return this.isLit(world, x, y, z) ? 15 : 0;
     }
@@ -113,7 +107,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         return this.isLit(world, x, y, z) ? 14 : 0;
     }
 
-    
     static getRememberedLit(world, x, y, z) {
         const states = world ? BlockBluestoneTorch.litState.get(world) : null;
         if (!states) {
@@ -137,7 +130,6 @@ export default class BlockBluestoneTorch extends BlockTorch {
         states.set(x + "," + y + "," + z, lit);
     }
 
-    
     refresh(world, x, y, z) {
         if (!world || world.getBlockAt(x, y, z) !== this.id) {
             return;
@@ -166,14 +158,12 @@ export default class BlockBluestoneTorch extends BlockTorch {
         }
     }
 
-    
     scheduleRefresh(world, x, y, z) {
         if (world && typeof world.scheduleBlockTick === 'function') {
             world.scheduleBlockTick(x, y, z, 2);
         }
     }
 
-    
     onBlockAdded(world, x, y, z) {
         if (!this.hasSupport(world, x, y, z)) {
             super.onBlockAdded(world, x, y, z);

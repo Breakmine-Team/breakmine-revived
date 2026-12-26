@@ -3,9 +3,6 @@ const SECTION_SIZE = 16;
 const SECTION_VOLUME = SECTION_SIZE * SECTION_SIZE * SECTION_SIZE;
 const TOTAL_HEIGHT = 256;
 
-
-
-
 let validBlocks = new Uint8Array(4096);
 validBlocks.fill(1);
 validBlocks[0] = 0;

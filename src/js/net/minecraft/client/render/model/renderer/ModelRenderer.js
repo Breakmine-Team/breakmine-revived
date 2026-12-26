@@ -4,7 +4,6 @@ import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 export default class ModelRenderer {
 
-    
     constructor(name, textureWidth, textureHeight) {
         this.name = name;
 
@@ -32,21 +31,18 @@ export default class ModelRenderer {
         this.bone = new THREE.Object3D();
     }
 
-    
     setTextureOffset(textureOffsetX, textureOffsetY) {
         this.textureOffsetX = textureOffsetX;
         this.textureOffsetY = textureOffsetY;
         return this;
     }
 
-    
     setTextureSize(width, height) {
         this.textureWidth = width;
         this.textureHeight = height;
         return this;
     }
 
-    
     setRotationPoint(x, y, z) {
         this.rotationPointX = x;
         this.rotationPointY = y;
@@ -54,7 +50,6 @@ export default class ModelRenderer {
         return this;
     }
 
-    
     setRotationAngle(x, y, z) {
         this.rotateAngleX = x;
         this.rotateAngleY = y;
@@ -62,7 +57,6 @@ export default class ModelRenderer {
         return this;
     }
 
-    
     setScale(x, y, z) {
         this.scaleX = x;
         this.scaleY = y;
@@ -70,7 +64,6 @@ export default class ModelRenderer {
         return this;
     }
 
-    
     addBox(offsetX, offsetY, offsetZ, width, height, depth, inflate = 0, mirror = false) {
         let polygons = [];
 
@@ -94,8 +87,6 @@ export default class ModelRenderer {
             return new Polygon(vertices, uStart, minV, uEnd, maxV, this.textureWidth, this.textureHeight);
         };
 
-        // A mirrored box is the left-right image of the normal one, so its +X
-        // side uses the -X texture strip and its -X side uses the +X strip.
         const plusXMinU = mirror ? this.textureOffsetX : this.textureOffsetX + depth + width;
         const minusXMinU = mirror ? this.textureOffsetX + depth + width : this.textureOffsetX;
 
@@ -186,7 +177,6 @@ export default class ModelRenderer {
     }
 
     rebuild(tessellator, group) {
-        // Rebuilding replaces the meshes, so release the old GPU buffers.
         for (const child of this.bone.children) {
             child.traverse(node => {
                 if (!node.isMesh) return;

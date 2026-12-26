@@ -88,7 +88,6 @@ export default class FriendsManager {
             throw new Error(`${username} is already a friend`);
         }
 
-        // you're too popular
         if (this.friends.length >= MAX_FRIENDS) {
             throw new Error(`Friend list is full (${MAX_FRIENDS})`);
         }
@@ -104,7 +103,6 @@ export default class FriendsManager {
                 name = info.username;
             }
         } catch (error) {
-            // The account exists, so keep the name the player typed.
         }
 
         if (this.has(name)) {

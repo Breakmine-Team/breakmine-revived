@@ -11,6 +11,15 @@
                 {{resetSkin}}
             </td>
             <td>
+                <form class="actions" method="post" action="/admin/users/{{id}}/model">
+                    <select name="slim">
+                        <option value="0"{{modelNormalSelected}}>Normal</option>
+                        <option value="1"{{modelSlimSelected}}>Slim</option>
+                    </select>
+                    <button type="submit">Apply</button>
+                </form>
+            </td>
+            <td>
                 <form class="actions" method="post" action="/admin/users/{{id}}/cape">
                     <select name="capeId">{{capeOptions}}</select>
                     <button type="submit">Apply</button>

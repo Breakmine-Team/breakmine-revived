@@ -6,20 +6,14 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 const MAX_POWER = 15;
 const PIXEL = 1 / 16;
 
-// The plate is a pixel narrower than its cell on every side, so it reads as a
-// plate set into the floor rather than a block filling the square.
 const INSET_MIN = PIXEL;
 const INSET_MAX = 1 - PIXEL;
 
-// Standing on it sinks the plate half a pixel.
 const PLATE_HEIGHT = PIXEL;
 const PRESSED_HEIGHT = PIXEL / 2;
 
-// A body stands on top of the plate, so the touch box has to reach up into the
-// cell instead of stopping at the plate's own surface.
 const PRESS_HEIGHT = 0.25;
 
-// A player reported by the server has a position but no box of its own.
 const PLAYER_WIDTH = 0.6;
 const PLAYER_HEIGHT = 1.8;
 
@@ -32,9 +26,6 @@ const NEIGHBOR_OFFSETS = [
     [0, 1, 0], [0, -1, 0],
 ];
 
-// A flat plate that powers whatever touches it while something stands on it.
-// The plate keeps a one-tick appointment with itself, because nothing else in
-// the engine tells a block that a body walked onto it.
 export default class BlockPressurePlate extends Block {
 
     constructor(id, textureSlotId, textureName, displayName, sound = null, options = {}) {
@@ -75,8 +66,6 @@ export default class BlockPressurePlate extends Block {
         return this.isPressed(world, x, y, z) ? PRESSED_BOX : PLATE_BOX;
     }
 
-    // Feet rest on the plate rather than being stopped by it, so the collision
-    // box is the same thin slab that is drawn, and it sinks with the plate.
     getCollisionBoundingBox(world, x, y, z) {
         return this.getBoundingBox(world, x, y, z);
     }
@@ -85,7 +74,6 @@ export default class BlockPressurePlate extends Block {
         return false;
     }
 
-    // A sixteenth of a block cannot hide the face of the block beside it.
     occludesNeighborFaces() {
         return false;
     }
@@ -102,8 +90,6 @@ export default class BlockPressurePlate extends Block {
         return false;
     }
 
-    // The plate's top sits below the block above it, so a solid neighbour up
-    // there must not cull the face that is still visible from the side.
     shouldRenderFace(world, x, y, z, face, prefetchedTypeId) {
         if (face !== EnumBlockFace.BOTTOM) {
             return true;
@@ -138,8 +124,6 @@ export default class BlockPressurePlate extends Block {
     hasEntityOnTop(world, x, y, z) {
         const touchBox = new BoundingBox(x, y, z, x + 1, y + PRESS_HEIGHT, z + 1);
 
-        // A client world keeps its entities in a list; the server hands out its
-        // players through getEntities() because they live in their own store.
         const entities = typeof world.getEntities === 'function'
             ? world.getEntities()
             : world.entities;

@@ -30,5 +30,4 @@ export default class ServerPinger {
         this.connection.sendPacket(new StatusQueryPacket());
     }
 
-
 }

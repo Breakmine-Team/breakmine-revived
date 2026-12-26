@@ -25,7 +25,6 @@ export default class PlayerEntity extends EntityLiving {
         this.health = 20;
         this.isDead = false;
 
-        // Air supply: about 15 seconds underwater before damage starts.
         this.maxAirSupply = 300;
         this.airSupply = this.maxAirSupply;
 
@@ -66,39 +65,25 @@ export default class PlayerEntity extends EntityLiving {
         this.width = 0.6;
         this.height = 1.8;
 
-        // The ragdoll this player is currently limp as, or null.
         this.ragdollBody = null;
 
-        // The minecart this player is sitting in, or null.
         this.ridingEntity = null;
 
-        // The chair this player is sitting in, or null. A seat is plain data:
-        // where the sitter is held, which way they face, and the cell that has
-        // to stay a chair for the seat to keep them.
         this.seat = null;
 
-        // How another player's client reported them sitting. Only their own
-        // client simulates a seat, so this is just what we draw them with.
         this.remoteSeat = null;
 
-        // Sleeping in a bed, with the bed cells saved so the player lies on it
-        // until they wake up or the bed is broken.
         this.sleeping = false;
         this.sleepBed = null;
         this.sleepTimer = 0;
 
-        // The Boat Core contraption this player is steering, or null.
         this.boatContraption = null;
 
-        // Shown above the hotbar while the helm is held, like the CCTV overlay.
         this.boatStatusText = "Controlling Boat, shift to exit";
 
-        // Walking input while steering: the keys drive the boat, not the player.
         this.steerForward = 0.0;
         this.steerStrafe = 0.0;
 
-        // Last input relayed to the client that simulates the boat, so only
-        // changes and a heartbeat go over the network.
         this.lastBoatInput = null;
     }
 
@@ -166,7 +151,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setPosition(spawn.x, spawn.y, spawn.z);
     }
 
-    
     turn(motionX, motionY, sensitivityPercent = this.minecraft.settings.getMouseSensitivity()) {
         let sensitivity = sensitivityPercent / 500;
         this.rotationYaw = this.rotationYaw + motionX * sensitivity;
@@ -207,14 +191,10 @@ export default class PlayerEntity extends EntityLiving {
         );
     }
 
-    // Seated either in a cart or on a chair, by this client or another one; the
-    // model draws its sitting pose for all of them.
     isSitting() {
         return this.ridingEntity !== null || this.seat !== null || this.remoteSeat !== null;
     }
 
-    // Another client's sitter. We are not simulating them, only drawing them
-    // seated, and square to their chair when they are on one.
     applyRemoteSeat(state) {
         if (!state || state.sitting !== true) {
             this.remoteSeat = null;
@@ -244,8 +224,6 @@ export default class PlayerEntity extends EntityLiving {
             : null;
     }
 
-    // Which seat of which chair this player holds, whichever client reported
-    // it. Null when they are not on a chair.
     getSeatCell() {
         const seat = this.seat ?? this.remoteSeat;
         const cell = seat?.cell;
@@ -257,9 +235,6 @@ export default class PlayerEntity extends EntityLiving {
         return {x: cell.x, y: cell.y, z: cell.z, slot: seat.slot ?? 0};
     }
 
-    // The few numbers other clients need to draw this player seated: seated and
-    // facing the chair, or sitting in a cart and left to face where they look.
-    // Null while they are on their feet.
     getSeatState() {
         if (this.seat !== null) {
             const cell = this.seat.cell;
@@ -279,8 +254,6 @@ export default class PlayerEntity extends EntityLiving {
         return null;
     }
 
-    // Seating is simulated by this client alone, so the server is told and
-    // passes it on to everyone else.
     sendSeatState() {
         if (!this.minecraft || typeof this.minecraft.isInGame !== 'function'
             || !this.minecraft.isInGame() || this.minecraft.isSingleplayer?.() === true) {
@@ -296,8 +269,6 @@ export default class PlayerEntity extends EntityLiving {
         try {
             manager.sendJson({type: 'seat:state', seat: this.getSeatState()});
         } catch (error) {
-            // A dropped report only leaves this player drawn standing until the
-            // heartbeat sends the next one.
         }
     }
 
@@ -380,8 +351,6 @@ export default class PlayerEntity extends EntityLiving {
         this.fallDistance = 0;
         this.onGround = true;
 
-        // The model is turned flat in the renderer; this height puts the bed
-        // surface under the body.
         this.setPosition(
             sleep.footX + 0.5,
             sleep.footY + 9 / 16 - 1.15,
@@ -430,8 +399,6 @@ export default class PlayerEntity extends EntityLiving {
         }
     }
 
-    // Sit on a chair: the player stops walking and is pinned to the seat until
-    // they sneak back up.
     sitAt(seat) {
         if (this.seat !== null) {
             return false;
@@ -447,8 +414,6 @@ export default class PlayerEntity extends EntityLiving {
             slot: seat.slot ?? 0
         };
 
-        // Turn the body to the seat at once, so the first frame does not swing
-        // it round from wherever the player was walking.
         this.renderYawOffset = this.seat.yaw;
         this.prevRenderYawOffset = this.seat.yaw;
         this.rotationYawHead = this.seat.yaw;
@@ -460,15 +425,12 @@ export default class PlayerEntity extends EntityLiving {
         return true;
     }
 
-    // Hold the sitter on the seat, body square to it and head free to look
-    // around as far as a neck turns.
     followSeat() {
         const seat = this.seat;
         if (seat === null) {
             return;
         }
 
-        // The chair was broken or swapped out from under us: get up.
         const cell = seat.cell;
         if (cell !== null && this.world.getBlockAt(cell.x, cell.y, cell.z) !== seat.blockId) {
             this.standUp();
@@ -487,8 +449,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setPosition(seat.x, seat.y, seat.z);
     }
 
-    // Step off the chair in front of it; the next tick's movement settles the
-    // player onto the floor.
     standUp() {
         const seat = this.seat;
         if (seat === null) {
@@ -497,7 +457,6 @@ export default class PlayerEntity extends EntityLiving {
 
         this.seat = null;
 
-        // Looking along yaw is (-sin, cos), which is the way to step off.
         const radians = MathHelper.toRadians(seat.yaw);
         const forwardX = -Math.sin(radians);
         const forwardZ = Math.cos(radians);
@@ -511,8 +470,6 @@ export default class PlayerEntity extends EntityLiving {
         this.sendSeatState();
     }
 
-    // Held at the seat of whatever is carrying the player, and kept level with
-    // it, so the cart's own rail motion is the only motion there is.
     followRidingEntity() {
         const cart = this.ridingEntity;
         if (cart === null) {
@@ -533,8 +490,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setPosition(cart.x, cart.y + cart.seatHeight, cart.z);
     }
 
-    // Step out of the cart in the direction the player is looking. The next
-    // tick's movement settles them onto the ground.
     dismount() {
         const cart = this.ridingEntity;
         if (cart === null) {
@@ -564,7 +519,6 @@ export default class PlayerEntity extends EntityLiving {
         return this.blocking === true;
     }
 
-    // Another player's blocking comes from their own client, just like seats.
     applyRemoteBlocking(blocking) {
         if (this === this.minecraft.player) {
             return;
@@ -586,7 +540,6 @@ export default class PlayerEntity extends EntityLiving {
         try {
             manager.sendJson({type: 'blocking:state', blocking: this.blocking === true});
         } catch (error) {
-            // A dropped report only leaves the pose missing until the next change.
         }
     }
 
@@ -627,6 +580,7 @@ export default class PlayerEntity extends EntityLiving {
                 this.sleepTimer++;
 
                 if (this.isSneaking() || this.jumping
+                    || Math.abs(this.moveForward) > 0.01 || Math.abs(this.moveStrafing) > 0.01
                     || (this.sleepTimer > 20 && !PlayerEntity.isSleepTime(this.world.time || 0))) {
                     this.wakeUp();
                     return;
@@ -640,28 +594,19 @@ export default class PlayerEntity extends EntityLiving {
             return;
         }
 
-        // Repeating the seat report while seated repairs one lost on the way.
         if (this === this.minecraft.player
             && (this.seat !== null || this.ridingEntity !== null)
             && this.ticksExisted % 20 === 0) {
             this.sendSeatState();
         }
 
-        // Limp: no walking, gravity or fall damage. The camera and the player
-        // follow the ragdoll instead, so the view lies on the floor and tumbles
-        // with the body.
         if (this.ragdollBody !== null) {
             this.rotationYawHead = this.rotationYaw;
             this.followRagdollBody();
             return;
         }
 
-        // Sitting on a chair: the seat holds the player, so walking, gravity
-        // and fall damage are off, and the body stays square to the chair while
-        // the head follows the camera. Sneaking gets up.
         if (this.seat !== null) {
-            // No walking bob carries into the seat: the camera settles where the
-            // last step left it instead of replaying that step every frame.
             this.prevCameraYaw = this.cameraYaw;
             this.prevCameraPitch = this.cameraPitch;
 
@@ -678,10 +623,6 @@ export default class PlayerEntity extends EntityLiving {
             return;
         }
 
-        // Riding: the cart carries the player, so walking, gravity and fall
-        // damage are all off and the rider is held at the cart's seat. The
-        // keys go to the cart instead: forward and back nudge it along, sneaking
-        // steps off.
         if (this.ridingEntity !== null) {
             this.rotationYawHead = this.rotationYaw;
 
@@ -712,8 +653,6 @@ export default class PlayerEntity extends EntityLiving {
             this.updateBoatControl();
 
             if (this.boatContraption !== null) {
-                // At the helm the keys steer the contraption, so the player
-                // stays put on deck and the input is passed on instead.
                 this.steerForward = this.moveForward;
                 this.steerStrafe = this.moveStrafing;
                 this.moveForward = 0;
@@ -790,8 +729,6 @@ export default class PlayerEntity extends EntityLiving {
         this.updateAirSupply();
     }
 
-    // Drowning: the air bar drains while the head is under water. When it runs
-    // out the player takes damage, then it refills to empty and drains again.
     updateAirSupply() {
         if (this !== this.minecraft.player || this.creative || this.spectator || this.isDead) {
             return;
@@ -816,9 +753,6 @@ export default class PlayerEntity extends EntityLiving {
         }
     }
 
-    // Lava burns whoever swims in it, every ten ticks. This cannot live in
-    // travel(): a player in lava moves through travelInLava instead, so the
-    // check there never ran and lava dealt no damage at all.
     updateLavaDamage() {
         if (this !== this.minecraft.player || this.creative || this.spectator
             || this.isDead || this.hurtTime !== 0 || !this.isInLava()) {
@@ -830,9 +764,6 @@ export default class PlayerEntity extends EntityLiving {
         this.typeOfDeath = 'tried to swim in lava';
     }
 
-    // A helm lasts until the pilot lets go: right clicking the core again,
-    // sneaking, dying, or the boat going away. Standing on the hull is not
-    // required, so the core can be worked from the dock or the shore.
     updateBoatControl() {
         const boat = this.boatContraption;
 
@@ -849,8 +780,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setBoatStatusText(true);
     }
 
-    // The helm hint sits where the CCTV one does, just above the hotbar. It is
-    // only cleared if it is still ours, so an unrelated status stays put.
     setBoatStatusText(visible) {
         const overlay = this.minecraft ? this.minecraft.ingameOverlay : null;
 
@@ -866,8 +795,6 @@ export default class PlayerEntity extends EntityLiving {
         }
     }
 
-    // Take the helm of a boat contraption: from then on the movement keys steer
-    // it instead of the player.
     boardBoat(contraption) {
         if (!contraption || typeof contraption.isSteerableAt !== "function"
             || !contraption.isSteerableAt(this)) {
@@ -892,8 +819,6 @@ export default class PlayerEntity extends EntityLiving {
                 boat.pilot = null;
             }
 
-            // The client that simulates the boat stops it when the keys stop
-            // arriving, but say so at once instead of letting it coast.
             if (boat.remote) {
                 this.sendBoatControl(boat, 0.0, 0.0, this.rotationYaw);
             }
@@ -905,9 +830,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setBoatStatusText(false);
     }
 
-    // A body another client simulates cannot be pushed from here, so the keys
-    // are relayed to the client that owns the simulation. Sent on change and as
-    // a heartbeat, since the owner forgets input it stops hearing.
     sendBoatInput() {
         const boat = this.boatContraption;
 
@@ -946,7 +868,6 @@ export default class PlayerEntity extends EntityLiving {
                 yaw: yaw
             });
         } catch (error) {
-            // A dropped packet only means the boat coasts for a moment.
         }
     }
 
@@ -1292,7 +1213,6 @@ export default class PlayerEntity extends EntityLiving {
                 moveForward = moveForward * 0.3;
             }
 
-            // Pre-1.9 blocking slows the player more than sneaking does.
             if (this.blocking) {
                 moveStrafe = moveStrafe * 0.2;
                 moveForward = moveForward * 0.2;
@@ -1306,16 +1226,12 @@ export default class PlayerEntity extends EntityLiving {
         this.setSneaking(sneaking);
     }
 
-    // A seated body turns with its chair, whatever way the rider looks.
     updateBodyRotation() {
         if (this.seat !== null) {
             this.renderYawOffset = this.seat.yaw;
             return;
         }
 
-        // A chair sitter drawn here holds the facing their own client reported,
-        // with their head staying inside a normal neck turn of it. In a cart the
-        // body keeps following the cart's motion as usual.
         if (this.remoteSeat !== null && this.remoteSeat.yaw !== null) {
             const look = MathHelper.wrapAngleTo180(this.rotationYawHead - this.remoteSeat.yaw);
             this.rotationYawHead = this.remoteSeat.yaw + MathHelper.clamp(look, -60, 60);
@@ -1327,15 +1243,10 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     getEyeHeight() {
-        // Sitting in a cart or on a chair puts the eyes lower than standing on
-        // the ground, since the legs are no longer holding the body up.
         if (this.ridingEntity !== null || this.seat !== null) {
             return 1.1;
         }
 
-        // A limp player looks out from just above their body. That is standing
-        // height while the body is still upright after the ragdoll toggle, and
-        // sinks to the floor as the body falls over.
         if (this.sleeping) {
             return 2.0;
         }
@@ -1361,7 +1272,6 @@ export default class PlayerEntity extends EntityLiving {
 
         this.setFOVModifier((value - 1.0) * 10);
     }
-
 
     setFOVModifier(fov) {
         this.prevFovModifier = this.fovModifier;
@@ -1406,14 +1316,10 @@ export default class PlayerEntity extends EntityLiving {
         this.wakeUp(false);
 
         if (this === this.minecraft.player) {
-            // A limp body is not a death: stop following it before the corpse with
-            // the items takes its place, otherwise respawning would snap back.
             if (typeof this.minecraft.endPlayerRagdoll === 'function') {
                 this.minecraft.endPlayerRagdoll();
             }
 
-            // The body stays behind as a ragdoll holding everything the player
-            // was carrying, and respawning does not keep a second copy.
             if (typeof this.minecraft.spawnPlayerCorpse === 'function') {
                 this.minecraft.spawnPlayerCorpse(this);
             }
@@ -1429,7 +1335,6 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     respawn() {
-        // Leave the death camera before moving to the spawn point.
         if (typeof this.minecraft.endPlayerRagdoll === 'function') {
             this.minecraft.endPlayerRagdoll();
         }
@@ -1462,8 +1367,6 @@ export default class PlayerEntity extends EntityLiving {
             spawnZ = this.world.spawnZ;
         }
 
-        // Respawning is a teleport: snap the previous position as well, or the
-        // camera interpolates the whole distance from where the player died.
         this.setPositionAndRotation(spawnX, spawnY, spawnZ, this.rotationYaw, this.rotationPitch);
 
         this.motionX = 0;
@@ -1471,12 +1374,10 @@ export default class PlayerEntity extends EntityLiving {
         this.motionZ = 0;
     }
 
-    
     getLook(partialTicks) {
         return this.getVectorForRotation(this.rotationPitch, this.rotationYaw);
     }
 
-    
     getVectorForRotation(pitch, yaw) {
         let z = Math.cos(-yaw * 0.017453292 - Math.PI);
         let x = Math.sin(-yaw * 0.017453292 - Math.PI);
@@ -1484,8 +1385,6 @@ export default class PlayerEntity extends EntityLiving {
         let y = Math.sin(-pitch * 0.017453292);
         return new Vector3(x * xz, y, z * xz);
     }
-
-    
 
     rayTrace(blockReachDistance, partialTicks) {
         let from = this.getPositionEyes(partialTicks);
@@ -1501,11 +1400,9 @@ export default class PlayerEntity extends EntityLiving {
         }
         let currentReach = reachPoint ? from.distanceTo(reachPoint) : blockReachDistance;
 
-
         return blockHit;
     }
 
-    
     getTurntableSpin() {
         const world = this.world;
         if (!world || typeof world.getBlockAt !== 'function') {

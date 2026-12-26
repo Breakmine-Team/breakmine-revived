@@ -21,19 +21,10 @@ import RopeRenderer from "./RopeRenderer.js";
 import ShaderPackManager from "./shader/ShaderPackManager.js";
 import { getLiquidBlockHeight } from "./LiquidMeshHelper.js";
 
-
-
-
-
 const OUTLINE_MERGE_EPSILON = 0.011;
 const BLOCK_OUTLINE_EXPANSION = 0.005;
 
-
-
 const NETHER_ROOF_Y = 128;
-
-
-
 
 const PREVIEW_NEIGHBOUR_OFFSETS = [
     [0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
@@ -212,10 +203,6 @@ export default class WorldRenderer {
         this.sunLight.shadow.camera.bottom = -shadowCamSize;
         this.sunLight.shadow.camera.near = 0.5;
         this.sunLight.shadow.camera.far = 200;
-        // The sun travels through the Y/Z plane and passes directly overhead
-        // at noon. The default Y up vector is parallel to the light direction
-        // there, which collapses the shadow projection. X is always
-        // perpendicular to that path.
         this.sunLight.shadow.camera.up.set(1, 0, 0);
         this.sunLight.shadow.camera.updateProjectionMatrix();
         this.updateShadowBias(1);
@@ -250,8 +237,6 @@ export default class WorldRenderer {
         this.webRenderer.setClearColor(0x000000, 0);
         this.webRenderer.clear();
 
-        // The shadow map has to fit inside the device texture limit, otherwise
-        // the allocation fails and everything samples as fully shadowed.
         this.applyShadowResolution();
 
         this.textureAtlas = new TextureAtlas(minecraft);
@@ -379,9 +364,6 @@ export default class WorldRenderer {
         this.entityBBoxGroup.visible = false;
         this.overlay.add(this.entityBBoxGroup);
 
-        // The physics wand's beam. A line only draws as a hairline in WebGL no
-        // matter what width its material asks for, so the beam is a thin
-        // cylinder stretched between the wand and the contraption it carries.
         this.wandBeamAxis = new THREE.Vector3(0.0, 1.0, 0.0);
         this.wandBeamMaterial = new THREE.MeshBasicMaterial({
             color: 0x9b30ff,
@@ -411,8 +393,6 @@ export default class WorldRenderer {
             alphaTest: 0.1,
             side: THREE.DoubleSide
         });
-        // A group of boxes, one for each bounding box of the block being
-        // mined, so non-cube shapes show damage on every part.
         this.blockBreakMesh = new THREE.Group();
         this.blockBreakMesh.visible = false;
         this.blockBreakMesh.frustumCulled = false;
@@ -438,8 +418,6 @@ export default class WorldRenderer {
             side: THREE.FrontSide
         });
 
-        // The blended batch uses these materials directly, so they need the same
-        // tile-wrap/water patch the per-section tessellator materials get.
         Tessellator.applyTileWrap(this.translucentMaterial);
         Tessellator.applyTileWrap(this.translucentLitMaterial);
 
@@ -504,11 +482,9 @@ export default class WorldRenderer {
         
         this.rebuildAll();
 
-        // Re-apply the shaderpack chosen in Options once the renderer is ready.
         await this.shaderPackManager.restore();
     }
 
-    
     emitRenderHook(hook, payload = {}) {
         const modLoader = this.minecraft?.modLoader;
         if (!modLoader || !modLoader.renderHooks?.has(hook)) return;
@@ -518,13 +494,9 @@ export default class WorldRenderer {
     render(partialTicks) {
         this.emitRenderHook('beforeRender', { partialTicks });
 
-        // Water needs this frame's camera transform, so place it first.
         this.orientCamera(partialTicks);
         this.updateWaterUniforms();
 
-        // When a shaderpack is active the world is drawn into its render
-        // target first, then its final program presents the frame. This runs
-        // after the camera is placed, so the uniforms match this frame.
         const shaderPipeline = this.shaderPackManager?.getActivePipeline?.() || null;
         if (shaderPipeline) {
             shaderPipeline.begin(this.webRenderer);
@@ -586,8 +558,6 @@ export default class WorldRenderer {
         for (let entity of this.minecraft.world.entities) {
             if (!entity || !entity.renderer) continue;
 
-            // A limp player is drawn by the ragdoll renderer, not as a standing
-            // player model.
             if (entity === player && (viewingCamera || player.ragdollBody
                 || this.minecraft.settings.thirdPersonView === 0)) {
                 continue;
@@ -642,8 +612,6 @@ export default class WorldRenderer {
 
         this.translucentBatcher.clear();
 
-        // A shaderpack draws its own water and translucent blocks, so those
-        // meshes stay in the scene instead of going through the batcher.
         if (!shaderPipeline) {
             for (let [index, chunk] of this.minecraft.world.getChunkProvider().getChunks()) {
                 if (!chunk.group.visible) continue;
@@ -652,8 +620,6 @@ export default class WorldRenderer {
                     let section = chunk.sections[y];
                     if (!section.group.visible || section.isEmpty()) continue;
 
-                    // Sections kept visible only so they keep casting shadows are
-                    // off-screen; batching them would just draw hidden geometry.
                     if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
 
                     for (let child of section.group.children) {
@@ -668,8 +634,6 @@ export default class WorldRenderer {
             const world = this.minecraft.world;
             for (const field of world ? world.getOffGridFields() : []) {
                 for (const region of field.regions.values()) {
-                    // Regions outside the visible chunks are hidden before this
-                    // pass, so their translucent meshes are not batched either.
                     if (region.group.visible === false) {
                         continue;
                     }
@@ -702,8 +666,6 @@ export default class WorldRenderer {
 
         this.weatherRenderer.update();
 
-        // The pack's shadow map must match this frame's visible chunks, so it
-        // is built after the chunk pass and just before the scene is drawn.
         shaderPipeline?.prepareShadowMap?.();
 
         this.webRenderer.render(this.scene, this.camera);
@@ -790,7 +752,6 @@ export default class WorldRenderer {
         this.chunkSectionLines.geometry = sectionGeometry;
     }
 
-    
     updateChunkMeshing(budgetMs = this.chunkMeshBudgetMs) {
         if (this.chunkSectionUpdateQueue.length === 0) return;
 
@@ -805,8 +766,6 @@ export default class WorldRenderer {
 
             this.chunkSectionUpdateSet.delete(chunkSection);
 
-            // Neighbours can disappear while a section waits in the queue.
-            // Drop it instead of letting an unbuildable section block the budget.
             if (!chunkSection.isModified || !chunkSection.canRebuild()) {
                 continue;
             }
@@ -980,8 +939,6 @@ export default class WorldRenderer {
         }
     }
 
-    // Bearings turn their contraptions once per tick; interpolate that pose for
-    // the frame so a spinning machine does not visibly step at 20 Hz.
     interpolateOffGridFields(partialTicks) {
         const world = this.minecraft.world;
         if (!world) {
@@ -999,9 +956,6 @@ export default class WorldRenderer {
                 field.interpolateRotation(partialTicks);
             }
 
-            // Shafts, gears and motor rods inside a field are drawn from their
-            // own meshes, so they have to be turned once per frame just like
-            // the rotating blocks of a chunk section.
             if (field && typeof field.updateRotatingBlocks === "function") {
                 field.updateRotatingBlocks(this.blockRenderer, partialTicks);
             }
@@ -1010,8 +964,6 @@ export default class WorldRenderer {
         return [...fields];
     }
 
-    // Collision, ray tracing and block picking read the field matrix between
-    // frames, so put back the exact tick pose once the frame is drawn.
     restoreOffGridFields(fields) {
         for (const field of fields) {
             if (field && typeof field.applyTransform === "function") {
@@ -1041,8 +993,6 @@ export default class WorldRenderer {
             z = cctvView.z;
         }
 
-        // A limp body moves the camera to the body itself so the view follows
-        // the ragdoll instead of the spot where the player stood.
         const followBody = player.ragdollBody;
         if (followBody && followBody.boundingBox && !cctvView) {
             const box = followBody.boundingBox;
@@ -1112,7 +1062,6 @@ export default class WorldRenderer {
 
         stack.position.set(x, y, z);
 
-        // Taking damage tilts and shakes the view for a moment.
         const hurtProgress = Math.max(0, player.hurtTime - partialTicks) / 10;
         if (hurtProgress > 0) {
             const intensity = hurtProgress * hurtProgress;
@@ -1122,8 +1071,6 @@ export default class WorldRenderer {
             stack.position.y += Math.sin(phase * 2) * intensity * 0.02;
         }
 
-        // A seated player is not walking, and the bob would keep replaying the
-        // last step's amplitude, which reads as a per-frame camera shake.
         if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing
             && player.isSitting?.() !== true) {
             this.bobbingAnimation(player, stack, partialTicks);
@@ -1349,7 +1296,6 @@ export default class WorldRenderer {
         }
     }
 
-    
     applyLinearFog(red, green, blue, near, far) {
         const fog = this.fogLinear;
         fog.color.setRGB(red, green, blue);
@@ -1358,7 +1304,6 @@ export default class WorldRenderer {
         this.scene.fog = fog;
     }
 
-    
     applyExp2Fog(red, green, blue, density) {
         const fog = this.fogExp2;
         fog.color.setRGB(red, green, blue);
@@ -1463,12 +1408,6 @@ export default class WorldRenderer {
         let player = this.minecraft.player;
         let cameraChunkY = Math.floor(player.y) >> 4;
 
-        // With shadows enabled a section can sit outside the camera frustum and
-        // still be needed, because the sun's shadow camera covers a wider area
-        // and culled sections would stop casting shadows into the view. Keep
-        // them visible in that case and let three cull each mesh per pass: the
-        // main camera drops them, the shadow camera keeps what it can see.
-        // A shaderpack draws its own shadow map, so it needs the same rule.
         const shaderPackActive = !!this.shaderPackManager?.getActivePipeline?.();
         const frustumCull = !(this.shadowsEnabled || shaderPackActive);
 
@@ -1509,8 +1448,6 @@ export default class WorldRenderer {
         }
     }
 
-    // Leaves switch between fancy and solid meshes at 2 chunks from the player,
-    // so sections that cross that line are rebuilt when the player's chunk changes.
     refreshLeafSectionDistances(world, cameraChunkX, cameraChunkZ) {
         if (!world || typeof world.getChunkProvider !== 'function') return;
         const radius = ChunkSection.FANCY_LEAF_CHUNK_RADIUS;
@@ -1529,10 +1466,6 @@ export default class WorldRenderer {
         }
     }
 
-    // A chunk is visible when the chunk pass inside the render distance has
-    // turned it on. Off-grid geometry asks this instead of drawing everything
-    // it owns, which kept contraptions and inspector ghosts alive far outside
-    // the loaded world.
     isChunkVisibleAt(x, z) {
         const world = this.minecraft.world;
         if (!world || typeof world.getChunkProvider !== "function") {
@@ -1591,8 +1524,6 @@ export default class WorldRenderer {
                 let section = chunk.sections[y];
                 if (!section.group.visible || section.isEmpty()) continue;
 
-                // Sections kept visible only so they keep casting shadows are
-                // off-screen for the camera, so they need no sorting here.
                 if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
                 
                 for (let child of section.group.children) {
@@ -1685,7 +1616,6 @@ export default class WorldRenderer {
         indexAttr.needsUpdate = true;
     }
 
-    
     applyTessellatorSettings() {
         Tessellator.setShadowsEnabled(this.shadowsEnabled);
         Tessellator.setDynamicLightsEnabled(this.dynamicLightsEnabled);
@@ -1696,7 +1626,6 @@ export default class WorldRenderer {
         return this.tessellator.getLit() ? this.translucentLitMaterial : this.translucentMaterial;
     }
 
-    
     setTranslucentTexture(texture) {
         if (!texture) return;
 
@@ -1708,12 +1637,9 @@ export default class WorldRenderer {
         }
     }
 
-    
     updateTranslucentMaterial() {
         if (!this.translucentBatcher) return;
 
-        // The batched translucent pass is blended and never takes part in
-        // shadow mapping, whatever material it is currently using.
         this.translucentBatcher.mesh.castShadow = false;
         this.translucentBatcher.mesh.receiveShadow = false;
 
@@ -1740,15 +1666,11 @@ export default class WorldRenderer {
         this.camera.getWorldPosition(waterUniforms.uWaterCameraPos.value);
         waterUniforms.uWaterInside.value = this.isCameraInsideLiquid() ? 1 : 0;
 
-        // backgroundColor is the horizon colour the sky is cleared with, already
-        // blended for time of day and weather, which is what water should mirror.
         if (this.backgroundColor) {
             waterUniforms.uWaterSkyColor.value.copy(this.backgroundColor).multiplyScalar(1.3);
         }
     }
 
-    // True while the camera sits in a liquid block and below its surface. The
-    // liquid shader then draws the inner faces of the liquid.
     isCameraInsideLiquid() {
         const world = this.minecraft?.world;
         const pos = waterUniforms.uWaterCameraPos.value;
@@ -1790,7 +1712,6 @@ export default class WorldRenderer {
         shadow.normalBias = texelSize;
     }
 
-    
     getShadowResolution() {
         let size = Number(this.shadowResolution);
         if (!Number.isFinite(size) || size <= 0) {
@@ -1805,7 +1726,6 @@ export default class WorldRenderer {
         return Math.max(256, size);
     }
 
-    
     applyShadowResolution() {
         if (!this.sunLight) return;
 
@@ -1817,8 +1737,6 @@ export default class WorldRenderer {
 
         shadow.mapSize.set(size, size);
 
-        // The render target keeps the old size until it is dropped, so release
-        // it and let three allocate a fresh map at the new resolution.
         if (shadow.map) {
             shadow.map.dispose();
             shadow.map = null;
@@ -1832,14 +1750,12 @@ export default class WorldRenderer {
         }
     }
 
-    
     setShadowResolution(resolution) {
         let size = Number(resolution);
         this.shadowResolution = Number.isFinite(size) && size > 0 ? size : 2048;
         this.applyShadowResolution();
     }
 
-    
     setShadowsEnabled(enabled) {
         this.shadowsEnabled = !!enabled;
 
@@ -1860,7 +1776,6 @@ export default class WorldRenderer {
         this.rebuildAll();
     }
 
-    
     setDynamicLightsEnabled(enabled) {
         this.dynamicLightsEnabled = !!enabled;
 
@@ -1887,10 +1802,6 @@ export default class WorldRenderer {
         root.traverse(child => {
             if (!child.isMesh) return;
 
-            // Shadow sampling on blended meshes produces black transparent
-            // surfaces, and blended meshes cannot occlude anything properly in
-            // the shadow map (their cutout quads would cast solid shadows).
-            // Leave everything translucent out of the shadow pipeline.
             const isTranslucent = this.isTranslucentObject(child);
             child.castShadow = this.shadowsEnabled && !isTranslucent;
             child.receiveShadow = this.shadowsEnabled && !isTranslucent;
@@ -1918,10 +1829,6 @@ export default class WorldRenderer {
             }
         }
 
-        // Off grid fields bake sky light into their meshes too, so contraptions
-        // have to be rebuilt when the time of day changes, not only when their
-        // cells do. This is also what keeps them lit correctly when the
-        // lighting settings change.
         if (typeof world.getOffGridFields === "function") {
             for (const field of world.getOffGridFields()) {
                 if (typeof field.rebuildAll === "function") {
@@ -1938,10 +1845,8 @@ export default class WorldRenderer {
         this.firstPersonItemRenderer.cameraGroup.visible = false;
         this.offhandItemRenderer.cameraGroup.visible = false;
 
-        // A limp player holds no arm or item up in front of the camera.
         if (player.ragdollBody) return;
 
-        // A sleeping player lies in bed with no hand in front of the view.
         if (player.isSleeping?.() === true) return;
 
         if (this.minecraft.cctvManager?.isViewing()) return;
@@ -2038,7 +1943,6 @@ export default class WorldRenderer {
         }
     }
 
-    
     updateStructureSelectionOutline() {
         const selection = this.minecraft.structureSelection;
         const lines = this.structureSelectionLines;
@@ -2216,8 +2120,6 @@ export default class WorldRenderer {
 
         if (!this.minecraft.settings.showPreview) return;
 
-        // F1 hides the HUD, and the ghost of the block about to be placed is
-        // part of it.
         if (GuiFunctions.isGuiHidden()) return;
 
         let player = this.minecraft.player;
@@ -2263,10 +2165,6 @@ export default class WorldRenderer {
 
         const blockData = this.getBlockPlacementData(block, hitResult);
 
-        // Rotatable blocks take their facing from the player's yaw inside
-        // onBlockPlaced, which getBlockPlacementData does not cover. Without
-        // it in the key, turning on the spot while the target block and face
-        // stay the same left the ghost in its old orientation.
         const rotationIndex = Math.floor((player.rotationYaw * 4 / 360) + 0.5) & 3;
 
         if (!field && this.blockPreviewMeshes.length > 0
@@ -2336,7 +2234,6 @@ export default class WorldRenderer {
         this.blockPreviewGroup.visible = true;
     }
 
-    
     isPreviewCurrent(world, typeId, x, y, z, face, blockData, rotationIndex) {
         const key = this.previewKey;
         if (this.previewKeyValid !== true || this.previewWorld !== world || key === null) {
@@ -2386,14 +2283,12 @@ export default class WorldRenderer {
         this.previewKeyValid = true;
     }
 
-    
     invalidateBlockPreview() {
         this.previewKeyValid = false;
         this.previewWorld = null;
         this.blockPreviewMeshes.length = 0;
     }
 
-    
     updateBlockPreviewPulse() {
         let previewOpacity = Math.cos(performance.now() / 300) * 0.2 + 0.8;
         previewOpacity = Math.min(previewOpacity * 0.2 + 0.3, 0.6);
@@ -2454,8 +2349,6 @@ export default class WorldRenderer {
                         return (x, y, z, data) => { if (isTarget(x, y, z)) blockData = data; };
                     case 'setBlockAt':
                         return () => {  };
-                    // Blocks that react to being placed can check this to tell a
-                    // placement ghost apart from a real placement.
                     case 'isPreview':
                         return true;
                     case 'getChunkSectionAt':
@@ -2515,10 +2408,6 @@ export default class WorldRenderer {
         return blockData;
     }
 
-    // While the physics wand is carrying a contraption, a thick purple beam
-    // runs from the wand in the player's hand to the centre of the machine. It
-    // is read from the same interpolated positions the contraption is drawn
-    // with, so the two ends stay attached while both move.
     updateWandBeam(partialTicks) {
         const contraption = this.minecraft.heldContraption;
         const mesh = this.wandBeamMesh;
@@ -2542,8 +2431,6 @@ export default class WorldRenderer {
         }
         front.normalize();
 
-        // Where the wand sits in the hand: a little in front of the eyes, off
-        // to the right and below them, the way the held item is drawn.
         const side = new THREE.Vector3().crossVectors(front, new THREE.Vector3(0.0, 1.0, 0.0));
         if (side.lengthSq() < 1e-6) {
             side.set(1.0, 0.0, 0.0);
@@ -2556,8 +2443,6 @@ export default class WorldRenderer {
             .addScaledVector(side, 0.3);
         from.y -= 0.25;
 
-        // The body position is the contraption's centre of mass, blended from
-        // the pose it had at the previous tick.
         const body = contraption.body;
         const to = body.prevPos.clone().lerp(body.pos, blend);
 

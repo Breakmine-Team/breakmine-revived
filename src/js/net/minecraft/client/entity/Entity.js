@@ -182,10 +182,6 @@ export default class Entity {
         const wasOnGround = this.onGround;
         this.pushBlocksInPath(targetX, targetZ);
 
-        // The collision floor only catches a fall that crosses it. An entity
-        // that is already under the world (a position saved before the floor
-        // existed, or a teleport) has nothing to catch it, so it is put back on
-        // the floor here instead of falling for ever.
         const belowFloor = VOID_FLOOR_Y - this.boundingBox.minY;
         if (belowFloor > 0.0) {
             this.boundingBox.move(0.0, belowFloor, 0.0);
@@ -331,12 +327,6 @@ export default class Entity {
                     targetY = aABB.clipYCollide(movingBox, targetY);
                 }
 
-                // The box was raised by the whole step height instead of the
-                // height of the step itself. Drop it back down onto the surface
-                // it stepped onto, otherwise the entity is left floating and
-                // gravity pulls it down again on the following ticks, which
-                // made walking up slopes (and other small steps) look like a
-                // bounce.
                 let stepDown = -this.stepHeight;
                 for (let aABB of this.world.getCollisionBoxes(
                     movingBox.expand(0.0, -this.stepHeight, 0.0),

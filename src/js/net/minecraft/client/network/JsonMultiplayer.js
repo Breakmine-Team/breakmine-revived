@@ -24,48 +24,6 @@ import GameProfile from "../../util/GameProfile.js";
 import BlockPosition from "../../util/BlockPosition.js";
 import { parseTerrainDescriptor, queueTerrain, clearQueuedTerrain } from "../world/generator/JsonTerrain.js";
 
-/*
- * JsonMultiplayer (shown in the UI as "QuickJSON")
- *
- * A deliberately small alternative to the binary Minecraft protocol. Every frame
- * in both directions is a single JSON object with a "type" field, so a server
- * only needs a WebSocket library and a JSON parser. No length prefixes, no
- * compression and no encryption.
- *
- * Client -> server
- *   {"type":"handshake","version":47,"nextState":"login","mods":[]}
- *   {"type":"login","username":"Steve"}
- *   {"type":"keepAlive","id":1}
- *   {"type":"chat","message":"/help"}
- *   {"type":"move","x":0,"y":64,"z":0,"yaw":0,"pitch":0,"onGround":true}
- *        (the position and rotation fields are only present when they changed)
- *   {"type":"placeBlock","x":0,"y":9,"z":0,"face":1,"blockId":4,"metadata":-1}
- *        (x/y/z is the clicked block; face 0..5, or -1/255 for "use item")
- *   {"type":"dig","x":0,"y":9,"z":0,"face":1,"status":2}
- *        (status 2 = block broken; 0 = started, 1 = cancelled)
- *
- * Server -> client
- *   {"type":"loginSuccess","uuid":"00000000-0000-0000-0000-000000000002","username":"Steve"}
- *   {"type":"joinGame","eid":2,"gamemode":1,"dimension":0,"difficulty":0,"maxPlayers":20,"worldType":"default"}
- *   {"type":"spawnPosition","x":0,"y":64,"z":0}
- *   {"type":"position","x":0,"y":64,"z":0,"yaw":0,"pitch":0}
- *   {"type":"chunk","x":0,"z":0,"mask":65535,"data":"<base64 chunk data>"}
- *   {"type":"terrain","generator":"flat","viewDistance":4,"layers":[{"from":0,"to":0,"block":7}, ...]}
- *        (optional: the client generates chunks itself instead of the server sending them)
- *   {"type":"time","time":0}
- *   {"type":"chat","text":"Hello"}
- *   {"type":"blockChange","x":0,"y":64,"z":0,"blockState":16}
- *   {"type":"spawnPlayer","eid":3,"uuid":"...","x":0,"y":64,"z":0,"yaw":0,"pitch":0,"username":"Alex"}
- *   {"type":"entityTeleport","eid":3,"x":0,"y":64,"z":0,"yaw":0,"pitch":0,"onGround":true}
- *   {"type":"destroyEntities","eids":[3]}
- *   {"type":"keepAlive","id":1}
- *   {"type":"disconnect","reason":"Server closed"}
- *
- * Extra JSON messages the binary protocol already sends (serverRules,
- * serverMods, inventory, health, gamemode, playerState, cape:state, ...) are
- * handled by NetworkManager._onJsonMessage and work unchanged.
- */
-
 const DEFAULT_UUID = "00000000-0000-0000-0000-000000000002";
 
 function toFixedPoint(value) {
@@ -122,7 +80,6 @@ const JsonMultiplayer = {
     ID: "jsonmultiplayer",
     NAME: "QuickJSON",
 
-    // Packet -> JSON object, or null when the packet has no JSON form.
     encode(packet) {
         if (packet instanceof HandshakePacket) {
             return {
@@ -189,8 +146,6 @@ const JsonMultiplayer = {
         return null;
     },
 
-    // JSON message -> existing client packet handlers. Returns false when the
-    // message is not part of the JsonMultiplayer protocol.
     handleMessage(rawMessage, networkManager) {
         let message;
         try {

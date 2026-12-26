@@ -6,8 +6,6 @@ import GuiContainerFreezer from "../../../gui/screens/container/GuiContainerFree
 const TEXTURE_FRONT = "freezer";
 const TEXTURE_SIDE = "iron_block";
 
-// A cold storage block. It is placed like a furnace: the freezer front faces
-// the player, and the other five faces are plain iron block.
 export default class BlockFreezer extends Block {
 
     constructor(id, textureSlotId) {

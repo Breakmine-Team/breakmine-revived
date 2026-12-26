@@ -89,9 +89,6 @@ export default class ModLoader {
         this._pressedKeybinds = new Map(); 
     }
 
-    
-
-    
     registerService(serviceId, service, modId = this._activeModId) {
         if (!serviceId || !service) {
             throw new Error('A service id and service instance are required.');
@@ -135,9 +132,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     registerCustomTab(modId, name, iconBlockId) {
         const existing = this.customTabs.find(tab => tab.modId === modId && tab.name === name);
         if (existing) {
@@ -152,17 +146,14 @@ export default class ModLoader {
         return tab;
     }
 
-    
     getCustomTabs() {
         return this.customTabs;
     }
 
-    
     getCustomTabByName(name) {
         return this.customTabs.find(tab => tab.name === name) || null;
     }
 
-    
     clearCustomTabs(modId = null) {
         if (modId) {
             this.customTabs = this.customTabs.filter(tab => tab.modId !== modId);
@@ -171,9 +162,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     registerCommand(name, usage, description, execute, options = {}) {
         const descriptor = typeof name === 'object' && name !== null
             ? { ...name }
@@ -196,14 +184,10 @@ export default class ModLoader {
         return removed;
     }
 
-    
     getModCommands() {
         return CommandRegistry.getAll();
     }
 
-    
-
-    
     registerKeybind(id, name, defaultKey, onPress, options = {}) {
         const descriptor = typeof id === 'object' && id !== null
             ? { ...id }
@@ -268,7 +252,6 @@ export default class ModLoader {
         return this._resolveKeybind(keybindId, modId);
     }
 
-    
     getKeybindKey(keybindId, modId = this._activeModId) {
         const entry = this._resolveKeybind(keybindId, modId);
         if (!entry) return null;
@@ -283,7 +266,6 @@ export default class ModLoader {
             : entry.defaultKey;
     }
 
-    
     getKeybinds() {
         return [...this.keybinds.values()]
             .map((entry) => ({
@@ -300,7 +282,6 @@ export default class ModLoader {
             .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
     }
 
-    
     handleKeyPressed(key) {
         if (!key) return;
 
@@ -319,7 +300,6 @@ export default class ModLoader {
         }
     }
 
-    
     handleKeyReleased(key) {
         for (const entry of [...this.keybinds.values()]) {
             if (this._pressedKeybinds.get(entry.setting) !== key) continue;
@@ -335,7 +315,6 @@ export default class ModLoader {
         }
     }
 
-    
     clearKeybindStates() {
         const pressed = [...this._pressedKeybinds.entries()];
         this._pressedKeybinds.clear();
@@ -383,9 +362,6 @@ export default class ModLoader {
         return true;
     }
 
-    
-
-    
     registerRenderHook(hook, fn, options = {}) {
         if (typeof hook !== 'string' || !hook) {
             throw new Error('A render hook name is required.');
@@ -407,7 +383,6 @@ export default class ModLoader {
         return entry;
     }
 
-    
     unregisterRenderHook(hook, handle) {
         if (typeof handle === 'function') {
             for (const entry of [...(this.renderHooks.get(hook) || [])]) {
@@ -434,7 +409,6 @@ export default class ModLoader {
         return true;
     }
 
-    
     clearRenderHooks(hook) {
         if (hook) {
             const hooks = this.renderHooks.get(hook);
@@ -456,9 +430,6 @@ export default class ModLoader {
         return false;
     }
 
-    
-
-    
     registerBlockAction(action, fn, options = {}) {
         const modId = options.modId || this._activeModId || null;
         const entry = this.blockActions.register(action, fn, { ...options, modId });
@@ -468,7 +439,6 @@ export default class ModLoader {
         return entry;
     }
 
-    
     unregisterBlockAction(action, handle) {
         const removed = this.blockActions.unregister(action, handle);
         if (!removed) return false;
@@ -498,14 +468,10 @@ export default class ModLoader {
         return this.blockActions.has(action);
     }
 
-    
     emitBlockAction(action, data) {
         return this.blockActions.emit(action, data);
     }
 
-    
-
-    
     registerOverlayText(fn, options = {}) {
         if (typeof fn !== 'function') {
             throw new Error('Overlay text provider must be a function.');
@@ -536,7 +502,6 @@ export default class ModLoader {
         return true;
     }
 
-    
     emitOverlayText(overlay, stack) {
         if (this.overlayTextHooks.length === 0) return;
         if (!stack || !this.minecraft?.fontRenderer) return;
@@ -623,7 +588,6 @@ export default class ModLoader {
             };
         };
 
-        
         const tooltip = (value, x, y, options = {}) => {
             const lines = String(value ?? '').split('\n');
             const color = normalizeOverlayTextColor(options.color);
@@ -726,9 +690,6 @@ export default class ModLoader {
         };
     }
 
-    
-
-    
     async saveJson(key, value, modId = this._activeModId) {
         if (!modId) throw new Error('No mod is active for saveJson().');
         const path = modDataPath(modId, key);
@@ -768,7 +729,6 @@ export default class ModLoader {
             .filter((key) => /^[A-Za-z0-9._-]{1,64}$/.test(key));
     }
 
-    
     emitRenderHook(hook, payload = {}, worldRenderer = null) {
         const hooks = this.renderHooks.get(hook);
         if (!hooks || hooks.length === 0) return;
@@ -789,8 +749,6 @@ export default class ModLoader {
         }
     }
 
-    
-
     _trackRegistration(modId) {
         let record = this._modRegistrations.get(modId);
         if (!record) {
@@ -807,7 +765,6 @@ export default class ModLoader {
         return record;
     }
 
-    
     releaseModRegistrations(modId) {
         const record = this._modRegistrations.get(modId);
         this._modRegistrations.delete(modId);
@@ -841,7 +798,6 @@ export default class ModLoader {
             record.overlayText.size + record.keybinds.size + record.services.size + revertedPatches;
     }
 
-    
     _getModApi(modId) {
         const cached = this._modApis.get(modId);
         if (cached) return cached;
@@ -894,8 +850,6 @@ export default class ModLoader {
         return api;
     }
 
-    
-    // Installs either a .zip mod or a .jph patch package, told apart by content.
     async installModPackage(input) {
         const bytes = await this._toPackageBytes(input);
         const kind = JphFormat.detectKind(bytes);
@@ -910,13 +864,7 @@ export default class ModLoader {
         throw new Error("Unsupported mod package: expected a .zip or .jph file");
     }
 
-    
-    // A .jph is metadata plus one patch script per game file. It is installed
-    // into the mods filesystem like any other mod, so it loads, toggles and
-    // unloads through the same paths.
     async installModFromJph(input) {
-        // Text, bytes, a File/Blob, or an already-parsed document all work here;
-        // only the file-shaped inputs have to be read first.
         const fileShaped = typeof input === "string"
             || input instanceof Uint8Array
             || input instanceof ArrayBuffer
@@ -942,7 +890,6 @@ export default class ModLoader {
         return jph.id;
     }
 
-    
     async _toPackageBytes(input) {
         if (typeof input === "string") return new TextEncoder().encode(input);
         if (input instanceof Uint8Array) return input;
@@ -952,7 +899,6 @@ export default class ModLoader {
         throw new Error("Unsupported mod package input");
     }
 
-    
     async installModFromZip(zipFile) {
         const JSZip = await this._ensureJSZip();
         const zip = await JSZip.loadAsync(zipFile);
@@ -1029,7 +975,6 @@ export default class ModLoader {
         return modId;
     }
 
-    
     async installModFromFolder(fileList) {
         const files = Array.from(fileList || []);
         if (files.length === 0) {
@@ -1116,7 +1061,6 @@ export default class ModLoader {
         return modId;
     }
 
-    
     async loadDevModFromUrl(url) {
         console.log(`[Patchwork] Loading dev mod from URL: ${url}`);
 
@@ -1160,19 +1104,16 @@ export default class ModLoader {
         return modId;
     }
 
-    
     getDevModFilesystem(modId) {
         return this._devModFilesystems.get(modId) || null;
     }
 
-    
     getModFilesystem(modId) {
         return this._serverModFilesystems.get(modId)
             || this._devModFilesystems.get(modId)
             || null;
     }
 
-    
     async loadServerMods(serverMods) {
         this.unloadServerMods();
         const generation = this._serverModGeneration;
@@ -1260,7 +1201,6 @@ export default class ModLoader {
         return loaded;
     }
 
-    
     async unloadServerMods() {
         this._serverModGeneration++;
         if (this._serverModIds.size === 0) return;
@@ -1286,7 +1226,6 @@ export default class ModLoader {
         console.log(`[Patchwork] Unloaded ${ids.length} server mod(s)`);
     }
 
-    
     async loadModFromFolder(modId, fileMap) {
         console.log(`[Patchwork] Loading mod from folder: ${modId}`);
 
@@ -1305,7 +1244,6 @@ export default class ModLoader {
         await this._loadMod(modId);
     }
 
-    
     async uninstallMod(modId) {
         if (await this.isDiskMod(modId)) {
             throw new Error(
@@ -1328,7 +1266,6 @@ export default class ModLoader {
         console.log(`[Patchwork] Uninstalled mod '${modId}'`);
     }
 
-    
     _unregisterModContent(modId, entryOverride = null) {
         const entry = entryOverride || this.mods.get(modId) || null;
         const atlas = this.minecraft?.worldRenderer?.textureAtlas;
@@ -1370,7 +1307,6 @@ export default class ModLoader {
         return entry;
     }
 
-    
     async toggleMod(modId, enabled) {
         this._temporaryDisabledModIds.delete(modId);
         const loadedEntry = this.mods.get(modId);
@@ -1394,7 +1330,6 @@ export default class ModLoader {
         this._saveDisabledSet();
     }
 
-    
     temporarilyDisableMods() {
         let count = 0;
         for (const [modId, entry] of this.mods) {
@@ -1410,7 +1345,6 @@ export default class ModLoader {
         return count;
     }
 
-    
     async _reactivateMod(modId, fs = this.filesystem) {
         const entry = this.mods.get(modId);
         if (!entry) {
@@ -1451,7 +1385,6 @@ export default class ModLoader {
         }
     }
 
-    
     async getInstalledModIds() {
         const modIdSet = new Set();
 
@@ -1471,7 +1404,6 @@ export default class ModLoader {
         return [...modIdSet];
     }
 
-    
     async _fsForMod(modId) {
         const disk = this._getDiskFilesystem();
         if (!disk) return this.filesystem;
@@ -1479,25 +1411,21 @@ export default class ModLoader {
         return diskIds.includes(modId) ? disk : this.filesystem;
     }
 
-    
     async isDiskMod(modId) {
         const disk = this._getDiskFilesystem();
         if (!disk) return false;
         return (await disk.getModIds()).includes(modId);
     }
 
-    
     async refreshDiskMods() {
         const disk = this._getDiskFilesystem();
         if (disk) await disk.refresh();
     }
 
-    
     getMod(modId) {
         return this.mods.get(modId);
     }
 
-    
     resolveTexture(namespacedKey) {
         if (!namespacedKey || !namespacedKey.includes(':')) return null;
         const colonIndex = namespacedKey.indexOf(':');
@@ -1511,7 +1439,6 @@ export default class ModLoader {
         return { modId, textureName };
     }
 
-    
     async loadModTexture(modId, textureName, fs = null) {
         fs = fs || this.getModFilesystem(modId) || this.filesystem;
         const b64Path = `mods/${modId}/textures/${textureName}.png.b64`;
@@ -1529,7 +1456,6 @@ export default class ModLoader {
         });
     }
 
-    
     async loadModIcon(modId, fs = null) {
         fs = fs || this.getModFilesystem(modId) || this.filesystem;
         try {
@@ -1542,9 +1468,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     getHandshakeMods() {
         const mods = [];
         for (const [modId, entry] of this.mods) {
@@ -1555,7 +1478,6 @@ export default class ModLoader {
         return mods;
     }
 
-    
     async getServerModPayload() {
         const mods = [];
 
@@ -1620,8 +1542,6 @@ export default class ModLoader {
 
         return mods;
     }
-
-    
 
     async _loadMod(modId, fs = this.filesystem) {
         const previousActiveMod = this._activeModId;
@@ -1735,8 +1655,6 @@ export default class ModLoader {
         return entry;
     }
 
-    
-
     async _registerModTextures(modId, entry, fs = this.filesystem) {
         const atlas = this.minecraft.worldRenderer?.textureAtlas;
         if (!atlas) {
@@ -1754,8 +1672,6 @@ export default class ModLoader {
             }
         }
     }
-
-    
 
     async _registerModBlocks(modId, entry, blockFiles, fs = this.filesystem) {
         const BlockClass = await this._getBlockClass();
@@ -1823,8 +1739,6 @@ export default class ModLoader {
         }
     }
 
-    
-
     async _registerModItems(modId, entry, itemFiles, fs = this.filesystem) {
         const itemClasses = await this._getItemClasses(modId);
 
@@ -1876,8 +1790,6 @@ export default class ModLoader {
             }
         }
     }
-
-    
 
     async _registerModCrafting(modId, entry, craftingFiles, fs = this.filesystem) {
         for (const filename of craftingFiles) {
@@ -1962,8 +1874,6 @@ export default class ModLoader {
         }
     }
 
-    
-
     async _registerModSmelting(modId, entry, smeltingFiles, fs = this.filesystem) {
         try {
             const { default: SmeltingRecipe } = await import('./smelting/SmeltingRecipe.js');
@@ -2034,8 +1944,6 @@ export default class ModLoader {
         }
     }
 
-    
-
     async _registerModGuiTextures(modId, entry, fs = this.filesystem) {
         for (const texName of entry.guiTextureNames) {
             try {
@@ -2060,8 +1968,6 @@ export default class ModLoader {
             }
         }
     }
-
-    
 
     async _getGuiDeps(modId = null) {
         try {
@@ -2104,8 +2010,6 @@ export default class ModLoader {
         }
     }
 
-    
-
     async _registerModGuis(modId, entry, guiFiles, fs = this.filesystem) {
         const guiDeps = await this._getGuiDeps(modId);
 
@@ -2126,9 +2030,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     async _registerModCommands(modId, entry, commandFiles, fs = this.filesystem) {
         if (commandFiles.length === 0) return;
 
@@ -2168,9 +2069,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     async _registerModTabs(modId, entry, tabFiles, fs = this.filesystem) {
         if (tabFiles.length === 0) return;
 
@@ -2204,10 +2102,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    // Patches any game file from inside a mod. `fn` receives the file's live
-    // exports and may return a cleanup function that restores stock behaviour.
     async patchModFile(modId, file, fn) {
         if (!ModulePatcher.isAvailable()) {
             throw new Error('File patching is unavailable: this build has no module registry');
@@ -2221,10 +2115,6 @@ export default class ModLoader {
         return handle;
     }
 
-    
-    // A mod ships replacement code for a game file as
-    // patches/<path inside src/js>.js. Every such file is applied on load and
-    // reverted again when the mod is disabled, reloaded or uninstalled.
     async _registerModPatches(modId, relFiles, fs = this.filesystem) {
         const patchFiles = relFiles
             .filter(f => f.startsWith('patches/') && f.endsWith('.js'))
@@ -2251,7 +2141,6 @@ export default class ModLoader {
         }
     }
 
-    
     async _callModLoad(modId, entry, fs = this.filesystem) {
         try {
             const src = await fs.loadFile(`mods/${modId}/ModLoad.js`);
@@ -2292,9 +2181,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     async _evalClass(source, deps, modId = null, filePath = null, fs = this.filesystem) {
         const localDeps = { ...deps };
 
@@ -2331,15 +2217,11 @@ export default class ModLoader {
         }
     }
 
-    
     _extractClassName(source) {
         const match = source.match(/export\s+default\s+class\s+(\w+)/);
         return match ? match[1] : null;
     }
 
-    
-
-    
     _parseImports(source) {
         const imports = [];
         const re = /import\s+([\s\S]*?)\s+from\s+["']([^"']+)["']\s*;?/g;
@@ -2373,7 +2255,6 @@ export default class ModLoader {
         return imports;
     }
 
-    
     _resolveImportPath(fromPath, specifier) {
         const base = fromPath.split('/');
         base.pop();
@@ -2392,7 +2273,6 @@ export default class ModLoader {
         return base.join('/');
     }
 
-    
     async _resolveModImports(source, deps, modId, filePath, stack, fs = this.filesystem) {
         for (const imp of this._parseImports(source)) {
             if (!imp.specifier) continue;
@@ -2418,7 +2298,6 @@ export default class ModLoader {
         }
     }
 
-    
     async _loadModModule(modId, filePath, deps, stack, fs = this.filesystem) {
         const cacheKey = `${modId}/${filePath}`;
         if (this._modModuleCache.has(cacheKey)) return this._modModuleCache.get(cacheKey);
@@ -2440,7 +2319,6 @@ export default class ModLoader {
         return result;
     }
 
-    
     async _evalModModule(source, deps, modId, filePath, stack, fs = this.filesystem) {
         const modDeps = { ...deps };
         await this._resolveModImports(source, modDeps, modId, filePath, stack, fs);
@@ -2472,7 +2350,6 @@ export default class ModLoader {
         }
     }
 
-    
     _transformModuleExports(source) {
         let transformed = source.replace(
             /import\s+[\s\S]*?from\s+["'][^"']*["']\s*;?/g,
@@ -2512,8 +2389,6 @@ export default class ModLoader {
         return { transformed, defaultName, namedNames };
     }
 
-    
-
     async _readModDataFromZip(zip) {
         let modDataSrc = null;
 
@@ -2531,7 +2406,6 @@ export default class ModLoader {
         return this._parseModDataSource(modDataSrc);
     }
 
-    
     _parseModDataSource(source) {
         let cleaned = source.replace(/export\s+default\s+class\s+\w+\s*\{/, '{');
         cleaned = cleaned.replace(/import\s+.*?from\s+["'][^"']*["']\s*;?/g, '');
@@ -2549,9 +2423,6 @@ export default class ModLoader {
         }
     }
 
-    
-
-    
     static classToBlockId(className) {
         let name = className;
         if (name.startsWith('Block')) {
@@ -2560,7 +2431,6 @@ export default class ModLoader {
         return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
     }
 
-    
     static classToItemId(className) {
         let name = className;
         if (name.startsWith('Item')) {
@@ -2569,7 +2439,6 @@ export default class ModLoader {
         return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
     }
 
-    
     async _getCommandBaseClass() {
         if (!this._commandBaseClass) {
             const mod = await import('./command/Command.js');
@@ -2643,7 +2512,6 @@ export default class ModLoader {
         }
     }
 
-    
     async _getItemClasses(modId = null) {
         const BlockClass = await this._getBlockClass();
         const BoundingBoxClass = await this._getBoundingBox();
@@ -2674,7 +2542,6 @@ export default class ModLoader {
         }
     }
 
-    
     async _ensureJSZip() {
         return loadJSZip();
     }
@@ -2688,7 +2555,6 @@ export default class ModLoader {
         return btoa(binary);
     }
 
-    
     _getDiskFilesystem() {
         if (!BridgeFilesystem.isAvailable()) return null;
         if (!this._diskFilesystem) {
@@ -2700,7 +2566,6 @@ export default class ModLoader {
         return this._diskFilesystem;
     }
 
-    
     async loadAllMods() {
         await this._loadEnabledSet();
 
@@ -2723,7 +2588,6 @@ export default class ModLoader {
         console.log(`[Patchwork] ${this.mods.size} mod(s) loaded successfully`);
     }
 
-    
     async getInstalledMods() {
         await this._loadEnabledSet(); 
         const modIds = await this.getInstalledModIds();
@@ -2755,8 +2619,6 @@ export default class ModLoader {
         }
         return result;
     }
-
-    
 
     async _loadEnabledSet() {
         try {

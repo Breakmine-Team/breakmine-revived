@@ -62,6 +62,8 @@ export default class EntityRenderer {
         let scale = 7.0 / 120.0;
         this.group.scale.set(-scale, -scale, scale);
 
+        this.group.rotation.x = 0;
+        this.group.rotation.z = 0;
         this.group.rotation.y = MathHelper.toRadians(-rotationBody + 180);
 
         let timeAlive = entity.ticksExisted + partialTicks;

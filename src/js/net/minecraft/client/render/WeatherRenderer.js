@@ -2,11 +2,11 @@ import * as THREE from "../../../../../../libraries/three.module.js";
 import Block from "../world/block/Block.js";
 import { getLiquidBlockHeight } from "./LiquidMeshHelper.js";
 
-const RAIN_RADIUS = 3;              // 7x7 block footprint centred on the player
+const RAIN_RADIUS = 3;              
 const DROPS_PER_COLUMN = 10;
-const COLUMN_COUNT = (RAIN_RADIUS * 2 + 1) * (RAIN_RADIUS * 2 + 1) - 1;  // player's own column excluded
+const COLUMN_COUNT = (RAIN_RADIUS * 2 + 1) * (RAIN_RADIUS * 2 + 1) - 1;  
 const DROP_COUNT = COLUMN_COUNT * DROPS_PER_COLUMN;
-const SPAWN_ABOVE = 12;             // drops spawn up to this far above the surface
+const SPAWN_ABOVE = 12;             
 
 export default class WeatherRenderer {
 
@@ -16,7 +16,6 @@ export default class WeatherRenderer {
         this.columns = [];
         for (let dx = -RAIN_RADIUS; dx <= RAIN_RADIUS; dx++) {
             for (let dz = -RAIN_RADIUS; dz <= RAIN_RADIUS; dz++) {
-                // Never rain in the column the player is standing in.
                 if (dx === 0 && dz === 0) {
                     continue;
                 }
@@ -63,7 +62,6 @@ export default class WeatherRenderer {
 
         this.texture = minecraft.getThreeTexture('misc/rain.png');
         if (this.texture) {
-            // Keep rain pixels sharp instead of blurring and blending the edges.
             this.texture.magFilter = THREE.NearestFilter;
             this.texture.minFilter = THREE.NearestFilter;
             this.texture.generateMipmaps = false;
@@ -81,8 +79,6 @@ export default class WeatherRenderer {
         });
 
         this.mesh = new THREE.Mesh(this.geometry, this.material);
-        // Rain quads are blended and depth-write free, so they must never be
-        // rendered into the shadow map.
         this.mesh.userData.isTranslucent = true;
         this.mesh.frustumCulled = false;
         this.mesh.matrixAutoUpdate = false;
@@ -101,8 +97,6 @@ export default class WeatherRenderer {
         this.lastTime = performance.now();
     }
 
-    // Top face of the highest solid block in this column, so rain lands on the
-    // world surface instead of falling through roofs or into caves.
     findSurfaceHeight(x, z) {
         const world = this.minecraft.world;
         const chunk = world.getChunkAt(x >> 4, z >> 4);
@@ -123,7 +117,6 @@ export default class WeatherRenderer {
                 if (world.isSolidBlockAt(x, blockY, z)) {
                     return blockY + 1;
                 }
-                // Rain stops on a liquid surface, so no drop draws inside water.
                 const typeId = world.getBlockAt(x, blockY, z);
                 if (typeId !== 0) {
                     const block = Block.getById(typeId);
@@ -212,7 +205,6 @@ export default class WeatherRenderer {
 
         const strength = world.rainStrength || 0;
         let visible = strength > 0.01 && world.worldType !== "hellish";
-        // Under water the rain is hidden instead of showing up in the water.
         if (visible && (this.minecraft.worldRenderer?.isCameraInsideLiquid?.()
             || this.minecraft.player?.isHeadInWater?.())) {
             visible = false;
@@ -256,15 +248,11 @@ export default class WeatherRenderer {
 
         this.updateColumns(blockX, blockZ);
 
-        // Columns whose chunks had not arrived yet are retried periodically, so
-        // rain still shows up when the player joins and never crosses a block.
         if (this.surfaceMissing && now - this.surfaceRetryAt > 200) {
             this.surfaceRetryAt = now;
             this.updateColumns(blockX, blockZ, true);
         }
 
-        // Quads stay upright and face the camera horizontally, so the rain
-        // texture is always seen straight on regardless of camera pitch.
         this.right.setFromMatrixColumn(camera.matrixWorld, 0);
         this.right.y = 0;
         if (this.right.lengthSq() < 0.000001) {
@@ -281,7 +269,6 @@ export default class WeatherRenderer {
             const columnIndex = i % COLUMN_COUNT;
             const surface = this.surfaceHeights[columnIndex];
 
-            // Unloaded chunks have no surface to land on, so skip their columns.
             if (surface === null) {
                 drop.active = false;
                 this.hideDrop(i);
@@ -294,8 +281,6 @@ export default class WeatherRenderer {
                 && Math.abs(offsetColumnZ) <= RAIN_RADIUS
                 && !(offsetColumnX === 0 && offsetColumnZ === 0);
 
-            // High above the ground the rain falls around the player instead
-            // of staying at the ground below.
             const ground = Math.max(surface, skyGround);
             if (!drop.active || !inFootprint || drop.y < ground) {
                 this.respawnDrop(drop, i, ground);
@@ -303,7 +288,6 @@ export default class WeatherRenderer {
 
             drop.y -= drop.speed * delta;
 
-            // rain.png is 64x256, so the quad keeps its 1:4 aspect ratio.
             const height = drop.length * 2.6;
             const halfWidth = height * 0.125;
             const offsetX = this.right.x * halfWidth;

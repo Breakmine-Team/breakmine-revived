@@ -4,7 +4,7 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Block from "../Block.js";
 
 const MAX_POWER = 15;
-// Two game ticks per flip, so the clock changes state 10 times a second.
+
 const TICK_DELAY = 2;
 
 export default class BlockBluestoneClock extends Block {
@@ -84,8 +84,6 @@ export default class BlockBluestoneClock extends Block {
 
     getRotationForFace(face, data, x, y, z, world) {
         if (face === EnumBlockFace.TOP) {
-            // The clock's front is drawn at the bottom of the texture, which
-            // is the opposite of the repeater's indexing, so rotate backwards.
             return (-((data >> 1) & 3)) & 3;
         }
         return 0;
@@ -123,7 +121,6 @@ export default class BlockBluestoneClock extends Block {
     onBlockTick(world, x, y, z) {
         if (world.getBlockAt(x, y, z) !== this.id) return;
 
-        // Flip the output, then queue the next flip.
         const data = world.getBlockDataAt(x, y, z) || 0;
         world.setBlockDataAt(x, y, z, (data & ~1) | ((data & 1) ? 0 : 1));
         world.onBlockChanged(x, y, z);

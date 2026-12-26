@@ -83,8 +83,6 @@ export default class GuiPlayerPreview {
             this.glRenderer = new THREE.WebGLRenderer({
                 canvas: this.renderCanvas,
                 alpha: true,
-                // The preview is blitted at 120x170, so MSAA in the offscreen
-                // buffer costs a resolve pass without visible benefit.
                 antialias: false
             });
             this.glRenderer.setClearColor(0x000000, 0);
@@ -113,7 +111,6 @@ export default class GuiPlayerPreview {
         this.loadCape();
     }
 
-    
     measureSilhouetteOffset() {
         try {
             this.modelGroup.position.set(0, GuiPlayerPreview.MODEL_BASE_Y, 0);
@@ -252,7 +249,6 @@ export default class GuiPlayerPreview {
         }
     }
 
-    
     reloadCape() {
         this.loadCape();
     }
@@ -302,7 +298,6 @@ export default class GuiPlayerPreview {
         this.capeUsername = null;
     }
 
-    
     setSlim(slim) {
         slim = Boolean(slim);
         if (slim === this.slim) return this;
@@ -311,8 +306,6 @@ export default class GuiPlayerPreview {
         this.model.setSlim(slim);
 
         if (this.modelReady) {
-            // The arm meshes are baked from the boxes, so the preview is built
-            // again around the skin it is already showing.
             this.init(this.skinImage);
         }
 
@@ -326,13 +319,11 @@ export default class GuiPlayerPreview {
         return this;
     }
 
-    
     setBaseYaw(degrees) {
         this.baseYaw = Math.max(-60, Math.min(60, Number(degrees) || 0));
         return this;
     }
 
-    
     getHeadTopY(y, height) {
         if (!this.modelReady || !this.camera) return y + 8;
 
@@ -343,7 +334,6 @@ export default class GuiPlayerPreview {
         return y + height / 2 - headTop * pixelsPerModelUnit;
     }
 
-    
     draw(stack, x, y, mouseX, mouseY, partialTicks = 0, scale = 1) {
         if (!this.modelReady || !this.glRenderer) return;
 
@@ -368,9 +358,6 @@ export default class GuiPlayerPreview {
         const width = GuiPlayerPreview.WIDTH * scale;
         const height = GuiPlayerPreview.HEIGHT * scale;
 
-        // Rendering the preview is a second WebGL pass every frame. Cap it at
-        // 30 Hz and reuse the previous frame in between: the menu redraws the
-        // 2D canvas anyway, so the blit below still runs every frame.
         const inventory = this.minecraft?.player?.inventory;
         const armorSignature = getArmorSignature(inventory);
         if (armorSignature !== this.lastArmorSignature) {

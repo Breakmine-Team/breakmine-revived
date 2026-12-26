@@ -54,7 +54,6 @@ export default class ShaderPackManager {
         return this.status;
     }
 
-    // Installed packs, read from the stored files.
     async listPacks() {
         let files = [];
         try {
@@ -187,8 +186,6 @@ export default class ShaderPackManager {
         }
     }
 
-    // Applies a pack, or turns shaders off when id is null. The setting is
-    // saved either way, so the choice survives a reload.
     async activate(id) {
         const settings = this.minecraft?.settings;
 
@@ -236,15 +233,11 @@ export default class ShaderPackManager {
         this.pipeline = pipeline;
         this.status = `Loaded ${pack.name}`;
 
-        // Chunk meshes are built with the pack's materials from now on, so the
-        // existing ones have to be rebuilt.
         Tessellator.materialProvider = (tessellator) => pipeline.getChunkMaterial(tessellator);
         this._rebuildChunks();
         return true;
     }
 
-    // Re-applies the pack saved in the settings. Called once the renderer is
-    // ready, so a pack is active again after a reload.
     async restore() {
         const id = this.minecraft?.settings?.shaderPack;
         if (!id) {

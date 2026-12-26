@@ -1,10 +1,6 @@
 import ModelRenderer from "../renderer/ModelRenderer.js";
 import ModelBase from "../ModelBase.js";
 
-// Vanilla ModelCow, which is a ModelQuadruped(12): an 8-wide head with horns,
-// a barrel body with an udder, and four 12-unit legs. Model y = 24 is the
-// ground in this engine, so the long legs put the hooves exactly there and the
-// head tops out at y = 0 (the cow's 1.4-block hitbox).
 export default class ModelCow extends ModelBase {
 
     constructor() {
@@ -18,8 +14,6 @@ export default class ModelCow extends ModelBase {
             .setRotationPoint(0.0, 4.0, -8.0)
             .addBox(-4.0, -4.0, -6.0, 8, 8, 6);
 
-        // The horns share the head's pivot but sit on their own patch of the
-        // texture (vanilla ModelCow adds them at texOffs(22, 0)).
         this.horns = new ModelRenderer("horns", width, height)
             .setTextureOffset(22, 0)
             .setRotationPoint(0.0, 4.0, -8.0)
@@ -36,8 +30,6 @@ export default class ModelCow extends ModelBase {
             .setRotationPoint(0.0, 5.0, 2.0)
             .addBox(-2.0, 2.0, -8.0, 4, 6, 1);
 
-        // Cow legs are the quadruped's full 12 units tall, not the pig's 6:
-        // the texture's bottom-left corner is painted for the long legs.
         this.leg1 = new ModelRenderer("leg1", width, height)
             .setTextureOffset(0, 16)
             .setRotationPoint(-4.0, 12.0, 7.0)
@@ -94,7 +86,6 @@ export default class ModelCow extends ModelBase {
         this.horns.rotateAngleY = this.head.rotateAngleY;
         this.horns.rotateAngleX = this.head.rotateAngleX;
 
-        // The body box is modelled upright; laying it over makes the barrel.
         this.body.rotateAngleX = Math.PI / 2;
         this.udder.rotateAngleX = Math.PI / 2;
 

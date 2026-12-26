@@ -16,7 +16,6 @@ const FACE_SOLID_INDEX = {
 export default class ChunkSection {
 
     static SIZE = 16;
-    // Sections farther than this many chunks from the player draw leaves solid.
     static FANCY_LEAF_CHUNK_RADIUS = 1;
 
     constructor(world, chunk, x, y, z) {
@@ -140,8 +139,6 @@ export default class ChunkSection {
 
         this.isModified = false;
 
-        // group.clear() drops the old meshes but not their GPU buffers, so
-        // every rebuild would leak a section's worth of vertex data.
         for (const child of this.group.children) {
             child.traverse(node => {
                 if (!node.isMesh) return;
@@ -199,9 +196,6 @@ export default class ChunkSection {
 
         try {
 
-        // Face culling, ambient occlusion and light read the cells around each
-        // block many times, so the section and its border are read once into
-        // flat arrays and every lookup below reads those instead.
         const meshWorld = createChunkMeshWorld(this, this.world);
 
         const animationTick = ChunkSection.animationTick();
@@ -362,8 +356,6 @@ export default class ChunkSection {
                 for (let i = 0; i < meshes.length; i++) {
                     const mesh = meshes[i];
 
-                    // A part can turn about a hub of its own instead of the
-                    // middle of its cell, like a wheel hung low on its axle.
                     const offset = renderer.blockRenderer.getGroupOffset(
                         blockData.block, groups !== null ? i : -1
                     );
@@ -410,7 +402,6 @@ export default class ChunkSection {
         }
     }
     
-    
     updateTranslucentRenderOrder(cameraPos) {
         if (!this.translucentMesh || !cameraPos) {
             return;
@@ -428,7 +419,6 @@ export default class ChunkSection {
         this.translucentMesh.renderOrder = -distSq;
     }
 
-    
     static hasFinitePositions(mesh) {
         const array = mesh?.geometry?.attributes?.position?.array;
         if (!array) return false;
@@ -440,7 +430,6 @@ export default class ChunkSection {
         return true;
     }
 
-    
     static animationTick() {
         const now = typeof performance !== 'undefined' && performance.now
             ? performance.now()
@@ -448,13 +437,11 @@ export default class ChunkSection {
         return Math.floor(now / 50);
     }
 
-    
     static interpolateAngle(from, to, t) {
         const delta = ((to - from) % 360 + 540) % 360 - 180;
         return from + delta * t;
     }
 
-    
     updateRotatingBlocks(renderer, tick, partialTicks) {
         if (this.rotatingMeshes.length === 0) {
             return;

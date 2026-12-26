@@ -140,23 +140,19 @@ export default class BlockMotor extends Block {
         return false;
     }
 
-    
     getFacing(data) {
         const facing = (data | 0) & 7;
         return facing <= 5 ? facing : 3;
     }
 
-    
     getOutputNormal(data) {
         return BlockMotor.OUTPUT_NORMALS[this.getFacing(data)];
     }
 
-    
     getOutputAxis(data) {
         return ShaftRenderer.getAxisFromFace(this.getFacing(data));
     }
 
-    
     getOutputDirection(data) {
         return 1;
     }
@@ -170,12 +166,10 @@ export default class BlockMotor extends Block {
         return BlockMotor.YAW_TO_FACE[dirIndex];
     }
 
-    
     getTextureForFace(face) {
         return BlockMotor.TEXTURE;
     }
 
-    
     getMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         return [
@@ -184,19 +178,16 @@ export default class BlockMotor extends Block {
         ];
     }
 
-    
     getStaticMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         return BlockMotor.getParts(this.getFacing(data));
     }
 
-    
     getRotatingMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         return BlockMotor.getRodParts(this.getFacing(data));
     }
 
-    
     getRenderRotation(world, x, y, z, data, tick) {
         if (!world) {
             return 0;

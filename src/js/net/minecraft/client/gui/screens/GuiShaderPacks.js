@@ -33,7 +33,6 @@ export default class GuiShaderPacks extends GuiScreen {
 
         this.top = 40;
         this.footerY = this.height - 28;
-        // Leave room under the list for the status line and the Delete row.
         this.bottom = this.footerY - 72;
         if (this.bottom < this.top + this.rowHeight) {
             this.bottom = Math.min(this.height - 20, this.top + this.rowHeight);

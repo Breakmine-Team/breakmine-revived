@@ -3,13 +3,8 @@ import ModelMinecart from "../../model/model/ModelMinecart.js";
 import MathHelper from "../../../../util/MathHelper.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
 
-// The model is measured in texture pixels, so it is drawn at one sixteenth of a
-// block per pixel, the same scale vanilla uses.
 const MODEL_SCALE = 1 / 16;
 
-// The floor plate hangs five pixels below the model's origin. Lifting the group
-// by that much puts the underside of the cart on the entity's feet, which is the
-// surface of the rail.
 const CART_LIFT = 5 * MODEL_SCALE;
 
 export default class MinecartRenderer extends EntityRenderer {
@@ -25,9 +20,6 @@ export default class MinecartRenderer extends EntityRenderer {
         this.texture.magFilter = THREE.NearestFilter;
         this.texture.minFilter = THREE.NearestFilter;
 
-        // Entity textures are cut out rather than blended. The walls' undersides
-        // are blank pixels and lie flush with the floor plate, so they have to be
-        // discarded instead of writing depth, or they fight with the floor.
         this.tessellator.litMaterial.alphaTest = 0.5;
         this.tessellator.unlitMaterial.alphaTest = 0.5;
     }
@@ -57,8 +49,6 @@ export default class MinecartRenderer extends EntityRenderer {
 
         this.group.visible = true;
         this.group.position.set(x, y + CART_LIFT, z);
-        // The vanilla cart model runs along x rather than z, so it needs a
-        // quarter turn on top of the usual entity heading.
         this.group.rotation.y = MathHelper.toRadians(90 - yaw);
         this.group.scale.set(-MODEL_SCALE, -MODEL_SCALE, MODEL_SCALE);
 

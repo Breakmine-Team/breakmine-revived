@@ -11,7 +11,6 @@ export default class BlockBed extends Block {
 
     static HEIGHT = 9 / 16;
 
-    // Facing metadata: 0 = south (+Z), 1 = west (-X), 2 = north (-Z), 3 = east (+X).
     static OFFSETS = [
         [0, 1],
         [-1, 0],
@@ -19,8 +18,6 @@ export default class BlockBed extends Block {
         [1, 0]
     ];
 
-    // The long side that is mirrored for each facing so the pillow/board end
-    // lines up with the head direction.
     static SIDE_FLIP_FACE = [
         EnumBlockFace.EAST,
         EnumBlockFace.SOUTH,
@@ -123,7 +120,6 @@ export default class BlockBed extends Block {
             return true;
         }
 
-        // Faces shared horizontally with another bed are interior faces.
         if (world && face.y === 0) {
             const neighborId = prefetchedTypeId !== undefined
                 ? prefetchedTypeId
@@ -137,7 +133,6 @@ export default class BlockBed extends Block {
     }
 
     getTextureForFace(face, data = 0, x, y, z, world) {
-        // An item, a dropped bed or the held one draws as a flat bed icon.
         if (!world || data === undefined || world.getBlockAt(x, y, z) !== this.id) {
             return 'bed_head_top';
         }
@@ -173,8 +168,6 @@ export default class BlockBed extends Block {
             return 0;
         }
 
-        // The pillow is authored on the +X half. Quarter-turn the top face so
-        // it points at the head end when the bed runs along the Z axis.
         const facing = data & 3;
         if (facing === 0) {
             return 3;
@@ -253,8 +246,6 @@ export default class BlockBed extends Block {
             return;
         }
 
-        // Find the part that actually points at this cell so neighbouring beds
-        // placed end to end are not removed by mistake.
         for (const [dx, dz] of BlockBed.OFFSETS) {
             const otherX = x + dx;
             const otherZ = z + dz;

@@ -47,8 +47,6 @@ export default class ContainerChest extends Container {
         }
     }
 
-    // Both halves of a double chest share one inventory, stored under the
-    // position of the north/west half so either side resolves to the same key.
     getInventoryPosition() {
         if (!this.doubleChest || !this.blockPosition) {
             return this.blockPosition;
@@ -69,8 +67,6 @@ export default class ContainerChest extends Container {
         return `chest:${this.inventoryPosition.x}:${this.inventoryPosition.y}:${this.inventoryPosition.z}`;
     }
 
-    // A chest restored from the network can still be the 27 slot inventory it
-    // was saved as before it became half of a double chest.
     ensureCapacity(player, size) {
         const inventory = this.chestInventory;
         if (!inventory || !Array.isArray(inventory.items) || inventory.items.length >= size) {
@@ -91,8 +87,6 @@ export default class ContainerChest extends Container {
         }
     }
 
-    // Joining two chests that already held items keeps both sets of items
-    // instead of stranding the partner's contents under an unused key.
     mergePartnerInventory(player) {
         const world = player?.minecraft?.world;
         const partner = this.partnerPosition;
@@ -115,8 +109,6 @@ export default class ContainerChest extends Container {
         world.blockInventories.delete(partnerKey);
         this.dirty = true;
 
-        // Publish the combined contents and blank the half that no longer owns
-        // them, so other players joining later do not merge them a second time.
         this.sendInventory(player, partnerKey, new InventoryBasic(partnerInventory.items.length));
         this.sendInventory(player, this.getKey(), this.chestInventory);
     }

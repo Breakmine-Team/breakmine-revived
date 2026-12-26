@@ -2,11 +2,6 @@ import * as THREE from "../../../../../../../libraries/three.module.js";
 import { waterUniforms } from "../Tessellator.js";
 import { createProgramMaterial } from "./ShaderMaterialFactory.js";
 
-// Draws the world the way a shaderpack expects: terrain and water run the
-// pack's gbuffers programs into three render targets (colortex0, colortex6,
-// colortex7) plus a depth texture, a shadow map is rendered from the sun, and
-// the pack's final program presents the frame.
-
 const SHADOW_SIZE = 1024;
 const SHADOW_EXTENT = 64;
 const SHADOW_DISTANCE = 200;
@@ -33,9 +28,6 @@ export default class ShaderPipeline {
 
         this.finalScene = new THREE.Scene();
         this.finalCamera = new THREE.Camera();
-        // OptiFine and Iris give a full-screen program a quad that spans 0..1.
-        // The pack either multiplies it by 2 and subtracts 1, or multiplies it
-        // with the projection matrix, so that matrix must map 0..1 to -1..1.
         this.finalCamera.projectionMatrix.set(
             2, 0, 0, -1,
             0, 2, 0, -1,
@@ -45,10 +37,6 @@ export default class ShaderPipeline {
         this.finalCamera.projectionMatrixInverse.copy(this.finalCamera.projectionMatrix).invert();
         this.finalMesh = null;
 
-        // The pack's final program renders here, and a small copy pass writes
-        // it to the canvas with an opaque alpha. Packs that declare a vec3
-        // output otherwise leave the canvas transparent, which shows the page
-        // behind the game instead of the world.
         this.screenTarget = null;
         this.presentScene = new THREE.Scene();
         this.presentCamera = new THREE.Camera();
@@ -76,8 +64,6 @@ export default class ShaderPipeline {
         this.fogColor = new THREE.Vector3();
         this.skyColor = new THREE.Vector3();
 
-        // Some packs (RRe36's, for example) read these world space directions
-        // and the four daytime weights instead of the OptiFine sun position.
         this.sunDirection = new THREE.Vector3(0, 1, 0);
         this.moonDirection = new THREE.Vector3(0, -1, 0);
         this.upDirection = new THREE.Vector3(0, 1, 0);
@@ -87,8 +73,6 @@ export default class ShaderPipeline {
         this.upDirectionView = new THREE.Vector3(0, 1, 0);
         this.daytime = new THREE.Vector4(0, 1, 0, 0);
 
-        // The shadow map is kept on its own texel grid, so a moving camera does
-        // not make the shadow texels crawl over the world.
         this.shadowCenter = new THREE.Vector3();
         this._shadowForward = new THREE.Vector3();
         this._shadowRight = new THREE.Vector3();
@@ -100,9 +84,6 @@ export default class ShaderPipeline {
         this.pack = pack;
         const dimension = minecraft?.world?.dimension ?? 0;
 
-        // A deferred pack divides its gbuffer color by a constant and divides it
-        // back in the composite chain. That chain is not run here, so the color
-        // is brought back inside the gbuffer programs instead.
         this.sceneCompression = this._detectSceneCompression(pack, dimension);
 
         const terrain = createProgramMaterial(pack, 'gbuffers_terrain', dimension, {
@@ -144,8 +125,6 @@ export default class ShaderPipeline {
             this.materials.push(water.material);
         }
 
-        // The pack's shadow program warps the shadow map with the same
-        // distortion its lookup uses. A plain depth material would not match.
         const shadow = createProgramMaterial(pack, 'shadow', dimension, {
             tileWrap: false,
             depthWrite: true,
@@ -153,8 +132,6 @@ export default class ShaderPipeline {
         });
         if (shadow.ok) {
             this.shadowMaterial = shadow.material;
-            // Nudge the stored depth away from the surface so the lookup does
-            // not compare a fragment with itself and flicker dark.
             this.shadowMaterial.polygonOffset = true;
             this.shadowMaterial.polygonOffsetFactor = 2;
             this.shadowMaterial.polygonOffsetUnits = 4;
@@ -191,9 +168,6 @@ export default class ShaderPipeline {
         this.presentMesh.frustumCulled = false;
         this.presentScene.add(this.presentMesh);
 
-        // One color target for the whole frame. A multiple render target
-        // needs every draw to write all of its buffers; the normal renderer
-        // (sky, entities, hand, particles) writes one, so it would fail.
         this.target = new THREE.WebGLRenderTarget(1, 1, {
             minFilter: THREE.LinearFilter,
             magFilter: THREE.LinearFilter,
@@ -216,10 +190,6 @@ export default class ShaderPipeline {
         return { ok: true };
     }
 
-    // A deferred pack divides the gbuffer color by a constant and divides it
-    // back in its composite passes. Those passes are not run here, so the
-    // constant is read and undone at the end, together with the display gamma
-    // those passes would also apply.
     _detectSceneCompression(pack, dimension) {
         let factor = 0;
 
@@ -246,9 +216,6 @@ export default class ShaderPipeline {
         return hasPostChain ? factor : 0;
     }
 
-    // The quad a pack's full-screen program draws over. Positions and uv run
-    // from 0 to 1, which is the range OptiFine and Iris use for final and
-    // composite passes, not the -1..1 of a clip-space quad.
     _createScreenGeometry() {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
@@ -305,9 +272,6 @@ export default class ShaderPipeline {
         });
     }
 
-    // Wind and grain effects sample a small noise texture. The pack's own
-    // texture lives inside the ZIP and is not part of the text file set, so a
-    // stand-in with the same size is used.
     _createNoiseTexture() {
         const size = 64;
         const data = new Uint8Array(size * size * 4);
@@ -400,24 +364,15 @@ export default class ShaderPipeline {
 
         camera.updateMatrixWorld(true);
 
-        // The pack treats gbufferModelView as a rotation only: it turns view
-        // space into feet space (world minus the eye), and turns the sun
-        // position into a height above the player.
         this.modelView.copy(camera.matrixWorldInverse);
         this.modelView.setPosition(0, 0, 0);
         this.modelViewInverse.copy(this.modelView).invert();
         this._setAll('gbufferModelView', this.modelView);
         this._setAll('gbufferModelViewInverse', this.modelViewInverse);
-        // The vertex shaders get eye relative positions, so their view matrix
-        // only rotates. The main camera's is used for the world pass.
         this._setAll('mc_modelView', this.modelView);
         this._setAll('gbufferProjection', camera.projectionMatrix);
         this._setAll('gbufferProjectionInverse', this.inverseProjection.copy(camera.projectionMatrix).invert());
 
-        // The camera draws this frame at the interpolated position, so the
-        // shaders must use that position too. The player's tick position is up
-        // to one tick behind, and a shadow that used it slid backwards while
-        // the player walked.
         this._computeShadowCenter();
         this.cameraPosition.copy(this.shadowCenter);
         this._setAll('cameraPosition', this.cameraPosition);
@@ -440,8 +395,6 @@ export default class ShaderPipeline {
 
         const sunDirection = waterUniforms.uWaterSunDir.value;
         this.rotation.setFromMatrix4(camera.matrixWorldInverse);
-        // The pack reads the sun's height from this position, so it is a point
-        // 100 blocks away rather than a unit direction.
         this.sunView.copy(sunDirection).applyMatrix3(this.rotation).normalize().multiplyScalar(100);
         this.moonView.copy(this.sunView).multiplyScalar(-1);
         this.upView.set(0, 1, 0).applyMatrix3(this.rotation).normalize();
@@ -451,8 +404,6 @@ export default class ShaderPipeline {
         this._setAll('shadowLightPosition', this.sunView);
         this._setAll('upPosition', this.upView);
 
-        // Packs that read world space light directions and the daytime weights
-        // get them from the same sun direction the shadow map uses.
         this.sunDirection.copy(sunDirection).normalize();
         this.moonDirection.copy(this.sunDirection).multiplyScalar(-1);
         this.upDirection.set(0, 1, 0);
@@ -518,7 +469,6 @@ export default class ShaderPipeline {
         this._setAll('lightmap', this.lightmap);
         const atlas = worldRenderer.textureAtlas?.getTexture?.() || this.blackTexture;
         this._setAll('gtexture', atlas);
-        // Iris calls the block atlas gcolor; OptiFine packs call it gtexture.
         this._setAll('gcolor', atlas);
         this._setAll('noisetex', this.noiseTexture);
         this._setAll('shadowtex1', this.shadowMaterial ? this.shadowTarget?.depthTexture : this.blackTexture);
@@ -527,8 +477,6 @@ export default class ShaderPipeline {
 
         if (this.target) {
             this._setAll('colortex0', this.target.texture);
-            // The normal buffers are not filled in a single target, so the
-            // pack sees no reflections instead of garbage.
             this._setAll('colortex6', this.blackTexture);
             this._setAll('colortex7', this.blackTexture);
             this._setAll('depthtex0', this.target.depthTexture);
@@ -543,10 +491,6 @@ export default class ShaderPipeline {
         return Math.max(0, Math.min(15, world.getSavedLightValue(type, Math.floor(x), Math.floor(y), Math.floor(z)) || 0));
     }
 
-    // The centre of the shadow map: this frame's camera position, moved onto
-    // the light space texel grid. Both the map and the matrix the pack uses to
-    // read it come from this point, so shadows stay on the blocks they belong
-    // to while the player walks.
     _computeShadowCenter() {
         const camera = this.worldRenderer.camera;
         const sunDirection = waterUniforms.uWaterSunDir.value;
@@ -594,8 +538,6 @@ export default class ShaderPipeline {
             eyeZ + sunDirection.z * SHADOW_DISTANCE
         );
 
-        // Looking straight down at the sun makes lookAt collapse; X is always
-        // square to the sun's path.
         this.shadowCamera.up.set(0, 1, 0);
         if (Math.abs(sunDirection.y) > 0.99) {
             this.shadowCamera.up.set(1, 0, 0);
@@ -605,13 +547,9 @@ export default class ShaderPipeline {
         this.shadowCamera.updateMatrixWorld(true);
         this.shadowCamera.updateProjectionMatrix();
 
-        // The pack works in feet space (world minus the eye), so the shadow
-        // view matrix has to put the eye back before it looks at the world.
         this.eyeTranslation.makeTranslation(eyeX, eyeY, eyeZ);
         this.shadowModelView.copy(this.shadowCamera.matrixWorldInverse).multiply(this.eyeTranslation);
 
-        // The pack's shadow program places vertices with mc_modelView, so it
-        // must see the sun's rotation, not the camera's.
         if (this.shadowMaterial) {
             const uniform = this.shadowMaterial.uniforms?.mc_modelView;
             if (uniform) {
@@ -642,11 +580,7 @@ export default class ShaderPipeline {
         return true;
     }
 
-    // Runs after the chunk pass has decided what is visible, so the shadow map
-    // uses this frame's chunks and not the last frame's.
     prepareShadowMap() {
-        // A pack without its own shadow program does not read shadowtex1, and
-        // a plain depth map would not match a pack's warped lookup anyway.
         if (!this.target || !this.shadowTarget || !this.shadowMaterial) {
             return;
         }

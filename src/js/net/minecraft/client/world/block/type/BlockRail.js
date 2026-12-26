@@ -5,22 +5,12 @@ import ItemEntity from "../../../entity/ItemEntity.js";
 
 const PIXEL = 1 / 16;
 
-// The rail surface sits one pixel above the floor of its cell, which is where a
-// minecart stands.
 const RAIL_HEIGHT = PIXEL;
 
-// A sloped rail is one flat plate tipped over 45 degrees, so that its low end
-// meets the floor of this cell and its high end meets the floor of the cell
-// above the next one along its axis. The plate has to be sqrt(2) long to span
-// that, which is why it pokes a little past the cell on both ends.
 const SLOPE_HALF = Math.SQRT1_2;
 
 const FLAT_BOX = new BoundingBox(0, 0, 0, 1, RAIL_HEIGHT, 1);
 
-// What the player picks and what the outline hugs: the rail plate itself, not
-// the cell around it. A flat rail is picked by a plate two pixels tall (vanilla
-// does the same, so the thin art stays easy to hit), and a slope by a thin slab
-// through the middle of its cell, where its tipped-over plate sits.
 const FLAT_SELECTION_BOX = new BoundingBox(0, 0, 0, 1, 2 * PIXEL, 1);
 const SLOPE_SELECTION_BOX = new BoundingBox(0, 0.5 - PIXEL, 0, 1, 0.5 + PIXEL, 1);
 
@@ -36,43 +26,30 @@ const SLOPE_X_BOX = new BoundingBox(
 const CENTER = [0.5, 0.5, 0.5];
 const TOP_ONLY = ["top"];
 
-// A slope plate is longer than its cell, and a face takes its texture from the
-// box it covers, so left alone it would sample past the edge of its own tile and
-// wrap around the atlas. Pinning the plate to the whole tile keeps the rail art
-// inside it, stretched along the run.
 const FULL_TILE = {minU: 0, maxU: 1, minV: 0, maxV: 1};
 
-// The rail art runs along the plate's v axis, which is the north-south slope.
-// A slope that climbs east or west needs it turned a quarter turn.
 const TURNED_TILE = {top: 1};
 
-// One entry per horizontal direction, in the order the connection scan uses.
 const DIRECTIONS = [
-    {dx: 0, dz: -1},   // north
-    {dx: 0, dz: 1},    // south
-    {dx: -1, dz: 0},   // west
-    {dx: 1, dz: 0}     // east
+    {dx: 0, dz: -1},   
+    {dx: 0, dz: 1},    
+    {dx: -1, dz: 0},   
+    {dx: 1, dz: 0}     
 ];
 
-// The straight rails and the two axis-aligned slopes carry no curve; corners
-// are the four bends between two neighbouring directions.
 const SHAPES = [
     {kind: "straight", axis: "z", selection: FLAT_SELECTION_BOX},
     {kind: "straight", axis: "x", selection: FLAT_SELECTION_BOX},
-    {kind: "slope", axis: "z", up: 1, selection: SLOPE_SELECTION_BOX},     // rises to the south
-    {kind: "slope", axis: "z", up: -1, selection: SLOPE_SELECTION_BOX},    // rises to the north
-    {kind: "slope", axis: "x", up: 1, selection: SLOPE_SELECTION_BOX},     // rises to the east
-    {kind: "slope", axis: "x", up: -1, selection: SLOPE_SELECTION_BOX},    // rises to the west
-    {kind: "corner", x: 1, z: -1, selection: FLAT_SELECTION_BOX},         // north + east
-    {kind: "corner", x: -1, z: -1, selection: FLAT_SELECTION_BOX},        // north + west
-    {kind: "corner", x: 1, z: 1, selection: FLAT_SELECTION_BOX},          // south + east
-    {kind: "corner", x: -1, z: 1, selection: FLAT_SELECTION_BOX}          // south + west
+    {kind: "slope", axis: "z", up: 1, selection: SLOPE_SELECTION_BOX},     
+    {kind: "slope", axis: "z", up: -1, selection: SLOPE_SELECTION_BOX},    
+    {kind: "slope", axis: "x", up: 1, selection: SLOPE_SELECTION_BOX},     
+    {kind: "slope", axis: "x", up: -1, selection: SLOPE_SELECTION_BOX},    
+    {kind: "corner", x: 1, z: -1, selection: FLAT_SELECTION_BOX},         
+    {kind: "corner", x: -1, z: -1, selection: FLAT_SELECTION_BOX},        
+    {kind: "corner", x: 1, z: 1, selection: FLAT_SELECTION_BOX},          
+    {kind: "corner", x: -1, z: 1, selection: FLAT_SELECTION_BOX}          
 ];
 
-// How each shape is drawn: the texture, the plate and the turn applied to it.
-// The corner art as drawn bends between the east and south edges of the block,
-// so the plain part is the south-east corner; a turn about Y carries that bend
-// onto the other three (90 degrees takes south-east to north-east).
 const SHAPE_RENDERING = [
     {texture: "rail", bbox: FLAT_BOX},
     {texture: "rail", bbox: FLAT_BOX, rotation: [0, 90, 0]},
@@ -140,9 +117,6 @@ export default class BlockRail extends Block {
         return null;
     }
 
-    // The parts are only there to draw the plate: a slope's art is longer than
-    // its cell, so picking the parts would leave the middle of the cell
-    // unhittable and draw an outline poking out of it.
     usesMultipartShape() {
         return false;
     }
@@ -156,8 +130,6 @@ export default class BlockRail extends Block {
         return shape?.selection ?? FLAT_SELECTION_BOX;
     }
 
-    // Rail textures carry their own transparent background; the plate only
-    // ever draws its top so the pixel-thick edges never show.
     getTextureForFace(face) {
         return "rail";
     }
@@ -189,8 +161,6 @@ export default class BlockRail extends Block {
         return [["texture", 0, part]];
     }
 
-    // Straight through along the way the player was looking when they put it
-    // down. Neighbouring rails bend it afterwards.
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {
         const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
         return dirIndex % 2 === 0
@@ -222,9 +192,6 @@ export default class BlockRail extends Block {
         this.updateShape(world, x, y, z, true);
     }
 
-    // Which neighbouring directions this rail joins: level neighbours and the
-    // cell below a slope's high end count as connections, and a rail one block
-    // up on one side makes this cell the foot of a slope.
     static connectionsAt(world, x, y, z) {
         const level = [];
         let high = null;
@@ -262,8 +229,6 @@ export default class BlockRail extends Block {
             return;
         }
 
-        // Neighbours may bend or straighten in turn; the shape guard keeps
-        // that from looping.
         if (typeof world.notifyNeighborBlockChange === "function") {
             world.notifyNeighborBlockChange(x, y, z);
         }
@@ -292,15 +257,12 @@ export default class BlockRail extends Block {
         }
 
         if (level.length > 2) {
-            // A junction has no model of its own; run it through on the axis
-            // it already had.
             const shape = SHAPES[previous];
             return shape?.axis === "x"
                 ? BlockRail.SHAPE_STRAIGHT_EW
                 : BlockRail.SHAPE_STRAIGHT_NS;
         }
 
-        // Nothing to join: keep the way it was laid, unless it was a bend.
         const current = SHAPES[previous];
         return current?.axis === "x"
             ? BlockRail.SHAPE_STRAIGHT_EW
@@ -343,9 +305,6 @@ export default class BlockRail extends Block {
         };
     }
 
-    // The rail under a minecart, if there is one. A cart's bottom is the rail
-    // surface, so the block below its feet is either its own cell or, at the
-    // top of a slope, the cell above the ramp.
     static findRailUnder(world, entity) {
         const x = Math.floor(entity.x);
         const z = Math.floor(entity.z);

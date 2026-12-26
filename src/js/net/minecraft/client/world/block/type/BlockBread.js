@@ -9,8 +9,6 @@ import {
     sliceSlicedFood
 } from "./SlicedFoodHelper.js";
 
-// A loaf block. Using a knife on it cuts a bread slice item, removes 2 pixels
-// from the clicked side, and removes the block after 8 slices.
 export default class BlockBread extends BlockDecorCube {
 
     static SLICE_COUNT = SLICE_COUNT;
@@ -39,8 +37,6 @@ export default class BlockBread extends BlockDecorCube {
         return new BlockEntitySlicedFood(world, x, y, z);
     }
 
-    // The block data holds the slice count, so the facing is kept in the
-    // block entity instead of the metadata.
     getPlacementMetadata() {
         return 0;
     }

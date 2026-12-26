@@ -90,7 +90,6 @@ export default class PlayerControllerMultiplayer extends PlayerController {
         return this.networkHandler;
     }
 
-    
     sendJson(payload) {
         const networkManager = this.networkHandler?.getNetworkManager?.();
         if (!networkManager || typeof networkManager.sendJson !== "function") {

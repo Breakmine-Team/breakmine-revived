@@ -14,6 +14,23 @@ const skinLoadVersions = new Map();
 export default class PlayerRenderer extends EntityRenderer {
 
     static instances = new Set();
+    static syncedSlimSkins = new Map();
+
+    static setSlimState(username, slim) {
+        const key = String(username || '').toLowerCase();
+        if (!key) return;
+
+        const value = slim === true;
+        if (PlayerRenderer.syncedSlimSkins.get(key) === value) return;
+        PlayerRenderer.syncedSlimSkins.set(key, value);
+
+        for (const renderer of PlayerRenderer.instances) {
+            const entity = renderer.lastEntity;
+            if (!entity || String(entity.username || '').toLowerCase() !== key) continue;
+            renderer.group.buildMeta = undefined;
+            renderer.rebuild(entity);
+        }
+    }
 
     constructor(worldRenderer) {
         super(new ModelPlayer());
@@ -65,7 +82,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 renderer.pendingSkinLoads.delete(username);
             }
             if (renderer.slimSkins) {
-                renderer.slimSkins.delete(username);
+                renderer.slimSkins.delete(String(username).toLowerCase());
             }
             if (renderer.lastEntity) {
                 renderer.rebuild(renderer.lastEntity);
@@ -75,8 +92,6 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
-    // A slim skin keeps the classic layout but paints the arms three pixels
-    // wide, which leaves the fourth column of the arm texture transparent.
     static isSlimSkinImage(image) {
         if (!image || !image.width || !image.height) return false;
 
@@ -102,14 +117,18 @@ export default class PlayerRenderer extends EntityRenderer {
     }
 
     getSlimSkinState(entity) {
-        // Your own arms follow the account screen choice; other players are
-        // recognised from the skin that was loaded for them.
         if (entity === this.worldRenderer.minecraft.player) {
             return this.worldRenderer.minecraft.settings.isSlimSkin();
         }
 
         const username = entity && entity.username ? entity.username : null;
-        return username ? this.slimSkins.get(username) === true : false;
+        if (!username) return false;
+
+        const key = String(username).toLowerCase();
+        const synced = PlayerRenderer.syncedSlimSkins.get(key);
+        if (typeof synced === 'boolean') return synced;
+
+        return this.slimSkins.get(key) === true;
     }
 
     getTextureForEntity(entity) {
@@ -148,7 +167,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 texture.generateMipmaps = false;
 
                 this.skinTextures.set(username, texture);
-                this.slimSkins.set(username, PlayerRenderer.isSlimSkinImage(image));
+                this.slimSkins.set(String(username).toLowerCase(), PlayerRenderer.isSlimSkinImage(image));
                 this.pendingSkinLoads.delete(username);
 
                 this.group.buildMeta = undefined;
@@ -162,13 +181,13 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
 
                 this.pendingSkinLoads.delete(username);
-                this.slimSkins.delete(username);
+                this.slimSkins.delete(String(username).toLowerCase());
                 this.skinTextures.set(username, this.defaultTexture);
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
             this.pendingSkinLoads.delete(username);
-            this.slimSkins.delete(username);
+            this.slimSkins.delete(String(username).toLowerCase());
             this.skinTextures.set(username, this.defaultTexture);
             console.warn(`Failed to load skin for ${username}:`, error);
         }
@@ -190,7 +209,6 @@ export default class PlayerRenderer extends EntityRenderer {
 
         if (firstPerson && hasItem && isSelf) {
             super.rebuild(entity);
-            // No armor on the hand that is shown in first person.
             clearArmor(this.armorMeshes);
 
             this.firstPersonGroup.clear();
@@ -204,8 +222,6 @@ export default class PlayerRenderer extends EntityRenderer {
                 if (itemGroup.children.length > 0) {
                     let mesh = itemGroup.children[0];
                     mesh.material = mesh.material.clone();
-                    // The clone loses the shader hooks, including the tint
-                    // filter, so always put them back.
                     Tessellator.applyTileWrap(mesh.material);
                     mesh.material.depthTest = false;
                 }
@@ -215,8 +231,6 @@ export default class PlayerRenderer extends EntityRenderer {
             super.rebuild(entity);
             clearArmor(this.armorMeshes);
 
-            // Clone the bare arm before the armor goes on, so the first-person
-            // hand does not show the armor sleeve.
             this.firstPersonGroup.clear();
             this.handModel = this.model.rightArm.clone();
             this.firstPersonGroup.add(this.handModel.bone);
@@ -245,8 +259,6 @@ export default class PlayerRenderer extends EntityRenderer {
                             ? this.worldRenderer.blockRenderer.getHeldItemTextureName(block, entity)
                             : null;
 
-                        // Sprites are drawn white, so a tinted item (a spawn
-                        // egg, grass) needs the block's tint here as well.
                         if (this.heldItemTextureName !== null) {
                             const stackColor = typeof itemStack.getColor === 'function' ? itemStack.getColor() : null;
                             const tint = stackColor !== null && stackColor !== undefined
@@ -314,7 +326,6 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
-    
     buildCape(entity) {
         this.capeMesh = null;
         this.capeAngle = 0;
@@ -349,7 +360,6 @@ export default class PlayerRenderer extends EntityRenderer {
         this.capeMesh = mesh;
     }
 
-    
     updateCape(entity) {
         if (!this.capeMesh) return;
 
@@ -412,9 +422,6 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
-    // The blob is the fallback shadow for when the real shadow map is off; with
-    // shadows turned on the sun already casts the entity's shadow, so drawing
-    // the fake one underneath puts two shadows on the ground.
     renderShadow(entity, partialTicks) {
         if (this.worldRenderer.shadowsEnabled) {
             this.shadowGroup.visible = false;
@@ -542,7 +549,6 @@ export default class PlayerRenderer extends EntityRenderer {
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;
         let interpolatedZ = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
 
-        // A seated body is drawn lower, so its nametag drops with it.
         const nameLift = typeof entity.isSitting === 'function' && entity.isSitting()
             ? 2.0 - ModelPlayer.SEATED_LIFT
             : 2.0;

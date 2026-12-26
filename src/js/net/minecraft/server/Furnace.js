@@ -3,12 +3,10 @@ import { getPlayers } from './players.js';
 import { sendBlockChange } from './packets.js';
 import Block from '../client/world/block/Block.js';
 
-
 const FUEL_VALUES = {
     87: 1600,   
     29: 16000   
 };
-
 
 const RECIPES = {
     24: { resultTypeId: 86, resultCount: 1 },  

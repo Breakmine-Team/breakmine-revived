@@ -3,11 +3,8 @@ import BlockChair from "./BlockChair.js";
 
 export default class BlockBench extends BlockChair {
 
-    // Benches have a lower backrest than chairs so the two read differently.
     static BACK = new BoundingBox(0, 9 / 16, 14 / 16, 1, 1, 1);
 
-    // World offset of the bench's local west/east end for each facing, so a
-    // connected bench can drop the legs on the shared end.
     static LOCAL_SIDES = [
         { west: [-1, 0], east: [1, 0] },
         { west: [0, 1], east: [0, -1] },
@@ -20,8 +17,6 @@ export default class BlockBench extends BlockChair {
         this.description = `${woodDisplayName} Bench`;
     }
 
-    // A bench seats two, one at each end of the plank, and a bench of several
-    // blocks seats two per block.
     getSeatCount() {
         return 2;
     }

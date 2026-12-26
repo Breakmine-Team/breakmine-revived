@@ -13,7 +13,6 @@ export default class GuiContainerCreative extends GuiContainer {
     static inventory = new InventoryBasic();
     static bookmarksKey = "creativeBookmarks";
 
-    
     static loadBookmarks() {
         try {
             const saved = window.localStorage.getItem(GuiContainerCreative.bookmarksKey);
@@ -372,7 +371,6 @@ export default class GuiContainerCreative extends GuiContainer {
         super.renderPostScreen(stack, mouseX, mouseY, partialTicks);
     }
 
-    
     getTabIconBlock(tab) {
         if (tab.isCustom) {
             if (tab.iconBlockId.includes(':')) {
@@ -457,7 +455,6 @@ export default class GuiContainerCreative extends GuiContainer {
         this.refreshFilteredItems();
     }
 
-    
     refreshFilteredItems() {
         const totalRows = Math.ceil(this.container.itemList.length / 9);
         this.maxScroll = Math.max(0, totalRows - 5);
@@ -469,7 +466,6 @@ export default class GuiContainerCreative extends GuiContainer {
         this.container.dirty = true;
     }
 
-    
     handleSearchKey(key, character) {
         const isText = typeof character === "string" && character.length === 1;
         if (!isText && key !== "Backspace" && key !== "ArrowLeft" && key !== "ArrowRight") {

@@ -17,8 +17,6 @@ export default class CreeperRenderer extends EntityRenderer {
         this.model.texture = this.texture;
         this.tessellator.bindTexture(this.texture);
 
-        // The base class rebuilds the model group; skipping it leaves the
-        // creeper with no geometry and therefore invisible.
         super.prepareModel(entity);
     }
 

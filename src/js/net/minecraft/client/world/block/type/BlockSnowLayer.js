@@ -3,9 +3,6 @@ import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 
-// Vanilla snow layer: metadata 0 to 7 means 1 to 8 layers.
-// Each layer is 1/8 of a block high. One layer is walk-through and can be
-// replaced by a placed block; two or more layers have a collision box.
 export default class BlockSnowLayer extends Block {
 
     constructor(id, textureSlotId = 0, textureName = "snow", name = "Snow Layer") {
@@ -60,9 +57,6 @@ export default class BlockSnowLayer extends Block {
         return true;
     }
 
-    // Neighbors above the snow layer must still show their side faces, but a
-    // block below it can cull its top face: every layer covers the full 1x1
-    // footprint. Only a full eight-layer stack covers a neighbor's side face.
     occludesNeighborFace(world, x, y, z, neighborFace) {
         if (neighborFace === EnumBlockFace.TOP) {
             return true;

@@ -2,8 +2,6 @@ import ItemGeneric from "./ItemGeneric.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import ItemStack from "../../../item/ItemStack.js";
 
-// Armor sits in the four armor slots of the player inventory. Right clicking
-// with it in hand puts it on the matching slot.
 export default class ItemArmor extends ItemGeneric {
 
     static SLOTS = {
@@ -26,8 +24,6 @@ export default class ItemArmor extends ItemGeneric {
         return this.tex;
     }
 
-    // Leather armour items use grayscale icons and take a tint, the same as
-    // the armour on the player. Other materials stay untinted.
     getColor() {
         return this.material === "leather" ? 0xa06540 : 0xffffff;
     }

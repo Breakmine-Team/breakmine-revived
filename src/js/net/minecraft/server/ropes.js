@@ -2,9 +2,6 @@ import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
 import Rope from '../util/Rope.js';
 
-// Ropes are stored beside the world, like paint and ragdolls. A rope is only
-// two block faces, so the file stays small and every client rebuilds the same
-// hanging line from it.
 const SAVE_FILE = 'ropes.json';
 
 const ropes = new Map();
@@ -27,8 +24,6 @@ function removeRope(id) {
     return ropes.delete(String(id));
 }
 
-// Breaking either anchor leaves the rope tied to nothing, so the server drops
-// every rope attached to the removed block.
 function removeRopesAt(dimension, x, y, z) {
     const removed = [];
     const dim = Number(dimension) || 0;

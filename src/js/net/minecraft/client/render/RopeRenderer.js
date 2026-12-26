@@ -4,11 +4,6 @@ import Rope from "../../util/Rope.js";
 const UP = new THREE.Vector3(0, 1, 0);
 const FALLBACK = new THREE.Vector3(1, 0, 0);
 
-// Draws every stored rope as a brown square tube three block pixels across
-// (3/16 of a block). WebGL cannot draw lines thicker than one device pixel, so
-// each rope is built from real geometry. Geometry is only rebuilt when the
-// world's rope list changes; per-frame work is just hiding ropes whose chunks
-// are not currently visible.
 export default class RopeRenderer {
 
     constructor(worldRenderer) {
@@ -83,8 +78,6 @@ export default class RopeRenderer {
         }
     }
 
-    // Builds a square tube of Rope.THICKNESS width that follows the sagging
-    // polyline, so the rope keeps the same apparent thickness at any angle.
     buildGeometry(points) {
         const half = Rope.THICKNESS / 2;
         const tangent = new THREE.Vector3();

@@ -4,9 +4,6 @@ import BlockRadio from "../../world/block/type/BlockRadio.js";
 
 const PAGE_SIZE = 5;
 
-// Station picker for a radio. Tuning is a client-local action, so the screen
-// talks straight to the radio instead of sending a packet. Pass a controller
-// (getStation/setStation/turnOff) for radios that do not live at a block.
 export default class GuiRadio extends GuiScreen {
 
     constructor(player, blockPosition = null, controller = null) {
@@ -25,8 +22,6 @@ export default class GuiRadio extends GuiScreen {
 
         this.rebuild();
 
-        // Refresh on every open so newly added stations show up; the first
-        // load is the only one that shows the loading message.
         BlockRadio.loadStations().then((stations) => {
             this.stations = stations;
             this.loading = false;

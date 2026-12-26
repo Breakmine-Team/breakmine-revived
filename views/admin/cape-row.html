@@ -6,6 +6,12 @@
                     <input type="text" name="username" placeholder="username, othername" required>
                     <button type="submit">Assign</button>
                 </form>
+                <div class="muted" style="margin-top:6px">Redeem codes</div>
+                <div>{{codePills}}</div>
+                <form class="assign" method="post" action="/admin/capes/{{id}}/codes">
+                    <input type="text" name="code" placeholder="Infinite code, e.g. CAPE1" maxlength="32" required>
+                    <button type="submit">Add code</button>
+                </form>
             </td>
             <td>
                 <div class="actions">

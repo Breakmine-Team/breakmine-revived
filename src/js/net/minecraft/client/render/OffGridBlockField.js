@@ -16,22 +16,15 @@ import {
 
 export default class OffGridBlockField {
 
-    
     static MAX_DIM = OFF_GRID_MAX_DIM;
     static MAX_CELLS = OFF_GRID_MAX_CELLS;
 
-    
     static COLLISION_STEP = 1 / 6;
 
-    
     static COLLISION_STEP_FINE = 1 / 12;
 
-    
     static COLLISION_BOX_CAP = 1200;
 
-    // Rotating blocks are animated on the same clock the chunk sections use,
-    // so a shaft inside a contraption turns at the same speed as one in the
-    // world instead of stepping with the server tick.
     static animationTick() {
         const now = typeof performance !== "undefined" && performance.now
             ? performance.now()
@@ -60,24 +53,15 @@ export default class OffGridBlockField {
         this.previousRotation = { x: 0, y: 0, z: 0 };
         this.offset = { x: 0, y: 0, z: 0 };
 
-        // Offset at the previous tick, for fields that move every tick (a
-        // contraption carried by the physics wand). null means the field was
-        // never moved and there is nothing to blend from.
         this.previousOffset = null;
 
         this.posedBoxCache = new Map();
         this._poseContext = null;
 
-        // How far each tire has rolled, in degrees about its axle. The
-        // contraption body advances these as it travels and the tire asks for
-        // its own angle when it is drawn, so a wheel spins with the machine
-        // instead of being baked into the region mesh as a still picture.
         this.wheelAngles = new Map();
 
         this.pivot = null;
 
-        // A body the player can stand on hands its cells over as real tilted
-        // boxes instead of the axis aligned lattice used elsewhere.
         this.exactCollision = false;
 
         this.regionCells = new Map();
@@ -91,9 +75,6 @@ export default class OffGridBlockField {
 
         this._suppressCellSync = false;
 
-        // A field whose cells are simulated by an entity owns them; block changes
-        // for the positions they were taken from are stale copies of its own
-        // removal and must not delete the cells.
         this.acceptsRemoteWrites = true;
 
         this.isolateNeighbors = false;
@@ -101,7 +82,6 @@ export default class OffGridBlockField {
         this.onCellEdit = null;
     }
 
-    
     bind(world, extra = false) {
         if (this.world !== null && this.world !== world) {
             this.unbindFromWorld();
@@ -144,7 +124,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     dispose() {
         this.clear();
         this.unbindFromWorld();
@@ -162,13 +141,11 @@ export default class OffGridBlockField {
         }
     }
 
-
     covers(x, y, z) {
         if (this.cells.size === 0) return false;
         return this.cells.has(x + "," + y + "," + z);
     }
 
-    
     regionKeyOf(x, y, z) {
         return ((x >> 4) << 4) + "," + ((y >> 4) << 4) + "," + ((z >> 4) << 4);
     }
@@ -192,7 +169,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     markWorldSectionsDirty(minX, minY, minZ, maxX, maxY, maxZ) {
         const world = this.world || (this.minecraft && this.minecraft.world);
         if (world && typeof world.setModified === "function") {
@@ -200,14 +176,12 @@ export default class OffGridBlockField {
         }
     }
 
-    
     getBlockAt(x, y, z) {
         if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.typeId;
     }
 
-    
     getBlockDataAt(x, y, z) {
         if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
@@ -224,12 +198,9 @@ export default class OffGridBlockField {
         const key = x + "," + y + "," + z;
         const angle = (this.wheelAngles.get(key) || 0.0) + degrees;
 
-        // Kept on one turn so a long drive does not grow the angle without
-        // bound; the renderer takes the short way round between two frames.
         this.wheelAngles.set(key, ((angle % 360.0) + 360.0) % 360.0);
     }
 
-    
     applyWrite(xRaw, yRaw, zRaw, typeId, data = 0, fromNetwork = false) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -246,8 +217,6 @@ export default class OffGridBlockField {
             if (existing && existing.typeId === typeId && existing.data === nextData) {
                 return false;
             }
-            // A block swapped out of a cell starts unpainted; a cell that only
-            // changes its data keeps the paint it had.
             const paint = existing && existing.typeId === typeId ? (existing.paint || 0) : 0;
             this.cells.set(key, { x, y, z, typeId, data: nextData, paint: paint });
             this.addToRegionIndex(x, y, z);
@@ -276,7 +245,6 @@ export default class OffGridBlockField {
         return true;
     }
 
-    
     applyRemoteWrite(x, y, z, typeId, data = 0) {
         if (this.acceptsRemoteWrites === false) {
             return false;
@@ -287,7 +255,6 @@ export default class OffGridBlockField {
         return changed;
     }
 
-    
     initializeBlockState(xRaw, yRaw, zRaw) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -318,14 +285,12 @@ export default class OffGridBlockField {
         }
     }
 
-    
     initializeBlockStates() {
         for (const cell of this.cells.values()) {
             this.initializeBlockState(cell.x, cell.y, cell.z);
         }
     }
 
-    
     applyNetworkSnapshot(cells, rotation, offset, pivot) {
         const previousRotation = { x: this.rotation.x, y: this.rotation.y, z: this.rotation.z };
         this.clear();
@@ -385,7 +350,6 @@ export default class OffGridBlockField {
         this.initializeBlockStates();
     }
 
-    
     setRotation(rotation) {
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
         const wasPosed = this.isPosed();
@@ -409,7 +373,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     setPose(rotation, offset, pivot) {
         const bounds = this.getBounds();
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
@@ -442,14 +405,11 @@ export default class OffGridBlockField {
         }
     }
 
-
-    
     mapLocalToWorldInt(x, y, z) {
         const w = this.localToWorld({ x, y, z });
         return { x: Math.floor(w.x), y: Math.floor(w.y), z: Math.floor(w.z) };
     }
 
-    
     readLocal(x, y, z, kind = "block") {
         const cell = this.cells.get(x + "," + y + "," + z);
         if (cell) return kind === "data" ? cell.data : cell.typeId;
@@ -463,8 +423,6 @@ export default class OffGridBlockField {
             : world.getBlockAt(w.x, w.y, w.z);
     }
 
-    // The color a cell is drawn with. Paint is stored on the cell, so it moves
-    // with a contraption instead of staying where it was painted in the world.
     getCellTint(x, y, z) {
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell && cell.paint ? PaintPalette.getColor(cell.paint) : 0xffffff;
@@ -490,7 +448,6 @@ export default class OffGridBlockField {
         this.rebuildAround(x, y, z);
         return true;
     }
-
 
     setLocalBlock(xRaw, yRaw, zRaw, type, data = 0, events = true) {
         const x = Math.floor(xRaw);
@@ -536,7 +493,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     setLocalData(xRaw, yRaw, zRaw, data) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -546,7 +502,6 @@ export default class OffGridBlockField {
         this.applyWrite(x, y, z, cell.typeId, data);
     }
 
-    
     notifyNeighbors(xRaw, yRaw, zRaw, recursive) {
         const localWorld = this.createLocalWorld();
         if (!localWorld) return;
@@ -593,7 +548,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     scheduleLocalTick(xRaw, yRaw, zRaw, delay) {
         const world = this.minecraft && this.minecraft.world;
         if (!world) return;
@@ -604,7 +558,6 @@ export default class OffGridBlockField {
         this.localTicks.set(x + "," + y + "," + z, { x, y, z, time: world.time + delay });
     }
 
-    
     scheduleLocalNeighborTicks(xRaw, yRaw, zRaw) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -627,7 +580,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     tickBlocks() {
         if (this.localTicks.size === 0) return;
 
@@ -659,7 +611,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     fill(minXRaw, minYRaw, minZRaw, sizeX, sizeY, sizeZ, typeId, data = 0) {
         const minX = Math.floor(minXRaw);
         const minY = Math.floor(minYRaw);
@@ -692,7 +643,6 @@ export default class OffGridBlockField {
         return sizeX * sizeY * sizeZ;
     }
 
-    
     clear() {
         const clearedBounds = this.getBounds();
         if (clearedBounds) {
@@ -726,8 +676,6 @@ export default class OffGridBlockField {
         this.pivot = null;
     }
 
-
-    
     getBounds() {
         let minX = Infinity;
         let minY = Infinity;
@@ -748,7 +696,6 @@ export default class OffGridBlockField {
         return minX > maxX ? null : { minX, minY, minZ, maxX, maxY, maxZ };
     }
 
-    
     move(dx, dy, dz, world) {
         const boundsBefore = this.getBounds();
         const deltas = { x: dx, y: dy, z: dz };
@@ -792,7 +739,6 @@ export default class OffGridBlockField {
         return { shifted };
     }
 
-    
     rotate(degrees, axis) {
         const wasPosed = this.isPosed();
 
@@ -800,10 +746,6 @@ export default class OffGridBlockField {
         this.rotation[axis] = (this.rotation[axis] || 0) + degrees;
         this.applyTransform();
 
-        // World chunk meshes skip posed fields entirely (World.getBlockAt), so
-        // a chunk's geometry only depends on the field while it sits flush with
-        // the world. Re-marking every rotation tick re-meshed whole chunks 20
-        // times a second for nothing.
         if (wasPosed !== this.isPosed()) {
             const bounds = this.getBounds();
             if (bounds) {
@@ -814,7 +756,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     applyTransform(clearCaches = true) {
         const pose = this.computePose();
         this.group.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
@@ -838,10 +779,6 @@ export default class OffGridBlockField {
         return from + delta * blend;
     }
 
-    // Frames land between ticks, so draw the contraption part way from the pose
-    // of the previous tick to the pose of the next one instead of letting it
-    // jump 20 times a second. The caller restores the exact tick pose with
-    // applyTransform(false) before anything reads the matrix for collisions.
     interpolateRotation(partialTicks) {
         if (!this.isPosed()) {
             return;
@@ -855,9 +792,6 @@ export default class OffGridBlockField {
         this.group.updateMatrixWorld(true);
     }
 
-    // The block outline and the placement preview are not children of the field
-    // group, so they cannot inherit the interpolated transform above; they ask
-    // for the same in-between pose instead of snapping to the tick pose.
     getInterpolatedPoseTransform(partialTicks) {
         if (!this.isPosed()) {
             return this.computePose();
@@ -880,7 +814,6 @@ export default class OffGridBlockField {
         });
     }
 
-    
     getPivot() {
         if (this.pivot !== null) return this.pivot;
         const bounds = this.getBounds();
@@ -893,7 +826,6 @@ export default class OffGridBlockField {
         return this.pivot;
     }
 
-    
     computePose(rotation = this.rotation, offset = this.offset) {
         const pivot = this.getPivot();
         const pivotX = pivot.x;
@@ -923,7 +855,6 @@ export default class OffGridBlockField {
         return this.computePose();
     }
 
-    
     shiftCellsAlongAxis(axis, amount, world) {
         const bounds = this.getBounds();
         if (!bounds) return null;
@@ -969,8 +900,6 @@ export default class OffGridBlockField {
         return new Set([...oldRegions, ...newRegions]);
     }
 
-
-    
     rebuildAround(x, y, z) {
         const regionKeys = new Set();
         for (let dx = -1; dx <= 1; dx++) {
@@ -990,7 +919,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     rebuildRegion(rx, ry, rz) {
         const world = this.minecraft && this.minecraft.world;
         const worldRenderer = this.minecraft && this.minecraft.worldRenderer;
@@ -1064,10 +992,6 @@ export default class OffGridBlockField {
                 const block = Block.getById(cell.typeId) || BlockRegistry.get(cell.typeId);
                 if (!block || block.isTranslucent() !== translucentPass) continue;
 
-                // Shafts, gears, motors and bearing heads spin on their own, so
-                // baking them into the region mesh would freeze them. They get
-                // their own mesh and are turned every frame, the same way a
-                // chunk section animates its rotating blocks.
                 const rotation = blockRenderer.getBlockRotation(
                     localWorld, block, cell.x, cell.y, cell.z, animationTick
                 );
@@ -1101,8 +1025,6 @@ export default class OffGridBlockField {
                 });
             }
 
-            // The casing of a rotating block stays put; only the moving parts
-            // are turned.
             for (const entry of rotatingBlocks) {
                 if (entry.staticParts !== null) {
                     blockRenderer.renderParts(localWorld, entry.staticParts,
@@ -1153,13 +1075,6 @@ export default class OffGridBlockField {
                     continue;
                 }
 
-                // The tessellator writes vertices relative to the region origin
-                // and the static mesh adds that origin back through its own
-                // position, so a spinning part's geometry has to be centred on
-                // its cell the same way. Translating it by the absolute centre
-                // instead left the part at its spot inside the region, which put
-                // every wheel near the field origin rather than under the
-                // machine. The mesh itself still sits at the absolute centre.
                 const centerX = entry.cell.x + 0.5;
                 const centerY = entry.cell.y + 0.5;
                 const centerZ = entry.cell.z + 0.5;
@@ -1167,8 +1082,6 @@ export default class OffGridBlockField {
                 for (let i = 0; i < meshes.length; i++) {
                     const mesh = meshes[i];
 
-                    // A part can turn about a hub of its own instead of the
-                    // middle of its cell, like a wheel hung low on its axle.
                     const offset = blockRenderer.getGroupOffset(
                         entry.block, groups !== null ? i : -1
                     );
@@ -1212,9 +1125,6 @@ export default class OffGridBlockField {
         this.group.updateMatrixWorld(true);
     }
 
-    // Hide the parts of the field whose chunk is no longer drawn. A contraption
-    // can sit outside the camera's chunk range, and drawing its baked meshes
-    // there costs the same as drawing a chunk that was already culled.
     updateVisibility(worldRenderer) {
         if (!worldRenderer || typeof worldRenderer.isChunkVisibleAt !== "function") {
             return;
@@ -1230,9 +1140,6 @@ export default class OffGridBlockField {
         const ry = Number.isFinite(region.ry) ? region.ry : 0;
         const rz = Number.isFinite(region.rz) ? region.rz : 0;
 
-        // A turned or moving field no longer lines up with the world grid, so
-        // check where its eight corners actually ended up instead of assuming
-        // the local region origin is still its world position.
         for (let corner = 0; corner < 8; corner++) {
             const point = this.localToWorld({
                 x: rx + ((corner & 1) ? 16 : 0),
@@ -1248,9 +1155,6 @@ export default class OffGridBlockField {
         return false;
     }
 
-    // Re-bake every region from its cells. Sky light is baked into the vertex
-    // colours, so a field whose blocks stand out in the world has to be rebuilt
-    // like a chunk section when the time of day changes the light.
     rebuildAll() {
         for (const key of [...this.regionCells.keys()]) {
             const parts = key.split(",");
@@ -1262,9 +1166,6 @@ export default class OffGridBlockField {
         }
     }
 
-    // Turns the meshes made for rotating blocks. WorldRenderer runs this every
-    // frame before drawing the scene, exactly like
-    // ChunkSection.updateRotatingBlocks does for the world's own blocks.
     updateRotatingBlocks(renderer, partialTicks) {
         if (this.regions.size === 0) {
             return;
@@ -1282,8 +1183,6 @@ export default class OffGridBlockField {
         const radians = Math.PI / 180;
 
         for (const region of this.regions.values()) {
-            // A hidden region is outside the visible chunks, so its spinning
-            // parts would never be drawn either.
             if (region.group.visible === false) {
                 continue;
             }
@@ -1318,14 +1217,11 @@ export default class OffGridBlockField {
         }
     }
 
-
-    
     isPosed() {
         return this.rotation.x !== 0 || this.rotation.y !== 0 || this.rotation.z !== 0 ||
             this.offset.x !== 0 || this.offset.y !== 0 || this.offset.z !== 0;
     }
 
-    
     getParticlePose() {
         if (!this.isPosed()) return null;
 
@@ -1341,23 +1237,15 @@ export default class OffGridBlockField {
         };
     }
 
-    
     localToWorld(v) {
         return new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(this.group.matrix);
     }
 
-    
     worldToLocal(v) {
         const inverse = this.group.matrix.clone().invert();
         return new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(inverse);
     }
 
-    // The yaw a player standing in the world with worldYaw has inside this
-    // field. A block placed on a turned contraption has to be turned the way
-    // the player sees it in the machine, not the way they stand in the world:
-    // a shaft laid across a hull on a bearing is still laid across it after the
-    // bearing has turned. The field's pose is undone on the player's facing so
-    // the metadata a block writes describes the machine's own axes.
     localYaw(worldYaw) {
         const yaw = Number(worldYaw);
         if (!Number.isFinite(yaw)) return 0;
@@ -1368,8 +1256,6 @@ export default class OffGridBlockField {
             -Math.sin(yaw * radians), 0.0, Math.cos(yaw * radians)
         ).applyQuaternion(this.group.quaternion.clone().invert());
 
-        // Looking straight along the field's up axis leaves no heading to keep;
-        // the machine's own yaw is all that is left to turn by.
         if (direction.x * direction.x + direction.z * direction.z < 1e-6) {
             return yaw + this.rotation.y;
         }
@@ -1377,7 +1263,6 @@ export default class OffGridBlockField {
         return Math.atan2(-direction.x, direction.z) / radians;
     }
 
-    
     cellWorldBounds(lx, ly, lz) {
         let minX = Infinity;
         let minY = Infinity;
@@ -1403,7 +1288,6 @@ export default class OffGridBlockField {
         return new BoundingBox(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    
     addCollisionBoxes(region, out) {
         if (this.cells.size === 0) return;
 
@@ -1449,7 +1333,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     localCollisionBoxes(lx, ly, lz, localWorld) {
         const cell = this.cells.get(lx + "," + ly + "," + lz);
         if (cell === undefined) return [];
@@ -1500,7 +1383,6 @@ export default class OffGridBlockField {
         return [];
     }
 
-    
     pushPosedBox(box, out, region) {
         const rotated = this.rotation.x !== 0 || this.rotation.y !== 0 || this.rotation.z !== 0;
 
@@ -1514,10 +1396,6 @@ export default class OffGridBlockField {
             return;
         }
 
-        // A body the player stands on hands over its cells as the real tilted
-        // boxes, so the player's collision is against the block itself instead
-        // of a lattice standing in for it. Everything else keeps the lattice,
-        // which is cheaper and only has to stop you walking through.
         if (this.exactCollision) {
             const corners = [];
 
@@ -1538,7 +1416,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     emitCollisionBox(box, out, region, shifted) {
         let emit = box;
 
@@ -1565,7 +1442,6 @@ export default class OffGridBlockField {
         out.push(emit);
     }
 
-    
     hasExactRotation() {
         const skewed = (deg) => {
             const norm = ((deg % 90) + 90) % 90;
@@ -1574,7 +1450,6 @@ export default class OffGridBlockField {
         return !skewed(this.rotation.x) && !skewed(this.rotation.y) && !skewed(this.rotation.z);
     }
 
-    
     getPoseContext() {
         const bounds = this.getBounds();
         if (!bounds) return null;
@@ -1609,7 +1484,6 @@ export default class OffGridBlockField {
         return this._poseContext;
     }
 
-    
     posePointNoOffset(v) {
         const ctx = this.getPoseContext();
         if (!ctx) return { x: v.x, y: v.y, z: v.z };
@@ -1627,7 +1501,6 @@ export default class OffGridBlockField {
         };
     }
 
-    
     posedRotatedBoxes(box) {
         const ctx = this.getPoseContext();
         if (!ctx) return [box];
@@ -1784,7 +1657,6 @@ export default class OffGridBlockField {
         return boxes;
     }
 
-    
     createLocalWorld() {
         const realWorld = this.minecraft && this.minecraft.world;
         if (!realWorld) return null;
@@ -1802,11 +1674,6 @@ export default class OffGridBlockField {
         const cellAt = (x, y, z) => field.cells.get(x + "," + y + "," + z);
         const outOfWorld = (w) => w.y < 0 || w.y >= World.TOTAL_HEIGHT;
 
-        // Blocks that pick a facing when they are placed read it off the
-        // placing player's yaw, which is measured in the world. The local
-        // world hands them a player facing in the field's frame instead, so a
-        // shaft or gear put on a turned contraption lines up with the machine
-        // and not with the world axes it happens to be standing in.
         let localPlayerSource = null;
         let localPlayer = null;
         let cachedYawKey = null;
@@ -1823,9 +1690,6 @@ export default class OffGridBlockField {
                         const yaw = Number(target.rotationYaw);
                         if (!Number.isFinite(yaw)) return yaw;
 
-                        // The conversion follows the field's pose, so it is
-                        // cached on the pose as well as on the yaw: a bearing
-                        // turning under a still player changes the answer.
                         const pose = field.rotation;
                         const key = yaw + "|" + pose.x + "|" + pose.y + "|" + pose.z;
                         if (key !== cachedYawKey) {
@@ -1871,11 +1735,6 @@ export default class OffGridBlockField {
             const w = toWorldInt(x, y, z);
             return outOfWorld(w) ? 0 : realWorld.getBlockDataAt(w.x, w.y, w.z);
         };
-        // Light is read where the block currently stands in the world instead
-        // of being fixed at full bright. A contraption's cells sit in pockets of
-        // air, so the sky light there darkens at dusk and brightens at dawn just
-        // like the ground around it. A block that glows still lights its own
-        // cell, so lamps inside a contraption keep shining at night.
         const readLocalLight = (x, y, z) => {
             const w = toWorldInt(x, y, z);
             if (outOfWorld(w)) return 15;
@@ -2019,7 +1878,6 @@ export default class OffGridBlockField {
         return this._localWorld;
     }
 
-    
     traceCell(x, y, z, lFrom, lTo, localWorld) {
         const cell = this.cells.get(x + "," + y + "," + z);
         if (cell === undefined) return null;
@@ -2030,7 +1888,6 @@ export default class OffGridBlockField {
         return block.collisionRayTrace(localWorld, x, y, z, lFrom, lTo);
     }
 
-    
     rayTrace(from, to, slab = false) {
         if (this.cells.size === 0) return null;
 

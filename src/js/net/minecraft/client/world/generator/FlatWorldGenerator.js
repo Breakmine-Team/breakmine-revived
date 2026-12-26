@@ -52,12 +52,10 @@ export default class FlatWorldGenerator extends Generator {
         this.naturalize(chunkX, chunkZ, primer);
     }
 
-
     populateChunk(chunkX, chunkZ) {
         this.setChunkSeed(chunkX, chunkZ);
         return; 
     }
-
 
     generateTerrain(chunkX, chunkZ, primer) {
         const columnData = this.precalculatedColumn; 

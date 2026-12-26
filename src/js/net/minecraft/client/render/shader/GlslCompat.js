@@ -1,7 +1,3 @@
-// Turns the fixed function GLSL 1.20 that OptiFine and Iris packs are written
-// in into the GLSL ES 3.00 that WebGL2 compiles. Only the pieces a shaderpack
-// uses are handled: the whole renderer, not the shader language, is what limits
-// which packs run.
 
 const VERTEX_MATRIX_UNIFORMS = [
     'uniform mat4 modelViewMatrix;',
@@ -26,9 +22,6 @@ export function getFallbackVertexSource() {
     return FALLBACK_VERTEX_SOURCE;
 }
 
-// Built-in functions that GLSL ES 3.00 adds and GLSL 1.20 does not have. A
-// pack is free to define its own function with one of these names, which ES
-// rejects, so those definitions and their calls are renamed.
 const ES3_BUILTINS = [
     'round', 'trunc', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
     'isnan', 'isinf', 'fma', 'frexp', 'ldexp', 'transpose', 'inverse',
@@ -57,8 +50,6 @@ const FLOAT_LITERAL = '(?:\\d+\\.\\d*(?:[eE][+-]?\\d+)?|\\.\\d+(?:[eE][+-]?\\d+)
 const INT_LITERAL = '\\d+';
 const BINARY_OPERATOR = '(?:\\*|\\/|\\+|\\-|<=|>=|==|!=|<|>)';
 
-// GLSL 1.20 converts int to float on its own; GLSL ES 3.00 refuses. Wrap the
-// integer side of a mixed expression in float() so the same source compiles.
 function fixMixedNumericTypes(text) {
     let result = text;
 
@@ -68,7 +59,6 @@ function fixMixedNumericTypes(text) {
     const intThenFloat = new RegExp(`(?<![\\w.])(${INT_LITERAL})\\s*(${BINARY_OPERATOR})\\s*(-?\\s*)(${FLOAT_LITERAL})`, 'g');
     result = result.replace(intThenFloat, (_all, left, operator, sign, right) => `float(${left}) ${operator} ${sign}${right}`);
 
-    // float f = 1;  ->  float f = float(1);
     result = result.replace(
         new RegExp(`\\b(float|double)\\s+([A-Za-z_]\\w*)\\s*=\\s*(-?\\s*)(${INT_LITERAL})(?![\\w.])`, 'g'),
         (_all, type, name, sign, value) => `${type} ${name} = ${sign}float(${value})`
@@ -77,9 +67,6 @@ function fixMixedNumericTypes(text) {
     return result;
 }
 
-// Integer uniforms are used in float maths by most packs (worldTime times a
-// float, entityId compared with a float). They become float uniforms, and the
-// integer literals they are compared with become float literals too.
 function convertIntUniforms(text) {
     const names = [];
 
@@ -121,8 +108,6 @@ function findClosingParen(text, openIndex) {
     return -1;
 }
 
-// Built-in functions that only take floats. GLSL 1.20 turns the integer in
-// "pow(2, 8)" into a float; GLSL ES 3.00 rejects it.
 const FLOAT_ONLY_BUILTINS = [
     'pow', 'exp', 'log', 'exp2', 'log2', 'sqrt', 'inversesqrt',
     'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
@@ -138,7 +123,6 @@ const FLOAT_ONLY_BUILTINS = [
 function convertBuiltinArguments(text, intNames) {
     let result = text;
 
-    // Two passes so a call nested inside another call is reached too.
     for (let pass = 0; pass < 2; pass++) {
         for (const name of FLOAT_ONLY_BUILTINS) {
             const pattern = new RegExp(`\\b${name}\\s*\\(`, 'g');
@@ -181,7 +165,6 @@ function convertBuiltinArguments(text, intNames) {
     return result;
 }
 
-// textureSize() returns ivec2, which a pack may assign to a vec2.
 function fixTextureSizeResult(text) {
     return text.replace(
         /\bvec([234])\s+([A-Za-z_]\w*)\s*=\s*textureSize\s*\(/g,
@@ -192,9 +175,6 @@ function fixTextureSizeResult(text) {
     );
 }
 
-// A pack may use uint for a plain number ("const uint bits ="). When no bit
-// operation uses that name the type is float, which GLSL ES 3.00 mixes with
-// vectors.
 function convertUintToFloat(text) {
     if (!/\buint\b|\buvec[234]\b/.test(text)) {
         return text;
@@ -226,7 +206,6 @@ function convertUintToFloat(text) {
         text = text.replace(new RegExp(`\\buint\\s+${name}\\b`, 'g'), `float ${name}`);
     }
 
-    // With no uint name left, its casts become float casts too.
     if (!/\buint\s+[A-Za-z_]|\buvec[234]\s+[A-Za-z_]/.test(text)) {
         text = text.replace(/\buvec([234])\b/g, 'vec$1').replace(/\buint\b/g, 'float');
     }
@@ -246,9 +225,6 @@ function collectIntNames(text) {
     return names;
 }
 
-// An int literal next to a float variable ("1 - f", "i < 16") needs a float
-// literal. Names that really are int are left alone, and layout() keeps its
-// integer values.
 const OPERATORS = '[+\\-*/<>=!:?]';
 
 function fixIntLiteralOperands(text, intNames) {
@@ -268,14 +244,11 @@ function fixIntLiteralOperands(text, intNames) {
         (all, name, literal) => (intNames.has(name) ? all : `${all.slice(0, all.length - literal.length)}${literal}.0`)
     );
 
-    // "return 1;" in a float function converts on its own in 1.20 only.
     text = text.replace(/\breturn\s+(-?\d+)\s*;/g, 'return $1.0;');
 
     return text.replace(/mc_layout_(\d+)/g, (_all, index) => savedLayouts[Number(index)]);
 }
 
-// A loop bound that became a float (from a numeric option) needs a float
-// counter, otherwise the comparison is int against float.
 function fixFloatLoops(text) {
     return text.replace(
         /for\s*\(\s*int\s+([A-Za-z_]\w*)\s*=\s*(-?\d+)\s*;\s*\1\s*(<=|<|>=|>)\s*([^;]+);\s*\1\s*(\+\+|--)\s*\)/g,
@@ -288,10 +261,6 @@ function fixFloatLoops(text) {
     );
 }
 
-// GLSL 1.20 drivers (NVIDIA compatibility profile) allow a global variable to
-// start from a value that is not constant, like "float windTick = frameTimeCounter;".
-// GLSL ES 3.00 does not. The variable is declared empty and the value is set at
-// the top of main() instead.
 const GLOBAL_TYPES = '(?:const\\s+)?(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234](?:x[234])?)';
 
 const TYPE_CONSTRUCTORS = new Set([
@@ -301,7 +270,6 @@ const TYPE_CONSTRUCTORS = new Set([
     'mat2x4', 'mat3x2', 'mat3x3', 'mat3x4', 'mat4x2', 'mat4x3', 'mat4x4'
 ]);
 
-// Splits "a = 1.0, b = vec2(1.0), c" on the commas that are not inside ().
 function splitDeclarators(list) {
     const parts = [];
     let depth = 0;
@@ -423,8 +391,6 @@ export function translateShader(source, stage, options = {}) {
         fragData: {}
     };
 
-    // Several render targets at once need a gbuffer pass. Report it instead of
-    // producing a shader that silently fails to link.
     if (!multipleTargets) {
         const extraTarget = /gl_FragData\s*\[\s*([1-9][0-9]*)\s*\]/.exec(String(source || ''));
         if (extraTarget) {
@@ -435,19 +401,12 @@ export function translateShader(source, stage, options = {}) {
         }
     }
 
-    // Iris and OptiFine hand a pack vertex positions that are relative to the
-    // eye, with a view matrix that only rotates. This renderer stores chunk
-    // positions around the chunk origin and moves the mesh with modelMatrix,
-    // so the attribute is turned into a world position first, then the eye is
-    // subtracted and the pack's own position maths stays the same.
     const eyeRelative = isVertex && options.eyeRelative !== false;
     const worldPosition = eyeRelative ? '(modelMatrix * vec4(position, 1.0)).xyz' : 'position';
 
     let text = String(source || '').replace(/^\s*#\s*version[^\n]*/gm, '');
 
     if (entityName) {
-        // The declaration is still "attribute" at this point, so both spellings
-        // are removed before the name is replaced.
         text = text.replace(/\b(?:attribute|in)\s+vec4\s+mc_Entity\s*;\s*/g, '');
         text = text.replace(/\bmc_Entity\s*\.\s*x\b/g, () => {
             flags.entity = true;
@@ -458,9 +417,6 @@ export function translateShader(source, stage, options = {}) {
             return `vec4(${entityName})`;
         });
 
-        // Packs compare mc_Entity.x with whole numbers ("mc_Entity.x == 10021").
-        // The attribute is a float here, so GLSL ES 3.00 wants the numbers as
-        // floats too.
         const reference = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         text = text.replace(
             new RegExp(`(${reference})\\s*(==|!=|<=|>=|<|>)\\s*(-?\\d+)(?![\\w.])`, 'g'),
@@ -471,13 +427,10 @@ export function translateShader(source, stage, options = {}) {
             '$1.0 $2 $3'
         );
     } else if (/\bmc_Entity\b/.test(text)) {
-        // No block id attribute: every block reads as entity 0.
         text = text.replace(/\b(?:attribute|in)\s+vec4\s+mc_Entity\s*;\s*/g, '');
         text = text.replace(/\bmc_Entity\b/g, 'vec4(0.0)');
     }
 
-    // mc_midTexCoord marks the middle of a sprite on the atlas. The meshes do
-    // not carry it; a sprite that fills its tile is assumed instead.
     text = text.replace(/\b(?:attribute|in)\s+vec4\s+mc_midTexCoord\s*;\s*/g, '');
     if (/\bmc_midTexCoord\b/.test(text)) {
         flags.uv = true;
@@ -553,8 +506,6 @@ export function translateShader(source, stage, options = {}) {
         if (/\bposition\b|\baNormal\b|\bmodelViewMatrix\b|\bprojectionMatrix\b/.test(text)) {
             declarations.push(VERTEX_MATRIX_UNIFORMS);
         }
-        // Vertex shaders that start from the world subtract the eye from it,
-        // which needs the chunk offset that modelMatrix carries.
         if (eyeRelative && flags.position && !/uniform\s+mat4\s+modelMatrix\s*;/.test(text)) {
             declarations.push('uniform mat4 modelMatrix;');
         }

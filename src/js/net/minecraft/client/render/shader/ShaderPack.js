@@ -2,8 +2,6 @@ import GlslPreprocessor, { normalizeShaderPath } from './GlslPreprocessor.js';
 import { translateShader, getFallbackVertexSource } from './GlslCompat.js';
 import { loadJSZip } from '../../JSZipLoader.js';
 
-// Only text files are stored. A shaderpack's programs, includes and property
-// files are all text; textures inside the ZIP are not used by this pipeline.
 export const SHADER_TEXT_EXTENSIONS = [
     '.vsh', '.fsh', '.glsl', '.gsh', '.csh', '.h', '.inc',
     '.properties', '.lang', '.txt', '.json', '.cfg', '.yaml', '.yml'
@@ -60,9 +58,6 @@ export default class ShaderPack {
         this.errors = [];
     }
 
-    // block.properties maps a numeric id to block names. The terrain shader
-    // reads that id from mc_Entity.x to pick special handling (lava, ores,
-    // reflective blocks).
     _parseBlockIds() {
         const map = new Map();
         const raw = this.files.get(joinPath(this.root, 'block.properties'));
@@ -129,8 +124,6 @@ export default class ShaderPack {
         return pack;
     }
 
-    // The pack root is the folder that holds shaders.properties or shader.h.
-    // Packs are shipped with or without an extra "shaders/" wrapper.
     _findRoot() {
         const candidates = [];
 
@@ -193,8 +186,6 @@ export default class ShaderPack {
         return this.files.get(path);
     }
 
-    // All program names that have a fragment source, with or without a vertex
-    // source, at the pack root or in a world folder.
     listPrograms() {
         const programs = new Set();
         const prefix = this.root ? `${this.root}/` : '';
@@ -262,8 +253,6 @@ export default class ShaderPack {
         );
     }
 
-    // Resolves includes and conditionals for one program. Returns the source as
-    // the pack wrote it (GLSL 1.20 style), not yet translated.
     resolveProgram(name, dimension = 0) {
         const raw = this.getRawProgram(name, dimension);
         if (!raw) {
@@ -282,7 +271,6 @@ export default class ShaderPack {
         return result;
     }
 
-    // Resolved and translated to GLSL ES 3.00, ready for a WebGL2 material.
     getProgram(name, dimension = 0, options = {}) {
         const resolved = this.resolveProgram(name, dimension);
         if (!resolved) {

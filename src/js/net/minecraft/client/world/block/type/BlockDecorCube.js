@@ -2,8 +2,6 @@ import Block from "../Block.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 
-// A full cube with a texture per face. When a front texture is given the block
-// turns its front to the player who placed it, like a furnace.
 export default class BlockDecorCube extends Block {
 
     constructor(id, textureSlotId, options = {}) {
@@ -12,8 +10,6 @@ export default class BlockDecorCube extends Block {
         this.description = options.description ?? "Block";
         this.sideTexture = options.sideTexture ?? "missing";
         this.frontTexture = options.frontTexture ?? null;
-        // When true, the front texture is drawn on both faces along the facing
-        // axis, so the front and the back look the same.
         this.frontBothSides = options.frontBothSides === true;
         this.topTexture = options.topTexture ?? this.sideTexture;
         this.bottomTexture = options.bottomTexture ?? this.sideTexture;

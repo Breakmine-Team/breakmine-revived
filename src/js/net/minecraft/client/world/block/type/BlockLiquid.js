@@ -75,9 +75,6 @@ export default class BlockLiquid extends Block {
         return false;
     }
 
-    // Turning lava into stone is a block change like any other, so it has to
-    // pass the same guards as a spreading cell. Otherwise liquid that cannot
-    // flow onto a protected plot could still eat the blocks underneath it.
     solidifyAt(world, x, y, z, blockId) {
         if (!this.canSpreadTo(world, x, y, z, null)) {
             return false;
@@ -132,7 +129,6 @@ export default class BlockLiquid extends Block {
         return box;
     }
 
-    
     onBlockTick(world, x, y, z) {
         if (!this.isFlowEnabled(world)) {
             return;
@@ -182,7 +178,6 @@ export default class BlockLiquid extends Block {
         }
     }
 
-    
     isSourceData(data) {
         return (data & BlockLiquid.FALLING_FLAG) === 0
             && (data & BlockLiquid.MAX_LEVEL) === 0;
@@ -206,10 +201,6 @@ export default class BlockLiquid extends Block {
     }
 
     flowInto(world, x, y, z, levelData, source = null) {
-        // Contraption cells live in an off-grid field, not in the chunk, and
-        // everything written there is handed back to the world as a real block
-        // when the contraption stops. A single source would otherwise pour a
-        // waterfall out of a rotating bearing, so liquids stay put on them.
         if (world && world.isFieldLocalWorld === true) {
             return;
         }
@@ -222,8 +213,6 @@ export default class BlockLiquid extends Block {
         world.scheduleBlockTick(x, y, z, this.tickRate);
     }
 
-    // Spreading cells must pass the same block-action guards as player
-    // placement, otherwise liquid can flow straight through plot protection.
     canSpreadTo(world, x, y, z, source = null) {
         if (!world) {
             return true;
@@ -251,7 +240,6 @@ export default class BlockLiquid extends Block {
         return !action || !action.canceled;
     }
 
-    
     getOptimalFlowDirections(world, x, y, z) {
         const directions = [
             { x: 1, z: 0 },
@@ -284,7 +272,6 @@ export default class BlockLiquid extends Block {
         return this.getDistanceToDrop(world, x + dir.x, y, z + dir.z, distance + 1, dir);
     }
 
-    
     decay(world, x, y, z, currentLevel) {
         const nextLevel = currentLevel + 1;
 
@@ -300,7 +287,6 @@ export default class BlockLiquid extends Block {
         }
     }
 
-    
     hasSourceSupply(world, x, y, z) {
         const directions = [
             { x: 1, z: 0 },

@@ -25,8 +25,6 @@ export default class TranslucentMeshBatcher {
         this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 4).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('uv', new THREE.BufferAttribute(this.uvs, 2).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage));
-        // Water shading is driven by these: a flag that opts a vertex into the
-        // ripple/reflection code and the atlas rect it has to stay inside.
         this.geometry.setAttribute('aWater', new THREE.BufferAttribute(this.waters, 1).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('aLiquid', new THREE.BufferAttribute(this.liquids, 1).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('aTileRect', new THREE.BufferAttribute(this.tileRects, 4).setUsage(THREE.DynamicDrawUsage));
@@ -38,8 +36,6 @@ export default class TranslucentMeshBatcher {
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 9999;
         this.mesh.userData.isTranslucent = true;
-        // The merged translucent pass is blended and has no depth writes, so it
-        // must not cast into or sample the shadow map.
         this.mesh.castShadow = false;
         this.mesh.receiveShadow = false;
         scene.add(this.mesh);
@@ -58,7 +54,6 @@ export default class TranslucentMeshBatcher {
         this.cacheValid = false;
     }
 
-    
     static rawArray(attribute) {
         return attribute && !attribute.isInterleavedBufferAttribute && attribute.array
             ? attribute.array
@@ -71,13 +66,11 @@ export default class TranslucentMeshBatcher {
         this.sourceCount = 0;
     }
 
-    
     addMesh(chunkMesh) {
         this.sources[this.sourceCount] = chunkMesh;
         this.sourceCount++;
     }
 
-    
     invalidate() {
         this.cacheValid = false;
     }
@@ -417,10 +410,6 @@ export default class TranslucentMeshBatcher {
         uvAttr.updateRange.count = this.currentVertex * 2;
         uvAttr.needsUpdate = true;
 
-        // Normals have to be uploaded as well. While the batch used the unlit
-        // material they were unused, but with shadows on the mesh is shaded with
-        // a lambert material, and a stale (all zero) normal buffer normalizes to
-        // NaN in the shader, which renders the whole translucent pass black.
         let nrmAttr = this.geometry.getAttribute('normal');
         nrmAttr.updateRange.offset = 0;
         nrmAttr.updateRange.count = this.currentVertex * 3;

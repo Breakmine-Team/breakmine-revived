@@ -1,9 +1,6 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
 import Block from "../world/block/Block.js";
 
-// Renders the blocks that World.blockAnimations is currently moving. The world
-// cell is already cleared while an animation runs, so this draws a one-off mesh
-// of the block and slides it from the source cell to the destination cell.
 export default class BlockAnimationRenderer {
 
     constructor(minecraft) {
@@ -75,7 +72,6 @@ export default class BlockAnimationRenderer {
             }
         }
 
-        // Iterate a copy: finishing an animation removes it from the world list.
         for (const animation of [...animations]) {
             let holder = this.holders.get(animation);
             if (!holder) {
@@ -112,8 +108,6 @@ export default class BlockAnimationRenderer {
         const block = Block.getById(animation.blockId);
         if (!block) return null;
 
-        // Block geometry is built relative to the section origin, so the holder
-        // sits at the origin of the source section and slides from there.
         const base = {
             x: (animation.fromX >> 4) << 4,
             y: (animation.fromY >> 4) << 4,
@@ -154,16 +148,12 @@ export default class BlockAnimationRenderer {
             }
         }
 
-        // Tessellator.draw() disables matrix auto updates on the target group;
-        // this holder moves every frame, so keep its matrix live.
         holder.matrixAutoUpdate = true;
         holder.updateMatrix();
 
         return holder;
     }
 
-    // The source cell is empty while the block moves, so make the renderer see
-    // the moving block at its old position for textures, culling and data.
     createRenderWorld(world, block, data, px, py, pz) {
         const isTarget = (x, y, z) => x === px && y === py && z === pz;
 

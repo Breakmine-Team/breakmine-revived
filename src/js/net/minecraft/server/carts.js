@@ -1,13 +1,8 @@
 import fs from '../client/fs/ServerFs.js';
 import path from '../util/path.js';
 
-// Minecarts are simulated on whichever client is driving them, so the server
-// only keeps where each one was left. They are stored beside the world data,
-// like ropes, and so survive a restart or every player logging off.
 const SAVE_FILE = 'carts.json';
 
-// A world full of carts would otherwise keep growing; a few hundred is far more
-// than any build needs.
 const MAX_CARTS = 256;
 
 const MAX_WORLD_COORD = 30000000;

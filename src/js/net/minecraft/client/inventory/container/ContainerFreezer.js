@@ -7,8 +7,6 @@ import Block from "../../world/block/Block.js";
 
 const STORAGE_SIZE = 27;
 
-// The freezer is cold storage laid out like a chest: whatever freezable food
-// sits in it slowly turns into its frozen variant and stays frozen there.
 export default class ContainerFreezer extends Container {
 
     constructor(player, blockPosition = null) {
@@ -46,8 +44,6 @@ export default class ContainerFreezer extends Container {
         return `freezer:${this.blockPosition.x}:${this.blockPosition.y}:${this.blockPosition.z}`;
     }
 
-    // Freezers used to be a two slot input/output machine, so a restored world
-    // can still hand us the old small inventory.
     ensureCapacity(player) {
         const inventory = this.freezerInventory;
         if (!inventory || !Array.isArray(inventory.items) || inventory.items.length >= STORAGE_SIZE) {
@@ -87,8 +83,6 @@ export default class ContainerFreezer extends Container {
         return signature;
     }
 
-    // Runs once per world tick, whether or not the screen is open, so food
-    // keeps freezing in a closed freezer too.
     static tickFreezer(inv, blockPosition, world, player = null) {
         if (!inv) {
             return false;

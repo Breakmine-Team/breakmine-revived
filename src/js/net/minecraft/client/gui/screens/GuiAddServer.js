@@ -4,7 +4,6 @@ import GuiTextField from "../widgets/GuiTextField.js";
 
 export default class GuiAddServer extends GuiScreen {
 
-    
     constructor(parentScreen, serverData) {
         super();
         this.parentScreen = parentScreen;

@@ -3,7 +3,7 @@ import CommandRegistry from '../client/command/CommandRegistry.js';
 import Logger from './logger.js';
 import { sendChatMessageToPlayer, createCommandContext, syncCommandState } from './CommandContext.js';
 import { getPlayers, isOp, isSuperOp, savePlayerData, loadPlayerData, normalizeInventoryState, findPlayerByUsername } from './players.js';
-import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket } from './packets.js';
+import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket, sendChatMessage, formatServerMessage } from './packets.js';
 import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describeBan } from './bans.js';
 import { reloadServerSideMods } from './ServerModLoader.js';
 import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
@@ -18,21 +18,12 @@ import config from './config.js';
 
 const log = Logger;
 
-
-
-
-
-
 const commandHandler = new CommandHandler(null);
-
-
 
 const OP_ONLY_COMMANDS = new Set([
     'tp', 'gamemode', 'heal', 'give', 'setblock', 'fill', 'place', 'summon', 'util',
     'offgridrenderer', 'ofr', 'ofrclear'
 ]);
-
-
 
 const MODERATION_COMMANDS = new Set(['kick', 'ban', 'tempban', 'unban', 'op', 'deop', 'sop', 'unsop']);
 
@@ -49,10 +40,6 @@ const MODERATION_USAGE = {
 
 const VALID_USERNAME = /^[A-Za-z0-9_]{1,32}$/;
 
-
-
-
-
 function isOpOnlyCommand(name) {
     return OP_ONLY_COMMANDS.has(name) || CommandRegistry.isOpOnly(name);
 }
@@ -64,8 +51,6 @@ function requireOp(player) {
     sendChatMessageToPlayer(player, 'You do not have permission to use this command!');
     return false;
 }
-
-
 
 function requireSuperOp(player) {
     if (isSuperOp(player)) {
@@ -136,9 +121,6 @@ function handleCommand(player, command) {
     syncCommandState(player, context);
 }
 
-// /cleanup deletes every loose ragdoll and contraption at once. Only a super
-// operator may run it, and every client is told about each removal, or a body
-// would keep being simulated on one screen after it was deleted on another.
 function handleCleanup(player) {
     if (!requireSuperOp(player)) {
         return;
@@ -163,7 +145,6 @@ function handleCleanup(player) {
     clearRagdolls();
     clearContraptions();
 
-    // Write the emptied lists now, so a restart does not bring the bodies back.
     const worldDir = getWorldDir(getCurrentWorldName());
     saveRagdolls(worldDir);
     saveContraptions(worldDir);
@@ -458,8 +439,6 @@ function handleServer(player, args) {
 
     if (subCommand === 'list') {
         const servers = config.listServers();
-        // Only a multiserver process knows every server's port; elsewhere the
-        // names are worlds one process switches between, not addresses.
         const ports = new Map((process.env.MULTISERVER_PORTS || '')
             .split(',')
             .filter(entry => entry.includes(':'))
@@ -480,9 +459,6 @@ function handleServer(player, args) {
         return;
     }
 
-    // A multiserver process runs one server per port and every one of them owns
-    // its world files, so switching this process to a sibling's world would put
-    // two processes on the same save. Players connect to the port they want.
     if (process.env.MULTISERVER_CHILD === '1' && serverName !== getCurrentWorldName()) {
         sendChatMessageToPlayer(player, 'This server runs multiserver; connect to that server\'s own port to play it.');
         return;
@@ -567,6 +543,46 @@ function handleServer(player, args) {
 
         sendOffGridState(p);
     }
+}
+
+export function broadcastConsoleMessage(message) {
+    const trimmed = typeof message === 'string' ? message.trim() : '';
+    if (trimmed.length === 0) {
+        return;
+    }
+
+    log.info('Console', `<SERVER> ${trimmed}`);
+    sendChatMessage(formatServerMessage(trimmed));
+}
+
+export function executeConsoleCommand(command) {
+    const trimmed = typeof command === 'string' ? command.trim() : '';
+    if (trimmed.length === 0) {
+        return;
+    }
+
+    const spawn = getSpawnPosition();
+    const consolePlayer = {
+        isConsole: true,
+        ws: null,
+        eid: -1,
+        username: 'CONSOLE',
+        x: spawn.x,
+        y: spawn.y,
+        z: spawn.z,
+        yaw: 0,
+        pitch: 0,
+        onGround: true,
+        dimension: 0,
+        gamemode: 1,
+        health: 20,
+        isFlying: false,
+        inventory: normalizeInventoryState([]),
+        joinTime: Date.now()
+    };
+
+    log.info('Console', `> ${trimmed}`);
+    handleCommand(consolePlayer, trimmed);
 }
 
 export {

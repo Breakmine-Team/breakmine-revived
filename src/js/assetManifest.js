@@ -105,9 +105,6 @@ export const uiTextures = [
     "gui/tabs.png",
 ];
 
-
-
-
 export const atlasBlockTextures = [
     "stone.png", "dirt.png", "grass_top.png", "grass_side.png", "cobblestone.png",
     "rail.png", "rail_corner.png",
@@ -277,8 +274,6 @@ export const atlasPaintingTextures = [
     "depth.png"
 ];
 
-
-
 export const modelAssets = [
     "model/cone/model.obj",
     "model/cone/texture.png",
@@ -293,11 +288,10 @@ export const modelAssets = [
     "model/trafficlight/none.png",
     "model/trafficlight/red.png",
     "model/trafficlight/yellow.png",
-    "model/trafficlight/green.png"
+    "model/trafficlight/green.png",
+    "model/camera/model.obj",
+    "model/camera/texture.png"
 ];
-
-
-
 
 export const musicTracks = {
     menu: [
@@ -329,11 +323,6 @@ export const musicTracks = {
         "sound/music/game/creative/creative6.ogg",
     ]
 };
-
-
-
-
-
 
 export const soundPools = [
     "step.stone",

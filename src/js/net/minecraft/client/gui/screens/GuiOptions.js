@@ -318,8 +318,6 @@ export default class GuiOptions extends GuiScreen {
 
         const settings = this.minecraft.settings;
 
-        // The Shaders row shows which pack is active, so it is named here and
-        // not when the categories are built.
         const shaderItem = this.items.find(item => item.id === "shaders");
         if (shaderItem) {
             const activeName = this.minecraft.worldRenderer?.shaderPackManager?.getActiveName();

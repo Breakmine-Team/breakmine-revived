@@ -7,9 +7,6 @@ const nodePath = require('path');
 
 let log = Logger;
 
-// SAVE_DIR sets where world files and settings go: an absolute path, or a
-// relative path or folder name resolved from the project root. DATA_DIR is
-// accepted as the old name.
 const APP_ROOT = nodePath.resolve(__dirname, '..', '..', '..', '..', '..');
 const SAVE_DIR_ENV = process.env.SAVE_DIR || process.env.DATA_DIR || '';
 const DATA_DIR = SAVE_DIR_ENV ? nodePath.resolve(APP_ROOT, SAVE_DIR_ENV) : '';
@@ -22,10 +19,6 @@ if (DATA_DIR) {
         nodeFs.mkdirSync(DATA_DIR, { recursive: true });
     }
 
-    // The image ships a default serverconfig.conf next to the code, but only
-    // the data folder survives a redeploy. Seed it once so the main server
-    // reads (and /op writes) serverconfig.conf there rather than the copy
-    // baked into the image.
     const shippedConfig = nodePath.join(APP_ROOT, 'serverconfig.conf');
     const volumeConfig = nodePath.join(DATA_DIR, 'serverconfig.conf');
     try {
@@ -49,27 +42,13 @@ const { IsomorphicFilesystem } = require('../client/fs/IsomorphicFilesystem.js')
 const PORT = config.port;
 const fs = new IsomorphicFilesystem();
 
-// Set on every child a multiserver process starts. Such a child is pinned to
-// one server, whose world files it owns, so it may not switch worlds.
 const MULTISERVER_CHILD_ENV = 'MULTISERVER_CHILD';
-// "main:6008,second:6009", so a child can name every sibling's port in
-// /server list without guessing from its own configuration.
-const MULTISERVER_PORTS_ENV = 'MULTISERVER_PORTS';
 
+const MULTISERVER_PORTS_ENV = 'MULTISERVER_PORTS';
 
 let wss = null;
 let supervisor = null;
 
-// Multiserver mode
-// ----------------
-// The whole game runtime (world, players, tick loop) is module state, so one
-// process can only ever host one world. A deployment that lists two or more
-// servers in `servers` therefore runs this file as a supervisor: it starts one
-// child per server, each pinned to its own world directory and port, and keeps
-// them alive. The supervisor itself never binds a port and never loads a world.
-//
-// The list is opt-in on purpose. Servers detected under ./worlds/ are still
-// only offered by /server, so a stray directory does not start a listener.
 function getMultiServerTargets() {
     if (config.requestedServer) {
         return null;
@@ -100,8 +79,6 @@ function getMultiServerTargets() {
     return targets;
 }
 
-// Child output goes through pipes so each line can be tagged with the server it
-// came from; two interleaved untagged logs are useless in a container.
 function prefixOutput(stream, name, out) {
     if (!stream) return;
 
@@ -143,8 +120,6 @@ function runMultiServer(targets) {
             [MULTISERVER_CHILD_ENV]: '1',
             [MULTISERVER_PORTS_ENV]: ports
         };
-        // Under Electron process.execPath is the app binary, which would open a
-        // window instead of running the server. This makes it behave as node.
         if (process.versions.electron) {
             env.ELECTRON_RUN_AS_NODE = '1';
         }
@@ -179,8 +154,6 @@ function runMultiServer(targets) {
                 return;
             }
 
-            // A crashing server is restarted with a growing delay rather than a
-            // tight loop that would fill the disk with logs.
             const delay = Math.min(30 * 1000, 1000 * Math.pow(2, Math.min(retry.attempts, 5)));
             retry.attempts += 1;
             retry.timer = setTimeout(() => {
@@ -214,8 +187,6 @@ function runMultiServer(targets) {
                 return;
             }
 
-            // Children save their world on SIGTERM, so give them time to finish
-            // before anything is killed outright.
             const killTimer = setTimeout(() => {
                 for (const child of children) {
                     try {
@@ -309,6 +280,58 @@ async function main() {
         log.warn('Server', 'Admin panel disabled (set ADMIN_PASSCODE env variable to enable it)');
     }
 
+    startConsole();
+
+}
+
+function startConsole() {
+    if (process.env.MULTISERVER_CHILD === '1') {
+        return;
+    }
+    if (!process.stdin || typeof process.stdin.on !== 'function') {
+        return;
+    }
+
+    const readline = require('readline');
+    const { executeConsoleCommand, broadcastConsoleMessage } = require('./commands.js');
+    const interactive = !!process.stdin.isTTY;
+    const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout,
+        prompt: '> ',
+        terminal: interactive
+    });
+
+    if (interactive) {
+        Logger.setRl(rl);
+    }
+
+    rl.on('line', (line) => {
+        const command = line.trim();
+        if (command.length > 0) {
+            try {
+                if (command.startsWith('/')) {
+                    executeConsoleCommand(command);
+                } else {
+                    broadcastConsoleMessage(command);
+                }
+            } catch (e) {
+                log.error('Console', `Command failed: ${e.message}`);
+            }
+        }
+        if (interactive) {
+            rl.prompt();
+        }
+    });
+
+    rl.on('close', () => {
+        Logger.setRl(null);
+    });
+
+    if (interactive) {
+        log.info('Server', 'Console ready. Type commands as a super operator.');
+        rl.prompt();
+    }
 }
 
 main().catch((e) => {

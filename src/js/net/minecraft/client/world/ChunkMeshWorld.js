@@ -1,11 +1,5 @@
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 
-// Chunk meshing asks the world for the same nearby cells many times: face
-// culling, ambient occlusion and light all read the cells around every block.
-// This wrapper keeps the cells around one section in flat arrays, so those
-// reads become array lookups instead of chunk map lookups, off-grid field
-// checks and dynamic light maths on every call. Any cell outside the cached
-// area, and any other method, still goes to the real world.
 const PAD = 2;
 const SIZE = 16 + PAD * 2;
 const VOLUME = SIZE * SIZE * SIZE;
@@ -41,8 +35,6 @@ export default function createChunkMeshWorld(section, realWorld) {
         return realWorld;
     }
 
-    // An active off-grid field can answer any cell, so its values must be part
-    // of the cache. Fall back to the real world while one holds cells.
     if (realWorld.offGridField !== null && realWorld.offGridField !== undefined
         || (realWorld.extraOffGridFields && realWorld.extraOffGridFields.length > 0)) {
         if (typeof realWorld.getOffGridFields === "function") {

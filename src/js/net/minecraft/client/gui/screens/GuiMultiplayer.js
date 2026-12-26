@@ -179,7 +179,6 @@ export default class GuiMultiplayer extends GuiScreen {
         this.buttonDelete.enabled = false;
     }
 
-    
     createServerSlot(data, index) {
         return new GuiServerSlot(
             data,

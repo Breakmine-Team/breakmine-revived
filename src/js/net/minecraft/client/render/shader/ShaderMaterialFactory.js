@@ -1,17 +1,9 @@
 import * as THREE from "../../../../../../../libraries/three.module.js";
 
-// Builds a three material from one of a pack's programs. The pack's attributes
-// are mapped onto the ones the chunk meshes carry: aTint (block tint and
-// ambient occlusion), aLight (block and sky light), aBlockId (mc_Entity) and
-// the tile wrap data used by the atlas.
-
-// One declaration can name several uniforms: "uniform float fogEnd, fogStart;".
 const UNIFORM_PATTERN = /uniform\s+(?:(?:lowp|mediump|highp)\s+)?([A-Za-z_]\w*)\s+([^;]+);/g;
 
 const SAMPLER_TYPES = new Set(['sampler2D', 'sampler3D', 'samplerCube', 'sampler2DShadow', 'sampler2DArray']);
 
-// three fills these in for every draw. A uniform with the same name here would
-// replace the real camera matrices with identity values.
 const BUILTIN_UNIFORMS = new Set([
     'modelViewMatrix',
     'projectionMatrix',
@@ -152,10 +144,6 @@ function injectAlphaTest(source) {
     );
 }
 
-// A deferred pack divides its gbuffer color by a constant and divides it back
-// in the composite chain, which this renderer does not run. The value is put
-// back here, and the display gamma those passes apply is applied as well, so
-// the world is not stored almost black.
 function injectDecompression(source, factor) {
     if (!(factor > 1)) {
         return source;
@@ -175,8 +163,6 @@ export function createProgramMaterial(pack, programName, dimension, options = {}
         colorAttribute: 'aTint',
         lightAttribute: 'aLight',
         entityAttribute: 'aBlockId',
-        // A screen filling program builds its own clip position, so it must
-        // keep the vertex position as it is.
         eyeRelative: options.eyeRelative !== false
     });
 

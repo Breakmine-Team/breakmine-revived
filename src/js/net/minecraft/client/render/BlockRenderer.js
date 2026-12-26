@@ -20,19 +20,13 @@ import getSnailModel, { getSnailTexture } from "./model/SnailModel.js";
 import getTrafficBarrierModel, { getTrafficBarrierTexture } from "./model/TrafficBarrierModel.js";
 import getTireModel, { getTireTexture } from "./model/TireModel.js";
 import getTrafficLightModel, { getTrafficLightTexture, TRAFFIC_LIGHT_STATES } from "./model/TrafficLightModel.js";
-
-
+import getCameraModel, { getCameraTexture } from "./model/CameraModel.js";
 
 const FACES = EnumBlockFace.values();
 
-
 const PART_FACE_EPSILON = 1e-6;
 
-
 const FACE_UV_EPSILON = 1e-6;
-
-
-
 
 const AO_PROBE = 1 / 32;
 
@@ -56,11 +50,9 @@ export default class BlockRenderer {
         this.trafficLightTessellators = TRAFFIC_LIGHT_STATES.map(
             state => this.createModelTessellator(getTrafficLightTexture(state))
         );
+        this.cameraModelTessellator = this.createModelTessellator(getCameraTexture());
         this.modelPassActive = false;
 
-        // Multiply color of the painted block being drawn, white when it is
-        // unpainted. Painting is a render-time tint, so it reaches every face a
-        // block draws, including the parts of a multipart block.
         this.paintTint = 0xffffff;
 
         this.rotatingTessellator = new Tessellator();
@@ -89,7 +81,6 @@ export default class BlockRenderer {
         this.modelPassActive = true;
     }
 
-    
     flushModelPasses(group) {
         if (!this.modelPassActive) {
             return [];
@@ -108,7 +99,6 @@ export default class BlockRenderer {
         return meshes;
     }
 
-    
     flushModelPass(group) {
         return this.flushModelPasses(group)[0] ?? null;
     }
@@ -127,7 +117,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getBlockRotation(world, block, x, y, z, tick = null) {
         if (block === null || typeof block.getRenderRotation !== 'function'
             || block.getRenderRotation === Block.prototype.getRenderRotation) {
@@ -158,7 +147,6 @@ export default class BlockRenderer {
         return {x: angleX, y: angleY, z: angleZ};
     }
 
-    
     getBlockTessellators() {
         return [this.tessellator, ...this.modelTessellators];
     }
@@ -179,16 +167,9 @@ export default class BlockRenderer {
         }
     }
 
-    
     buildRotatingMesh(world, block, ambientOcclusion, x, y, z, translucent = false, parts = null, group = -1) {
         const tessellator = this.rotatingTessellator;
 
-        // Most rotating parts are cut from the block atlas. A part with a model
-        // of its own, like a tire, brings its own texture and has to draw with
-        // that instead or its mesh comes out in atlas colours. A block split
-        // into groups is asked one group at a time, so the wheel of a tire can
-        // bring its own texture while the axle stubs beside it stay on the
-        // atlas.
         const groupTexture = group >= 0 && typeof block.getGroupTexture === "function"
             ? block.getGroupTexture(group, world, x, y, z)
             : undefined;
@@ -208,15 +189,9 @@ export default class BlockRenderer {
         this.suppressRotation = true;
         this.buildingRotatingMesh = true;
 
-        // The region's model pass has already been flushed by the time a
-        // rotating mesh is built, and a custom model (a tire) only draws while
-        // a model pass is active. The spinning mesh has its own tessellator, so
-        // the pass is opened again just for this build.
         const modelPassActive = this.modelPassActive;
         this.modelPassActive = true;
         try {
-            // A group with no parts of its own draws the block whole, which is
-            // how a block with a model of its own gets a mesh of its own.
             if (parts !== null && parts !== undefined) {
                 this.renderParts(world, parts, x, y, z, false, true, block, ambientOcclusion);
             } else {
@@ -363,16 +338,10 @@ export default class BlockRenderer {
             this.faceUV = faceUV;
         }
 
-        // A part can name the exact rectangle of its tile it draws. A plate
-        // that reaches past its own cell needs that, or the box-based mapping
-        // samples beyond the tile and wraps around the atlas.
         getFaceUV() {
             return this.faceUV;
         }
 
-        // Parts may render only some of their faces; a part with a bbox that is
-        // there purely for the hitbox (a flat clock face, for instance) hides
-        // its back and sides this way.
         shouldRenderPartFace(face) {
             if (this.visibleFaces === null) {
                 return true;
@@ -426,7 +395,6 @@ export default class BlockRenderer {
         this.renderParts(world, moving || block.getMultipart(world, x, y, z), x, y, z, false, true, block, ambientOcclusion);
     }
 
-    
     getRotatingParts(block, world, x, y, z) {
         if (typeof block.getRotatingMultipart !== "function") {
             return null;
@@ -436,7 +404,6 @@ export default class BlockRenderer {
         return Array.isArray(parts) && parts.length > 0 ? parts : null;
     }
 
-    
     getRotatingGroups(block, world, x, y, z) {
         if (typeof block.getRotatingGroups !== "function") {
             return null;
@@ -454,10 +421,6 @@ export default class BlockRenderer {
         return usable ? groups : null;
     }
 
-    
-    // How far a rotating group's own hub sits from the middle of its cell. Most
-    // parts turn about the cell they fill; a wheel hung low on its axle turns
-    // about the middle of the wheel instead, or it would swing around the shaft.
     getGroupOffset(block, index) {
         if (index < 0 || typeof block.getGroupOffset !== "function") {
             return null;
@@ -482,7 +445,6 @@ export default class BlockRenderer {
         return this.getBlockRotation(world, block, x, y, z, tick);
     }
 
-    
     getStaticParts(block, world, x, y, z) {
         if (this.getRotatingParts(block, world, x, y, z) === null
             || typeof block.getStaticMultipart !== "function") {
@@ -520,7 +482,6 @@ export default class BlockRenderer {
         return resolvedParts;
     }
 
-    
     getPartRotation(partData, bbox) {
         let rotation = partData !== null && typeof partData === 'object' ? partData.rotation : undefined;
         let pivot = partData !== null && typeof partData === 'object' ? partData.pivot : undefined;
@@ -562,7 +523,6 @@ export default class BlockRenderer {
         return { pivot: pivotPoint, angles };
     }
 
-    
     applyPartRotation(x, y, z, rotation) {
         const pivotX = x + rotation.pivot[0] - ((x >> 4) << 4);
         const pivotY = y + rotation.pivot[1] - ((y >> 4) << 4);
@@ -581,8 +541,6 @@ export default class BlockRenderer {
     }
 
     renderParts(world, parts, x, y, z, respectFaces = false, cullHidden = false, multipartBlock = null, ambientOcclusion = false) {
-        // Parts are drawn on behalf of the cell they belong to, so the cell's
-        // paint covers all of them.
         const previousTint = this.paintTint;
         this.paintTint = this.getPaintTint(world, x, y, z);
         try {
@@ -658,7 +616,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getNeighborFaceOccluders(world, multipartBlock, x, y, z, face) {
         let nx = x + face.x;
         let ny = y + face.y;
@@ -680,8 +637,6 @@ export default class BlockRenderer {
             }];
         }
 
-        // Door halves (and other multipart pairs) are separate block instances,
-        // so match on the multipart class instead of object identity.
         if (neighborBlock.multipart === true && neighborBlock.constructor === multipartBlock.constructor) {
             return this.resolveParts(neighborBlock.getMultipart(world, nx, ny, nz)).map((part) => ({
                 partBlock: part.partBlock,
@@ -695,7 +650,6 @@ export default class BlockRenderer {
         return null;
     }
 
-    
     isPartFaceCoveredByPart(parts, partIndex, bbox, face, ownerBlock = null) {
         let minA, maxA, minU, maxU, minV, maxV;
         if (face.x !== 0) {
@@ -721,9 +675,6 @@ export default class BlockRenderer {
             }
 
             let otherBlock = parts[i].partBlock;
-            // Translucent parts do not hide what is behind them, but two parts of
-            // the same multipart class touching flush (door halves, etc.) can still
-            // cull their shared faces.
             if (otherBlock && !this.partOccludesNeighborFaces(otherBlock)
                 && (ownerBlock === null || otherBlock.constructor !== ownerBlock.constructor)) {
                 continue;
@@ -756,9 +707,6 @@ export default class BlockRenderer {
         return false;
     }
 
-    // Parts can be lightweight render helpers instead of Block instances, so only
-    // rely on the interface members they actually provide and fall back to safe
-    // defaults for the rest.
     partOccludesNeighborFaces(partBlock) {
         if (!partBlock) {
             return false;
@@ -851,8 +799,6 @@ export default class BlockRenderer {
         minV = 1 - minV;
         maxV = 1 - maxV;
 
-        // Only water gets the rippling and reflective shading. It also needs the
-        // rect of its own atlas tile so the ripple cannot leak into a neighbour.
         const isWater = block.liquidType !== 'lava';
         if (isWater) {
             this.tessellator.setWaterSurface(true);
@@ -947,7 +893,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getBlockDataAt(world, x, y, z) {
         if (!world) return 0;
         const chunk = world.getChunkAt(x >> 4, z >> 4);
@@ -963,9 +908,6 @@ export default class BlockRenderer {
             ? knownBlockData
             : this.getBlockDataAt(world, x, y, z);
 
-        // Light the face with the brightest of its own cell and the cell it
-        // faces; a wall next to a torch stores the torch's light on the air
-        // side, and that is what should keep it bright inside a sun shadow.
         this.tessellator.setBlockLight(Math.max(
             this.getBlockLightLevel(world, x, y, z),
             this.getBlockLightLevel(world, x + face.x, y + face.y, z + face.z)
@@ -1008,9 +950,6 @@ export default class BlockRenderer {
         const tileMinU = minU;
         const tileMinV = minV;
 
-        // A block may name the exact part of its tile a face draws. A joined
-        // chest needs that: its halves are wider than the block box, and the
-        // box-based mapping below would sample the transparent tile frame.
         const faceUV = typeof block.getFaceUV === 'function'
             ? block.getFaceUV(face, blockData, x, y, z, world)
             : null;
@@ -1119,8 +1058,6 @@ export default class BlockRenderer {
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
         if (tintExcludesColor) {
-            // The tint is applied in the shader to grayscale texels only, so
-            // keep it out of the vertex color that covers the whole face.
             red = 1.0;
             green = 1.0;
             blue = 1.0;
@@ -1160,8 +1097,6 @@ export default class BlockRenderer {
         const ao = ambientOcclusion
             ? {
                 face: face, x: x, y: y, z: z, bbox: boundingBox,
-                // Every corner of this face reads the same light cell, so ask
-                // once here instead of once per corner.
                 lightValues: this.getLightValues(world, x + face.x, y + face.y, z + face.z)
             }
             : null;
@@ -1304,7 +1239,6 @@ export default class BlockRenderer {
         this.tessellator.setTileWrap(null);
     }
 
-    
     setCornerBrightness(world, ao, x, y, z, red = 1, green = 1, blue = 1) {
         const face = ao.face;
         const bbox = ao.bbox;
@@ -1356,7 +1290,6 @@ export default class BlockRenderer {
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
     }
 
-    
     getAoCell(world, cellX, cellY, cellZ, ao) {
         const dx = cellX - ao.x;
         const dy = cellY - ao.y;
@@ -1395,13 +1328,11 @@ export default class BlockRenderer {
         return {light: this.getEffectiveLightLevel(world, cellX, cellY, cellZ), boxes: boxes};
     }
 
-    
     castsAmbientOcclusion(block) {
         const flag = block.canCastAmbientOcclusion;
         return typeof flag === 'function' ? flag.call(block) : flag !== false;
     }
 
-    
     getOccluderBoxes(block, world, cellX, cellY, cellZ) {
         if (block.multipart === true) {
             const parts = block.getMultipart(world, cellX, cellY, cellZ);
@@ -1423,7 +1354,6 @@ export default class BlockRenderer {
         return box === null ? [] : [box];
     }
 
-    
     isCellOccluding(cell, cellX, cellY, cellZ, vx, vy, vz) {
         const boxes = cell.boxes;
         if (boxes.length === 0) {
@@ -1468,8 +1398,6 @@ export default class BlockRenderer {
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
     }
 
-    // Block and sky light kept apart, which is what a shaderpack's lightmap
-    // coordinates need. The normal renderer only uses their combined value.
     getLightValues(world, x, y, z) {
         if (!world || typeof world.getSavedLightValue !== 'function') {
             return [15, 15];
@@ -1483,8 +1411,6 @@ export default class BlockRenderer {
         return [block, sky];
     }
 
-    // The id block.properties gives this block, which the pack reads as
-    // mc_Entity.x. Blocks the pack does not list get 0.
     getShaderBlockId(block, world, x, y, z) {
         const pack = this.worldRenderer?.shaderPackManager?.getActivePack?.();
         if (!pack || !block || typeof block.getTextureForFace !== 'function') {
@@ -1629,15 +1555,8 @@ export default class BlockRenderer {
         const data = world === null ? 2 : world.getBlockDataAt(x, y, z);
         const facing = data & 7;
 
-        // The model's axle lies along Z, so a tire facing north or south is
-        // already square to the block; an east or west one is turned a quarter
-        // turn so its axle points the way it was placed.
         const rotation = facing === 4 || facing === 5 ? Math.PI / 2 : 0;
 
-        // A tire that is being built as its own spinning mesh draws into the
-        // rotating tessellator, which carries the tire texture for it. The
-        // stand-alone mesh path bakes the tire into the region with the model
-        // tessellator, the same way the other custom models are drawn.
         const tessellator = this.buildingRotatingMesh ? this.tessellator : this.tireModelTessellator;
 
         this.renderCustomModel(
@@ -1663,6 +1582,22 @@ export default class BlockRenderer {
         this.renderCustomModel(
             tessellator,
             getTrafficLightModel(),
+            world, x, y, z, rotation
+        );
+    }
+
+    renderCamera(world, x, y, z) {
+        const data = world === null ? 0 : world.getBlockDataAt(x, y, z);
+        const direction = (data >> 1) & 3;
+
+        const rotation = direction === 1 ? Math.PI
+            : direction === 2 ? Math.PI / 2
+            : direction === 3 ? 0
+            : -Math.PI / 2;
+
+        this.renderCustomModel(
+            this.cameraModelTessellator,
+            getCameraModel(),
             world, x, y, z, rotation
         );
     }
@@ -1948,7 +1883,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getUnlitGUIMaterial(alphaTest = 0.1, tessellator = this.tessellator) {
         let material = Tessellator.applyTileWrap(tessellator.unlitMaterial.clone());
         material.transparent = true;
@@ -1958,7 +1892,6 @@ export default class BlockRenderer {
         return material;
     }
 
-    
     getSpriteItemTexture(textureName) {
         const atlas = this.worldRenderer.textureAtlas;
         if (!atlas || !atlas.isLoaded() || !atlas.canvas) {
@@ -1987,7 +1920,6 @@ export default class BlockRenderer {
         return texture;
     }
 
-    
     getHeldItemTextureName(block, holder = null) {
         return block.getTextureForFace(EnumBlockFace.NORTH, undefined, 0, 0, 0, this.worldRenderer.minecraft.world, holder);
     }
@@ -2022,12 +1954,10 @@ export default class BlockRenderer {
         return createSpriteItemMesh(texture);
     }
 
-    
     createGeneratedItemMesh(block, brightness, firstPerson = false) {
         return this.createHeldItemSprite(block);
     }
 
-    
     createTridentItemModel() {
         return null;
     }

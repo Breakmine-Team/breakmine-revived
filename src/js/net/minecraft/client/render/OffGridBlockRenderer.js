@@ -13,7 +13,6 @@ export default class OffGridBlockRenderer {
         this.group.matrixAutoUpdate = false;
     }
 
-    
     getBlockAt(blockX, blockY, blockZ) {
         const world = this.getWorld();
         if (!world) return 0;
@@ -23,7 +22,6 @@ export default class OffGridBlockRenderer {
         return world.getBlockAt(blockX, blockY, blockZ) || 0;
     }
 
-    
     getBlockDataAt(blockX, blockY, blockZ) {
         const world = this.getWorld();
         if (!world) return 0;
@@ -33,7 +31,6 @@ export default class OffGridBlockRenderer {
         return world.getBlockDataAt(blockX, blockY, blockZ) || 0;
     }
 
-    
     render(blockX, blockY, blockZ, renderX, renderY, renderZ, blockOverride = null) {
         let block = this.resolveBlock(blockOverride);
         let sourceData = 0;
@@ -50,7 +47,6 @@ export default class OffGridBlockRenderer {
         return mesh ? { block, mesh } : null;
     }
 
-    
     renderBlock(block, renderX, renderY, renderZ, sourceData = 0) {
         block = this.resolveBlock(block);
         if (!block) return null;
@@ -58,7 +54,6 @@ export default class OffGridBlockRenderer {
         return mesh ? { block, mesh } : null;
     }
 
-    
     clear() {
         for (const child of [...this.group.children]) {
             this.group.remove(child);
@@ -77,9 +72,6 @@ export default class OffGridBlockRenderer {
         return (this.minecraft && this.minecraft.world) || this.world || null;
     }
 
-    // A ghost drawn from a chunk the world is no longer showing must not be
-    // rendered. Each mesh was placed at the origin of the 16-block chunk its
-    // source block lives in, so that origin names the chunk to ask about.
     updateVisibility(world) {
         const provider = world && typeof world.getChunkProvider === "function"
             ? world.getChunkProvider()
@@ -101,7 +93,6 @@ export default class OffGridBlockRenderer {
         }
     }
 
-    
     resolveBlock(blockOrId) {
         if (!blockOrId) return null;
         if (typeof blockOrId === 'object') return blockOrId;

@@ -15,12 +15,9 @@ const log = Logger;
 
 const MODULE_DIR = path.moduleDir();
 
-
-
 const ENV = (typeof process !== 'undefined' && process.env) || {};
 const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
-// SAVE_DIR sets the folder: absolute, or relative to the project root.
-// DATA_DIR is accepted as the old name.
+
 const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
 const PROJECT_ROOT = SAVE_DIR
     ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
@@ -30,9 +27,6 @@ const DEFAULT_WORLD_DIR = PROJECT_ROOT;
 const DEFAULT_WORLD_FILE = path.join(PROJECT_ROOT, 'world_data.bin');
 const CURRENT_WORLD_FILE = path.join(PROJECT_ROOT, 'current_world.txt');
 
-
-
-
 const WORLD_MAGIC = 'BMW3';
 const WORLD_VERSION = 3;
 
@@ -41,8 +35,6 @@ const blockInventories = new Map();
 let currentWorldName = 'main';
 let worldTime = 0; 
 
-
-
 const NETHER_DIMENSION = 1;
 const netherChunks = new SubChunkStore('hellish');
 let netherTime = 6000;
@@ -50,9 +42,6 @@ let netherTime = 6000;
 const BOB_DIMENSION = 2;
 const bobChunks = new SubChunkStore('bob');
 let bobTime = 6000;
-
-
-
 
 let activeDimension = 0;
 
@@ -75,10 +64,6 @@ function getDimensionStore(dimension = 0) {
     if (dimension === BOB_DIMENSION) return bobChunks;
     return subChunks;
 }
-
-
-
-
 
 const worldLoadHooks = [];
 const worldSaveHooks = [];
@@ -112,13 +97,9 @@ function runWorldSaveHooks(worldName, worldDir) {
     }
 }
 
-
 if (!fs.existsSync(WORLDS_DIR)) {
     fs.mkdirSync(WORLDS_DIR, { recursive: true });
 }
-
-
-
 
 function getWorldDir(worldName) {
     if (worldName === 'main') {
@@ -171,17 +152,6 @@ function migrateOldWorld(worldName) {
     }
     return false;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 function readLayout(data, hasWorldTime) {
     let offset = hasWorldTime ? 8 : 0;
@@ -307,10 +277,6 @@ function loadLegacyWorld(data) {
     readInventories(data, offset);
 }
 
-
-
-
-
 function loadV3World(data) {
     let offset = 0;
     const magic = data.toString('ascii', offset, offset + 4);
@@ -364,12 +330,7 @@ function loadV3World(data) {
 
 const NETHER_SAVE_MAGIC = 'BMWN';
 
-
-
 const NETHER_SAVE_VERSION = 2;
-
-
-
 
 function saveDimensionFile(store, file, time) {
     const sections = store.serializeSections();
@@ -439,8 +400,6 @@ function initWorld(worldName = 'main') {
         fs.mkdirSync(worldDir, { recursive: true });
     }
 
-    // Ragdoll and contraption poses live beside the world data rather than in
-    // the binary world file, so the format did not have to change.
     loadRagdolls(worldDir);
     loadContraptions(worldDir);
     loadPaintTints(worldDir);
@@ -590,9 +549,6 @@ function addWorldChange(x, y, z, blockId, metadata = 0, dimension = activeDimens
     const clampedX = Math.max(-2147483648, Math.min(2147483647, x));
     const clampedZ = Math.max(-2147483648, Math.min(2147483647, z));
     const blockState = (blockId << 4) | (metadata & 0xF);
-    // Paint belongs to the block that was there, so a different block in the
-    // cell goes back to its own colors. A block that only changes its state
-    // keeps the paint, the same way the client keeps it.
     if (hasPaintTints()
         && (blockId === 0 || blockId !== getBlockAt(clampedX, clampedY, clampedZ, dimension))) {
         clearPaintTint(clampedX, clampedY, clampedZ, dimension);
@@ -696,8 +652,6 @@ function deleteBlockInventory(key) {
     blockInventories.delete(key);
 }
 
-
-
 const HELLISH_TIME = 6000;
 
 function tickWorldTime() {
@@ -715,12 +669,9 @@ function generateFlatChunkColumn(chunkX, chunkZ, dimension = activeDimension) {
     return worldGen.generateChunkColumn(chunkX, chunkZ, getDimensionStore(dimension), getDimensionType(dimension));
 }
 
-
 function getWorldType() {
     return worldGen.getWorldType();
 }
-
-
 
 function getSpawnPosition(dimension = 0) {
     return worldGen.getSpawnPosition(getDimensionType(dimension));

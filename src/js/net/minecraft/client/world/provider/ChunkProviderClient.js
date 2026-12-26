@@ -9,8 +9,6 @@ const SECTION_VOLUME = 16 * 16 * 16;
 
 export default class ChunkProviderClient extends ChunkProvider {
 
-    // Generation is expensive, so a few jobs are kept in flight at a time and
-    // worked outwards from the player.
     static MAX_GENERATION_JOBS = 4;
 
     constructor(world) {
@@ -24,8 +22,6 @@ export default class ChunkProviderClient extends ChunkProvider {
         this.pendingBlockChanges = new Map();
         this.terrain = null;
         this.terrainWorker = null;
-        // Chunks the server sent itself (they hold block changes), which this
-        // client must not overwrite with locally generated terrain.
         this.serverChunks = new Set();
         this.nextJobId = 1;
         this.blockTableSignature = null;
@@ -57,12 +53,7 @@ export default class ChunkProviderClient extends ChunkProvider {
         return this.terrain !== null;
     }
 
-    // Called for the "terrain" message: remember how chunks are generated.
-    // Flat worlds share one payload; seeded worlds generate per column in a
-    // worker.
     setTerrain(descriptor) {
-        // Switching to a different descriptor (a /server switch) would otherwise
-        // keep the previous world's locally generated columns around.
         if (this.terrain !== null && this.terrain.generated !== undefined) {
             for (const key of Array.from(this.terrain.generated)) {
                 this.unloadChunk((key << 16) >> 16, key >> 16);
@@ -114,7 +105,6 @@ export default class ChunkProviderClient extends ChunkProvider {
         this.terrain = null;
     }
 
-    // Generates any missing terrain chunks around a world position.
     updateTerrainChunks(x, z) {
         const terrain = this.terrain;
         if (terrain === null) {
@@ -182,7 +172,16 @@ export default class ChunkProviderClient extends ChunkProvider {
 
     onTerrainWorkerMessage(message) {
         const terrain = this.terrain;
-        if (terrain === null || message === null || message === undefined || message.type !== "generated") {
+        if (terrain === null || message === null || message === undefined) {
+            return;
+        }
+        if (message.type === "error") {
+            if (terrain.pending !== undefined && typeof message.x === "number" && typeof message.z === "number") {
+                terrain.pending.delete(message.x + (message.z << 16));
+            }
+            return;
+        }
+        if (message.type !== "generated") {
             return;
         }
 
@@ -198,8 +197,6 @@ export default class ChunkProviderClient extends ChunkProvider {
         this.fillChunkFromPacket(message.x, message.z, new Uint8Array(message.data), message.mask, true);
     }
 
-    // Locally generated chunks are dropped when the player walks away; chunks
-    // the server sent are unloaded by its own unload messages.
     unloadDistantTerrainChunks(centerX, centerZ, keepDistance) {
         for (const key of Array.from(this.terrain.generated)) {
             const chunkX = (key << 16) >> 16;
@@ -236,12 +233,9 @@ export default class ChunkProviderClient extends ChunkProvider {
         return chunk;
     }
 
-    
     fillChunkFromPacket(x, z, data, mask, fromTerrain = false) {
         const key = x + (z << 16);
         if (!fromTerrain) {
-            // The server's chunk holds block changes, so it wins over terrain
-            // this client would have generated for the same column.
             this.serverChunks.add(key);
             if (this.terrain !== null && this.terrain.pending !== undefined) {
                 this.terrain.pending.delete(key);

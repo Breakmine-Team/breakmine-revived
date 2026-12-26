@@ -16,7 +16,6 @@ export default class BlockGlass extends Block {
     getTextureForFace(face, data, x, y, z, world) {
         if (!this.isBoarded) {return 'glass';}
 
-        // add more?
         const variants = [
             'window_planks',
             'window_planks_2',

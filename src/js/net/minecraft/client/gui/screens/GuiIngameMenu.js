@@ -27,10 +27,6 @@ export default class GuiIngameMenu extends GuiScreen {
             this.minecraft.displayScreen(new GuiAccount(this));
         }));
 
-        //this.buttonList.push(new GuiButton(this.minecraft, "Expirments", this.width / 2 + 2, y + 24 * 2, 98, 20, () => {
-        //    this.minecraft.displayScreen(new GuiOptions(this));
-        //}).setEnabled(false).setTooltip("Coming soon!"));
-
         const modButtons = this.minecraft.modLoader?.getGuiButtons('pause-menu', this) || [];
         for (const button of modButtons) {
             button.x = this.width / 2 + 2;

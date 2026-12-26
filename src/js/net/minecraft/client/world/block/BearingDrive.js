@@ -19,7 +19,6 @@ export default class BearingDrive {
 
     static fields = new WeakMap();
 
-    
     static getField(world, x, y, z) {
         let fields = BearingDrive.fields.get(world);
         if (!fields) {
@@ -57,7 +56,6 @@ export default class BearingDrive {
         field.dispose();
     }
 
-    
     static VERTICAL = Object.freeze({
         normal: Object.freeze({x: 0, y: 1, z: 0}),
         axis: "y",
@@ -65,7 +63,6 @@ export default class BearingDrive {
         sign: 1
     });
 
-    
     static stepFor(rpm, direction) {
         const rate = Number(rpm);
         if (!Number.isFinite(rate) || rate === 0) {
@@ -84,7 +81,6 @@ export default class BearingDrive {
         return groups ? groups.get(BearingDrive.keyOf(x, y, z)) || null : null;
     }
 
-    
     static attachmentOf(block, data) {
         if (block && typeof block.getBearingAttachment === "function") {
             const attachment = block.getBearingAttachment(data);
@@ -107,7 +103,6 @@ export default class BearingDrive {
             group.normal.z === attachment.normal.z;
     }
 
-    
     static stillCarried(group) {
         if (!group || !group.field || !group.live || group.live.size === 0) {
             return false;
@@ -122,7 +117,6 @@ export default class BearingDrive {
         return false;
     }
 
-    
     static register(world, x, y, z) {
         if (!world || typeof world.getBlockAt !== "function") {
             return;
@@ -147,7 +141,6 @@ export default class BearingDrive {
         }
     }
 
-    
     static tickWorld(world) {
         const bearings = world ? BearingDrive.bearings.get(world) : null;
         if (!bearings || bearings.size === 0) {
@@ -201,7 +194,6 @@ export default class BearingDrive {
         }
     }
 
-    
     static collect(world, x, y, z, attachment = BearingDrive.VERTICAL) {
         const cells = [];
         if (!world || typeof world.getBlockAt !== "function") {
@@ -228,9 +220,6 @@ export default class BearingDrive {
                 continue;
             }
 
-            // A tire is a shaft part so it can be powered, but it is also a part
-            // of a machine like any other block: a bearing still picks it up and
-            // turns the wheel with the hull it is bolted to.
             const machine = (block.isShaftPart === true && block.isTire !== true)
                 || block.isMechanicalBearing === true;
             if (!machine && cells.length < BearingDrive.MAX_CELLS) {
@@ -263,7 +252,6 @@ export default class BearingDrive {
         return cells;
     }
 
-    
     static attach(world, x, y, z, attachment = BearingDrive.VERTICAL) {
         if (!world || BearingDrive.getGroup(world, x, y, z) !== null) {
             return null;
@@ -271,8 +259,6 @@ export default class BearingDrive {
 
         const cells = BearingDrive.collect(world, x, y, z, attachment);
         if (cells.length === 0) {
-            // A powered bearing with nothing on it retries every tick; don't
-            // build and throw away a whole field (and scene node) each time.
             BearingDrive.dropField(world, x, y, z);
             return null;
         }
@@ -324,7 +310,6 @@ export default class BearingDrive {
                 group.live.delete(cellKey);
             }
 
-            
             if (!fromNetwork) {
                 sendBearingCell(world.minecraft || null, x, y, z, ex, ey, ez, typeId, data || 0);
             }
@@ -342,7 +327,6 @@ export default class BearingDrive {
         return group;
     }
 
-    
     static syncPose(world, group, x, y, z) {
         if (!world || !group || !group.field) {
             return;
@@ -352,7 +336,6 @@ export default class BearingDrive {
         sendBearingPose(world.minecraft || null, x, y, z, group.axisIndex, angle, group.pivot);
     }
 
-    
     static spin(world, x, y, z, rpm, direction) {
         const group = BearingDrive.getGroup(world, x, y, z);
         const field = group === null ? null : group.field;
@@ -367,7 +350,6 @@ export default class BearingDrive {
         return true;
     }
 
-    
     static release(world, x, y, z) {
         const groups = world ? BearingDrive.groups.get(world) : null;
         if (!groups) {

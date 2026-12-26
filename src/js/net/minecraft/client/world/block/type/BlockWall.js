@@ -4,17 +4,6 @@ import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 
 const PIXEL = 1 / 16;
 
-/**
- * A wall: a full height centre post with slightly lower arms that reach into
- * solid neighbours and other walls. The arms are computed from the world each
- * time the block is rendered, so they follow blocks being placed or broken
- * around it without storing anything in block data.
- *
- * The post is left out when a wall runs straight through, so the run reads as
- * one continuous beam instead of a row of columns. Ends, junctions and corners
- * keep it. Arms always reach the middle of the cell, so they stay connected when
- * the post is not drawn.
- */
 export default class BlockWall extends Block {
 
     constructor(id, textureSlotId, textureName, displayName, sound = null, options = {}) {
@@ -22,7 +11,6 @@ export default class BlockWall extends Block {
         this.textureName = textureName;
         this.description = displayName;
         this.hardness = options.hardness ?? 1.8;
-        // null means "no preferred tool" (wool), so only undefined falls back.
         this.tool = options.tool !== undefined ? options.tool : 'pickaxe';
         if (sound) {
             this.sound = sound;
@@ -71,8 +59,6 @@ export default class BlockWall extends Block {
         return new BoundingBox(low, 0, 0, high, top, middle);
     }
 
-    // True when the two connections are opposite each other (north/south or
-    // east/west), i.e. the wall passes straight through the cell.
     static isStraightThrough(connections) {
         if (connections.length !== 2) {
             return false;
@@ -97,8 +83,6 @@ export default class BlockWall extends Block {
             {dx: -1, dz: 0}, {dx: 1, dz: 0}
         ];
 
-        // No world means an inventory or dropped item icon: draw the post and
-        // every arm so it reads as a wall instead of a bare post.
         if (world === null) {
             const parts = [["block", this.id, BlockWall.getPostBox()]];
             for (const {dx, dz} of neighbours) {

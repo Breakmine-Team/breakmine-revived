@@ -11,6 +11,7 @@ import CowEntity from "../entity/CowEntity.js";
 import ChickenEntity from "../entity/ChickenEntity.js";
 import { canAcceptAnimalSpawn } from "../world/AnimalPopulation.js";
 import RagdollEntity from "../entity/RagdollEntity.js";
+import PlayerRenderer from "../render/entity/entity/PlayerRenderer.js";
 import ContraptionEntity from "../entity/ContraptionEntity.js";
 import MinecartEntity from "../entity/MinecartEntity.js";
 import JsonMultiplayer from "./JsonMultiplayer.js";
@@ -132,10 +133,6 @@ export default class NetworkManager {
     _onOpen() {
         this.connected = true;
 
-        // Announce that this client can generate flat/normal terrain itself.
-        // The server only acts on it after login, so sending it first is enough.
-        // A proxied connection speaks the proxy's framing, so it keeps receiving
-        // chunks as usual.
         if (!this.useProxy) {
             this.sendJson({ type: 'clientCapabilities', clientWorldGen: true });
         }
@@ -290,17 +287,15 @@ export default class NetworkManager {
                     });
                 }
             } else if (payload.type === 'terrain') {
-                // The server lets this client generate the world; build terrain
-                // locally from the descriptor instead of waiting for chunks.
                 const descriptor = parseTerrainDescriptor(payload);
                 if (descriptor !== null) {
                     queueTerrain(this.minecraft ? this.minecraft.world : null, descriptor);
                 }
+            } else if (payload.type === 'slim:state') {
+                PlayerRenderer.setSlimState(payload.username, payload.slim === true);
             } else if (payload.type === 'cape:state') {
                 this.minecraft?.capeManager?.handleState(payload.username, payload.cape);
             } else if (payload.type === 'seat:state') {
-                // Another client owns that player's seat, so all this client does
-                // is draw them sitting where their report says.
                 const entity = this.minecraft?.world?.getEntityById?.(payload.eid);
                 if (entity && entity !== this.minecraft.player
                     && typeof entity.applyRemoteSeat === 'function') {
@@ -318,8 +313,6 @@ export default class NetworkManager {
                 const world = this.minecraft?.world;
                 const previousType = world ? world.worldType : null;
                 if (world) {
-                    // Paint is stored per dimension, so the meshes that are about
-                    // to be rebuilt read the colors of the dimension entered.
                     world.dimension = payload.dimension ?? 0;
                     world.clearChunks();
 
@@ -349,7 +342,6 @@ export default class NetworkManager {
                     this.pendingPlayerState = payload;
                 }
             } else if (payload.type === 'respawn') {
-                // Leave the death camera and limp body before respawning.
                 this.minecraft?.endPlayerRagdoll?.();
                 const player = this.minecraft?.player;
                 if (player) {
@@ -444,8 +436,13 @@ export default class NetworkManager {
                 const entity = this.minecraft.world.getEntityById(payload.eid);
                 if (entity && entity.renderer) {
                     entity.renderer.hurtTimestamp = performance.now();
-                    if (payload.damage) {
-                        entity.damageEntity(payload.damage, payload.attacker, true, payload.fromX, payload.fromZ);
+                    const damage = Number(payload.damage);
+                    if (Number.isFinite(damage) && damage > 0) {
+                        if (typeof entity.damageEntity === 'function') {
+                            entity.damageEntity(damage, payload.attacker, true, payload.fromX, payload.fromZ);
+                        } else if (typeof entity.damageEntitySimple === 'function') {
+                            entity.damageEntitySimple(damage, true);
+                        }
                     }
                     if (typeof entity.applyKnockback === 'function' && payload.fromX !== undefined && payload.fromZ !== undefined) {
                         entity.applyKnockback(payload.fromX, payload.fromZ, payload.knockback ?? 0.4);
@@ -478,9 +475,6 @@ export default class NetworkManager {
                     entity = new ChickenEntity(this.minecraft, world, -2, x, y, z);
                 }
                 if (entity !== null) {
-                    // Natural herds are the server's decision, but a client that
-                    // already holds a full one (restored from entities.bin, or
-                    // bred with eggs) declines the extra body.
                     if (payload.natural === true
                         && (entityType === 'Cow' || entityType === 'cow'
                             || entityType === 'Pig' || entityType === 'pig'
@@ -499,8 +493,6 @@ export default class NetworkManager {
         }
     }
 
-    // Minecarts are simulated by the client that made them and reported ten
-    // times a second, so every other client keeps a drawn-only copy.
     _handleCartMessage(payload) {
         const world = this.minecraft?.world;
         if (!world || !Array.isArray(world.entities)) {
@@ -525,7 +517,6 @@ export default class NetworkManager {
                 return;
             }
 
-            // Free anyone riding it here, then take it out of the world.
             cart.isDead = true;
             if (typeof cart.ejectPassenger === "function") {
                 cart.ejectPassenger();
@@ -553,8 +544,6 @@ export default class NetworkManager {
             return;
         }
 
-        // A cart belongs to the world its owner is in. Hearing about one from
-        // another dimension just clears any stale copy left here.
         const cartDimension = Number(payload.dimension);
         if (Number.isFinite(cartDimension) && cartDimension !== (world.dimension ?? 0)) {
             dropLocalCopy();
@@ -579,8 +568,6 @@ export default class NetworkManager {
         cart.applySyncState(payload);
     }
 
-    // Ragdolls are simulated by exactly one client, which reports the pose five
-    // times a second. Every other client replays that snapshot.
     _handleRagdollMessage(payload) {
         const world = this.minecraft?.world;
         if (!world || !Array.isArray(world.entities)) {
@@ -619,8 +606,6 @@ export default class NetworkManager {
 
             ragdoll.ownerEid = payload.owner === null ? null : payload.owner;
 
-            // The server moved the simulation to or away from this client, so
-            // either start running the physics here or go back to replaying.
             if (mine) {
                 ragdoll.adoptLocalSimulation();
             } else {
@@ -638,28 +623,33 @@ export default class NetworkManager {
             ragdoll.ownerEid = typeof payload.owner === 'number' ? payload.owner : null;
             world.addEntity(ragdoll);
 
-            // A restored ragdoll can already be assigned to this client; it
-            // keeps its saved pose and stays frozen until something touches it.
             if (mine) {
                 ragdoll.adoptLocalSimulation();
             }
             return;
         }
 
-        ragdoll.ownerEid = typeof payload.owner === 'number' ? payload.owner : ragdoll.ownerEid;
+        const owner = typeof payload.owner === 'number' ? payload.owner : null;
+        if (owner !== null) {
+            ragdoll.ownerEid = owner;
+        }
 
-        // The sender's own copy comes back through the server; its local
-        // simulation is always the authority, so ignore the echo.
-        if (!ragdoll.remote) {
+        if (ragdoll.remote) {
+            if (mine) {
+                ragdoll.applyRemoteState(payload, true);
+                ragdoll.adoptLocalSimulation();
+            } else {
+                ragdoll.applyRemoteState(payload);
+            }
             return;
         }
 
-        ragdoll.applyRemoteState(payload);
+        if (!mine && owner !== null) {
+            ragdoll.releaseToReplay();
+            ragdoll.applyRemoteState(payload);
+        }
     }
 
-    // Contraptions are simulated by one client, which reports their cells and
-    // pose. Everything else replays that report, so every client sees the same
-    // body and a saved world brings it back.
     _handleContraptionMessage(payload) {
         const world = this.minecraft?.world;
         if (!world || !Array.isArray(world.entities)) {
@@ -686,9 +676,6 @@ export default class NetworkManager {
             return;
         }
 
-        // Only the client that simulates the body can move it. Keys from a
-        // player at the helm on another client arrive here and are applied to
-        // the local body, which then reports the new pose as usual.
         if (payload.type === 'contraption:control') {
             if (existing !== null && !existing.remote) {
                 existing.applyRemoteControl(payload);
@@ -696,8 +683,6 @@ export default class NetworkManager {
             return;
         }
 
-        // A cell edit changes only the blocks, never who simulates the body, so
-        // it is applied straight to the hull and leaves its pose alone.
         if (payload.type === 'contraption:cell') {
             if (existing !== null) {
                 existing.applyCellEdits(payload.add, payload.remove);
@@ -705,19 +690,11 @@ export default class NetworkManager {
             return;
         }
 
-        // The server names the client that simulates the body, so exactly one
-        // client runs the physics and everybody else replays its reports.
-        // Deciding that per client (the old way, from whether the body came out
-        // of a save) let several clients simulate the same boat, and each of
-        // them then ignored the others' reports: the boat stood still on every
-        // screen but the driver's.
         const localEid = this.minecraft?.serverEntityId;
         const mine = typeof localEid === 'number'
             && typeof payload.owner === 'number'
             && payload.owner === localEid;
 
-        // A moving body sends pose only reports between full ones; they move the
-        // replay and carry anyone standing on it.
         if (payload.type === 'contraption:pose') {
             if (existing !== null && existing.remote) {
                 existing.applyRemoteState(payload);
@@ -725,39 +702,27 @@ export default class NetworkManager {
             return;
         }
 
-        // The client that simulates the body gets its own report echoed back;
-        // its local copy is the authority. A block another player placed can
-        // still arrive inside that report before its cell edit does, so those
-        // cells are applied to the hull instead of rebuilding it.
         if (existing !== null && !existing.remote) {
             if (mine) {
                 this._applyReportedCells(existing, payload);
                 return;
             }
 
-            // The simulation moved to another client. This copy would keep
-            // running its own physics next to theirs, so drop it and follow the
-            // report instead.
             world.removeEntityById(existing.id);
             existing = null;
         }
 
         if (existing !== null) {
             if (!mine) {
-                // A replay follows the reported shape and pose in place, so the
-                // hull (and whoever stands on it) never blinks out and back.
                 this._applyReportedCells(existing, payload);
                 existing.applyRemoteState(payload);
                 return;
             }
 
-            // Ownership moved to this client: the body has to start simulating
-            // here, so it is built again as a local body instead of a replay.
             world.removeEntityById(existing.id);
             existing = null;
         }
 
-        // A body this client has not seen yet.
         const contraption = ContraptionEntity.fromNetworkState(
             this.minecraft, world, payload, !mine
         );
@@ -768,8 +733,6 @@ export default class NetworkManager {
         world.addEntity(contraption);
     }
 
-    // The blocks a full report carries that this hull does not have yet (or has
-    // in another state), written into it without reporting them back.
     _applyReportedCells(existing, payload) {
         if (!Array.isArray(existing.cells) || !Array.isArray(payload.cells)) {
             return;
@@ -933,7 +896,6 @@ export default class NetworkManager {
         console.error("[Network] Error: " + event.data);
     }
 
-    /** Human readable reason for a closed connection, for the disconnect screen. */
     _disconnectReason(event) {
         const reason = event && typeof event.reason === 'string' ? event.reason.trim() : '';
         if (reason.length > 0) {
@@ -955,9 +917,6 @@ export default class NetworkManager {
 
         this.connected = false;
 
-        // Also report closes that happen before login finishes (a failed
-        // tunnel join, a refused server, a dead proxy). Without this the
-        // player was left staring at "Connecting to server..." forever.
         if (!this.closedIntentionally) {
             this.networkHandler?.onDisconnect?.(reason, wasConnected);
         }

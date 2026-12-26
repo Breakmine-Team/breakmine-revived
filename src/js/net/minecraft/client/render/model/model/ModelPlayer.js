@@ -4,11 +4,8 @@ import ModelBase from "../ModelBase.js";
 
 export default class ModelPlayer extends ModelBase {
 
-    // How far the body drops for the sitting pose, so the hips meet the seat the
-    // player is on. Anything hung above the model (a nametag) uses it too.
     static SEATED_LIFT = 0.55;
 
-    
     constructor(slim = false) {
         super();
 
@@ -21,7 +18,6 @@ export default class ModelPlayer extends ModelBase {
 
         let width = 64;
         let height = 32;
-
 
         this.slim = null;
 
@@ -52,15 +48,11 @@ export default class ModelPlayer extends ModelBase {
             .addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true);
     }
 
-    
     setSlim(slim) {
         slim = Boolean(slim);
         if (slim === this.slim) return this;
         this.slim = slim;
 
-        // Slim skins store three pixel wide arms, so each box loses one column on
-        // the side facing away from the shoulder: the arms stay attached to the
-        // body and only their outer silhouette gets thinner.
         const armWidth = slim ? 3 : 4;
 
         this.leftArm.cubes = [];
@@ -178,10 +170,6 @@ export default class ModelPlayer extends ModelBase {
         }
 
         if (this.isSitting) {
-            // Sitting: both thighs swing forward a quarter turn and splay a
-            // little, and the arms come forward to rest on the knees. The whole
-            // body also drops, so the hips meet the seat the player is on
-            // instead of hanging above it with the legs stuck out.
             this.rightLeg.rotateAngleX = -Math.PI / 2;
             this.leftLeg.rotateAngleX = -Math.PI / 2;
             this.rightLeg.rotateAngleY = 0.15;
@@ -197,7 +185,6 @@ export default class ModelPlayer extends ModelBase {
         }
 
         if (this.isSleeping) {
-            // Lying flat on a bed with the limbs straight.
             this.rightLeg.rotateAngleX = 0.0;
             this.leftLeg.rotateAngleX = 0.0;
             this.rightLeg.rotateAngleY = 0.0;

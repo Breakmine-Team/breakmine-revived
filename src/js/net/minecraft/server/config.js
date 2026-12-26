@@ -3,22 +3,16 @@ import path from '../util/path.js';
 
 const MODULE_DIR = path.moduleDir();
 
-
-
 const ENV = (typeof process !== 'undefined' && process.env) || {};
-// Where the server's code lives, which is also where the image ships the
-// default serverconfig.conf.
+
 const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
-// SAVE_DIR sets the folder: absolute, or relative to the project root.
-// DATA_DIR is accepted as the old name.
+
 const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
 const PROJECT_ROOT = SAVE_DIR
     ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
     : APP_ROOT;
 const WORLDS_DIR = path.join(PROJECT_ROOT, 'worlds');
 
-// The main server's config is read from the save folder first so edits survive
-// a redeploy, falling back to the copy baked into the image when there is none.
 const VOLUME_CONFIG = path.join(PROJECT_ROOT, 'serverconfig.conf');
 
 const defaults = {
@@ -36,8 +30,6 @@ const defaults = {
     serverMods: true,
     serverModsDir: 'servermods',
     worldType: 'flat',
-    // Let joining clients build flat/normal terrain from the world seed instead
-    // of streaming every chunk from here.
     clientWorldGen: true,
     seed: 0,
     allowTNT: true,
@@ -50,7 +42,6 @@ function isEnvEnabled(name) {
     return typeof value === 'string'
         && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
 }
-
 
 function parseNameList(value) {
     if (typeof value !== 'string') {
@@ -163,18 +154,12 @@ function loadConfig(serverName = 'main') {
 
     config.worldType = normalizeWorldType(config.worldType);
 
-    // The multiserver supervisor pins each child to the port it worked out for
-    // it, so this wins over whatever the server's own config file says.
     if (requestedPort !== null) {
         config.port = requestedPort;
     }
 
     return applyEnvOverrides(config);
 }
-
-
-
-
 
 function getRequestedServer() {
     if (typeof process === 'undefined' || !Array.isArray(process.argv)) {
@@ -187,7 +172,6 @@ function getRequestedServer() {
     return null;
 }
 
-// node server.js --server second --port 6009
 function getRequestedPort() {
     if (typeof process === 'undefined' || !Array.isArray(process.argv)) {
         return null;
@@ -203,13 +187,7 @@ function getRequestedPort() {
 const requestedServer = getRequestedServer();
 const requestedPort = getRequestedPort();
 
-
-
 const config = loadConfig(requestedServer || 'main');
-
-
-
-
 
 function reloadConfig(serverName) {
     const target = sanitizeServerName(serverName);
@@ -229,8 +207,6 @@ function reloadConfig(serverName) {
 
     cachedIcon = null;
 }
-
-
 
 function listServers() {
     if (Array.isArray(config.servers) && config.servers.length > 0) {
@@ -261,10 +237,8 @@ config.requestedServer = requestedServer;
 config.requestedPort = requestedPort;
 config.listServers = listServers;
 config.getServerDir = getServerDir;
-// Used by the multiserver supervisor to read every server's port without
-// touching the config this process is running on.
-config.loadConfig = loadConfig;
 
+config.loadConfig = loadConfig;
 
 let cachedIcon = null;
 const MAX_ICON_SIZE = 64 * 1024; 

@@ -188,9 +188,6 @@ export default class SignTextRenderer {
         backMesh.visible = true;
     }
 
-    // A short label drawn flat on one face of a block, such as the radio's
-    // display. The block decides the text and colour, and the facing metadata
-    // picks the face it sits on.
     updateBlockLabel(world, x, y, z) {
         const key = `${x},${y},${z}`;
         const block = world ? BlockRegistry.get(world.getBlockAt(x, y, z)) : null;
@@ -233,15 +230,10 @@ export default class SignTextRenderer {
             facing = 2;
         }
 
-        // Slightly proud of the face so the label does not z-fight the block.
-        // The radio's display sits in the upper half of its front texture;
-        // labels may override this layout, for example a sticky note whose
-        // surface is one pixel inside the cell.
         const offset = label.offset ?? 0.006;
         const surface = label.surface ?? 0;
         const centerY = label.centerY ?? y + 0.6875;
 
-        // Shrink long labels so they stay inside the display panel.
         const worldScale = Math.min(
             label.scale ?? 0.018,
             (label.fitWidth ?? 0.86) / texture.image.width,
@@ -287,9 +279,6 @@ export default class SignTextRenderer {
         }
     }
 
-    // Signs and labels are scene meshes that outlive their chunk. Show one
-    // only while the chunk under it is loaded and in view, or the text keeps
-    // floating in the air after the chunk goes away.
     isChunkLoadedAt(world, x, z) {
         if (!world) return false;
         const chunkX = Math.floor(x) >> 4;

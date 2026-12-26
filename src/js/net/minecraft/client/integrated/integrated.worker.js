@@ -1,9 +1,4 @@
 
-
-
-
-
-
 import { Buffer } from '../../../../../../libraries/buffer.js';
 import { readLongBE } from '../../server/binary.js';
 import fs from '../fs/ServerFs.js';
@@ -17,8 +12,6 @@ import { setInjectedServerMods, clearInjectedServerMods } from '../../server/ser
 import path from '../../util/path.js';
 import Long from '../../../../../../libraries/long.js';
 import { serverNameForKey, parseServerConfig, gamemodeName } from './shared.js';
-
-
 
 const MODULE_DIR = path.moduleDir();
 const PROJECT_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
@@ -36,9 +29,6 @@ function post(message, transfer) {
         self.postMessage(message);
     }
 }
-
-
-
 
 function createServerSocket(socketId) {
     let readyState = 1;
@@ -215,8 +205,6 @@ function listServerWorlds() {
     return worlds;
 }
 
-
-
 function deleteServerWorld(worldKey) {
     const serverName = serverNameForKey(worldKey);
     const dir = serverWorld.getWorldDir(serverName);
@@ -239,8 +227,6 @@ function deleteServerWorld(worldKey) {
         }
     }
 }
-
-
 
 function migrateLegacySave(saveData, username) {
     const chunks = saveData.chunks || {};
@@ -294,8 +280,6 @@ function migrateLegacySave(saveData, username) {
         }
     }
 
-    // Ragdoll poses from a legacy save bench the server-side ragdoll store, so
-    // they are written next to the new world and handed to clients on request.
     if (Array.isArray(saveData.ragdolls)) {
         for (const state of saveData.ragdolls) {
             serverRagdolls.storeSavedState(state);

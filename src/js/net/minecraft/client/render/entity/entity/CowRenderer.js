@@ -17,8 +17,6 @@ export default class CowRenderer extends EntityRenderer {
         this.model.texture = this.texture;
         this.tessellator.bindTexture(this.texture);
 
-        // The base class detects a stale model and rebuilds the group; without
-        // this the model group stays empty and the cow is invisible.
         super.prepareModel(entity);
     }
 

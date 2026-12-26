@@ -35,7 +35,6 @@ export default class ContainerCreative extends Container {
             const item = Block.getById(stack.getType());
             return !!item && item.armorSlot === armorSlot;
         });
-        // Armor and offhand slots around the player preview on the survival tab.
         this.survivalSlots.push(armorSlot(36, 54, 6, 'helmet'));
         this.survivalSlots.push(armorSlot(37, 108, 6, 'chestplate'));
         this.survivalSlots.push(armorSlot(38, 54, 33, 'leggings'));
@@ -71,7 +70,6 @@ export default class ContainerCreative extends Container {
         this.scrollTo(0);
     }
 
-    
     updateSearch(query) {
         const needle = (query ?? "").trim().toLowerCase();
 
@@ -92,13 +90,11 @@ export default class ContainerCreative extends Container {
         this.scrollTo(0);
     }
 
-    
     showBookmarks() {
         this.itemList = Array.from(ContainerCreative.bookmarks).filter(id => Block.getById(id) !== null);
         this.scrollTo(0);
     }
 
-    
     toggleBookmark(typeId) {
         if (!typeId) return;
 
@@ -111,7 +107,6 @@ export default class ContainerCreative extends Container {
         this.bookmarksDirty = true;
     }
 
-    
     showSurvivalInventory(enabled) {
         this.slots = enabled ? this.survivalSlots : this.paletteSlots;
 
@@ -149,7 +144,6 @@ export default class ContainerCreative extends Container {
 
             let inventoryPlayer = player.inventory;
             
-            // If the cursor already holds an item, clear the cursor instead of picking up the clicked item
             if (!inventoryPlayer.itemInCursor.isEmpty()) {
                 inventoryPlayer.itemInCursor = new ItemStack(0, 0);
             } else {
@@ -207,7 +201,6 @@ export default class ContainerCreative extends Container {
         this.dirty = true;
     }
 
-    
     refreshInventoryDisplay() {
         this.itemList = [];
         this.initItems(0);

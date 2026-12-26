@@ -14,8 +14,6 @@ export default class ModelPig extends ModelBase {
             .setRotationPoint(0.0, 12.0, -6.0)
             .addBox(-4.0, -4.0, -8.0, 8, 8, 8);
 
-        // The snout is a second box on the head, with its own patch of the
-        // texture (vanilla ModelPig adds it at texOffs(16, 16)).
         this.snout = new ModelRenderer("snout", width, height)
             .setTextureOffset(16, 16)
             .setRotationPoint(0.0, 12.0, -6.0)
@@ -80,7 +78,6 @@ export default class ModelPig extends ModelBase {
         this.snout.rotateAngleY = this.head.rotateAngleY;
         this.snout.rotateAngleX = this.head.rotateAngleX;
 
-        // The body box is modelled upright; laying it over makes the barrel.
         this.body.rotateAngleX = Math.PI / 2;
 
         this.leg1.rotateAngleX = Math.cos(limbSwing * 0.6662) * 1.4 * limbSwingStrength;

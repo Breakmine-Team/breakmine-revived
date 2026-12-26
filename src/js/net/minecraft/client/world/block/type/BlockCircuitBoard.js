@@ -2,11 +2,8 @@ import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Block from "../Block.js";
 
-// As tall as the bluestone diode: a board laid flat on the floor.
 const PLATE_HEIGHT = 0.1875;
 
-// A flat board that data wires link up to on every side, so a wire run can be
-// routed through it. It carries no signal of its own.
 export default class BlockCircuitBoard extends Block {
 
     constructor(id, textureSlotId) {
@@ -40,7 +37,6 @@ export default class BlockCircuitBoard extends Block {
         return 'circuit_board';
     }
 
-    // Asked by a neighbouring data wire before it draws an arm this way.
     canConnect(world, x, y, z, targetFace) {
         const block = Block.getById(world.getBlockAt(x, y, z));
         return !!(block && block.isDataWire);

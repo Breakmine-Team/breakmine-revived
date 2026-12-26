@@ -2,10 +2,8 @@ import BlockEntity from "../BlockEntity.js";
 
 export default class BlockEntityRegistry {
 
-    
     static registry = new Map();
 
-    
     static register(blockEntityClass) {
         if (!blockEntityClass || !blockEntityClass.id) {
             throw new Error("BlockEntityRegistry.register: class missing static id");
@@ -29,7 +27,6 @@ export default class BlockEntityRegistry {
         return Array.from(BlockEntityRegistry.registry.keys());
     }
 
-    
     static createFromNBT(world, tag) {
         if (!tag) return null;
 
@@ -54,7 +51,6 @@ export default class BlockEntityRegistry {
         return cls.createFromNBT(world, x, y, z, tag);
     }
 
-    
     static createNew(id, world, x, y, z) {
         let cls = BlockEntityRegistry.get(id);
         if (!cls) return null;

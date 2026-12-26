@@ -77,7 +77,6 @@ class GuiCapeSlotContainer extends GuiWorldSlotContainer {
         this.slotX = parentGui.layout.sidebarX + 4;
         this.slotWidth = parentGui.layout.sidebarWidth - 16;
         this.top = parentGui.layout.top;
-        // Leave the bottom row of the sidebar free for the redeem controls.
         this.bottom = parentGui.height - 30;
         this.viewLeft = parentGui.layout.sidebarX;
         this.viewRight = parentGui.layout.sidebarX + parentGui.layout.sidebarWidth;
@@ -166,7 +165,7 @@ export default class GuiCapesScreen extends GuiScreen {
         const fieldWidth = Math.max(60, this.layout.sidebarWidth - 16 - buttonWidth - 4);
 
         this.fieldRedeem = new GuiTextField(this.layout.sidebarX, this.height - 26, fieldWidth, 20);
-        this.fieldRedeem.maxLength = 7;
+        this.fieldRedeem.maxLength = 32;
         this.fieldRedeem.enabled = enabled;
         this.buttonList.push(this.fieldRedeem);
 
@@ -178,7 +177,7 @@ export default class GuiCapesScreen extends GuiScreen {
             buttonWidth,
             20,
             () => this.handleRedeem()
-        ).setTooltip("Redeem a cape gift code (XXX-XXX)");
+        ).setTooltip("Redeem a cape code (ABC-123 or CAPE1)");
         this.redeemButton.enabled = enabled;
         this.buttonList.push(this.redeemButton);
     }
@@ -245,7 +244,6 @@ export default class GuiCapesScreen extends GuiScreen {
         this.capeSlotContainer.amountScrolled = Math.min(this.capeSlotContainer.getMaxScroll(), target);
     }
 
-    
     setSelectedWorld(index) {
         const entry = this.entries[index];
         if (!entry) return;
@@ -281,7 +279,7 @@ export default class GuiCapesScreen extends GuiScreen {
 
         const code = String(this.fieldRedeem?.getText?.() || "").trim();
         if (!code) {
-            this.status = "Enter a gift code like ABC-123.";
+            this.status = "Enter a cape code like ABC-123 or CAPE1.";
             return;
         }
 
@@ -308,7 +306,7 @@ export default class GuiCapesScreen extends GuiScreen {
         const field = this.fieldRedeem;
         if (!field || !field.renderE || !field.enabled || field.text) return;
 
-        this.drawString(stack, "XXX-XXX", field.x + 3, field.y + 7, 0xFF8A8A8A, false);
+        this.drawString(stack, "ABC-123 or CAPE1", field.x + 3, field.y + 7, 0xFF8A8A8A, false);
     }
 
     drawScreen(stack, mouseX, mouseY, partialTicks) {

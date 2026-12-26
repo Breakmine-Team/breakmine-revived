@@ -1,16 +1,4 @@
-/*
- * Deterministic overworld column generator shared by the server and the client.
- *
- * The server still needs blocks for physics, spawn checks and block edits, but
- * it no longer has to build the chunks it sends to players: with clientWorldGen
- * it sends a terrain descriptor (type + seed) and every client regenerates the
- * same columns with this module. Both sides must produce identical terrain, so
- * there is exactly one implementation of it here.
- *
- * Generation mirrors the server's original algorithm: a base pass
- * (generateInChunk) followed by the population pass of the eight neighbours,
- * with writes that land outside the target column discarded.
- */
+
 import Primer from "./Primer.js";
 import WorldGenerator from "./WorldGenerator.js";
 import HellWorldGenerator from "./HellWorldGenerator.js";
@@ -37,10 +25,10 @@ export function seedTextToLong(seedText) {
 }
 
 export function flatBlockId(worldY) {
-    if (worldY === 0) return 7;              // bedrock
-    if (worldY >= 1 && worldY <= 7) return 1; // stone
-    if (worldY === 8) return 3;              // dirt
-    if (worldY === 9) return 2;              // grass
+    if (worldY === 0) return 7;              
+    if (worldY >= 1 && worldY <= 7) return 1; 
+    if (worldY === 8) return 3;              
+    if (worldY === 9) return 2;              
     return 0;
 }
 
@@ -74,21 +62,30 @@ class ColumnChunk {
 class PopulateWorldStub {
     constructor() {
         this.blocks = null;
+        this.blocksData = null;
         this.targetX = 0;
         this.targetZ = 0;
         this.worldType = "normal";
         this.seedLong = null;
-        // Blocks placed by earlier populate calls in this 3x3 pass, even in
-        // neighbouring chunks, so a tree can see trees placed before it.
         this.placed = new Map();
+        this.placedData = new Map();
     }
 
     clearPlaced() {
         this.placed.clear();
+        this.placedData.clear();
     }
 
-    // Neighbouring columns are the unpopulated base terrain, exactly like the
-    // server's stub, so trees and structures land on the same ground.
+    getBlockDataAt(x, y, z) {
+        if (y < 0 || y >= 256) return 0;
+        const key = x + "," + y + "," + z;
+        if (this.placedData.has(key)) return this.placedData.get(key);
+        if ((x >> 4) === this.targetX && (z >> 4) === this.targetZ && this.blocksData) {
+            return this.blocksData[(y << 8) | ((z & 15) << 4) | (x & 15)];
+        }
+        return 0;
+    }
+
     baseBlocks(x, z) {
         return getBaseColumn(this.worldType, this.seedLong, x >> 4, z >> 4);
     }
@@ -105,11 +102,19 @@ class PopulateWorldStub {
         return blocks[(y << 8) | ((z & 15) << 4) | (x & 15)];
     }
 
-    setBlockAt(x, y, z, typeId) {
+    setBlockAt(x, y, z, typeId, data = 0) {
         if (y < 0 || y >= 256) return;
-        this.placed.set(x + "," + y + "," + z, typeId);
+        const key = x + "," + y + "," + z;
+        this.placed.set(key, typeId);
+        if (data) {
+            this.placedData.set(key, data & 15);
+        } else {
+            this.placedData.delete(key);
+        }
         if ((x >> 4) !== this.targetX || (z >> 4) !== this.targetZ) return;
-        this.blocks[(y << 8) | ((z & 15) << 4) | (x & 15)] = typeId;
+        const index = (y << 8) | ((z & 15) << 4) | (x & 15);
+        this.blocks[index] = typeId;
+        if (this.blocksData) this.blocksData[index] = data & 15;
     }
 
     getHeightAt(x, z) {
@@ -128,8 +133,6 @@ class PopulateWorldStub {
     }
 }
 
-// Base columns are reused while a chunk and its neighbours are populated, and
-// again when a player walks back over ground they have already seen.
 const baseColumns = new Map();
 const BASE_CACHE_MAX = 256;
 const populateStub = new PopulateWorldStub();
@@ -178,12 +181,14 @@ export function generateBaseBlocks(worldType, seedText, chunkX, chunkZ) {
     return getBaseColumn(worldType, seedTextToLong(seedText), chunkX, chunkZ);
 }
 
-export function generateColumnBlocks(worldType, seedText, chunkX, chunkZ) {
+export function generateColumnData(worldType, seedText, chunkX, chunkZ) {
     const seedLong = seedTextToLong(seedText);
     const blocks = new Uint16Array(getBaseColumn(worldType, seedLong, chunkX, chunkZ));
+    const blocksData = new Uint8Array(COLUMN_BLOCK_COUNT);
 
     const populateGenerator = getGenerator(worldType, seedLong, true);
     populateStub.blocks = blocks;
+    populateStub.blocksData = blocksData;
     populateStub.targetX = chunkX;
     populateStub.targetZ = chunkZ;
     populateStub.worldType = worldType;
@@ -191,11 +196,22 @@ export function generateColumnBlocks(worldType, seedText, chunkX, chunkZ) {
     populateGenerator.world = populateStub;
 
     populateStub.clearPlaced();
+    if (typeof populateGenerator.populateVillage === "function") {
+        for (let dz = -1; dz <= 1; dz++) {
+            for (let dx = -1; dx <= 1; dx++) {
+                populateGenerator.populateVillage(chunkX + dx, chunkZ + dz);
+            }
+        }
+    }
     for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
-            populateGenerator.populateChunk(chunkX + dx, chunkZ + dz);
+            populateGenerator.populateChunk(chunkX + dx, chunkZ + dz, true);
         }
     }
 
-    return blocks;
+    return {blocks, blocksData};
+}
+
+export function generateColumnBlocks(worldType, seedText, chunkX, chunkZ) {
+    return generateColumnData(worldType, seedText, chunkX, chunkZ).blocks;
 }

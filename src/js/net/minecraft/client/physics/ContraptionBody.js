@@ -1,38 +1,21 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
 import BoundingBox from "../../util/BoundingBox.js";
 
-// The contraption is one rigid body made of unit cubes. Everything is measured
-// in block units and ticks, so gravity matches the rest of the game.
 const CELL_HALF = 0.5;
 
-// Fallback mass of one cell, in kilograms. Cells carry the mass of the block
-// they are made of; blocks default to 1 kg.
 const CELL_MASS = 1.0;
 
-// A cube is 0.5 * sqrt(3) away from its corners, so this sphere covers the cell
-// for the broad phase test against a collision box.
 const CELL_RADIUS = CELL_HALF * Math.sqrt(3.0);
 
-// A tire collides as the wheel it is, not as the cell it sits in: a cylinder one
-// block across (16 px) and half a block deep (8 px) with its axle through the
-// cell centre. The mesh that draws a tire is a handful of flat faces and is not
-// perfectly round, so colliding its cell's corners made a driving machine
-// clatter along the ground; the cylinder rolls over it instead.
 const WHEEL_RADIUS = 0.5;
 const WHEEL_HALF_WIDTH = 0.25;
 
-// A wheel fits inside this sphere, so it is the broad phase reach for one.
 const WHEEL_REACH = Math.sqrt(WHEEL_RADIUS * WHEEL_RADIUS + WHEEL_HALF_WIDTH * WHEEL_HALF_WIDTH);
 
 const AXIS_EPSILON = 1e-6;
 
-// Impulse based rigid body: it owns the mass properties, integrates the pose and
-// pushes the body out of the blocks it runs into. The owner supplies collision
-// boxes, so the same body works for the world, off grid fields and anything else
-// that can answer with axis aligned boxes.
 export default class ContraptionBody {
 
-    // Per tick gravity, same as items and ragdolls.
     static GRAVITY = 0.04;
 
     static SUBSTEPS = 3;
@@ -49,48 +32,27 @@ export default class ContraptionBody {
     static GROUND_LINEAR_DAMPING = 0.82;
     static GROUND_ANGULAR_DAMPING = 0.78;
 
-    // Contacts this slow are resting contacts: they stop bouncing and start
-    // bleeding off the leftover creep instead.
     static RESTING_SPEED = 0.12;
     static SLEEP_SPIN_SPEED = 0.1;
 
     static MAX_LINEAR_SPEED = 1.5;
     static MAX_ANGULAR_SPEED = 0.5;
 
-    // Tire cells are springs, not blocks of stone. Only an impact faster than
-    // this is cushioned; a resting cell is solved like any other contact, so a
-    // machine parked on its tires settles instead of shivering.
     static SUSPENSION_IMPACT_SPEED = 0.12;
 
-    // A tire is rubber, not a trampoline: it gives back only a fraction of a
-    // landing, so a driving machine stays planted on the ground instead of
-    // hovering and porpoising along it.
     static SUSPENSION_REBOUND = 0.12;
     static SUSPENSION_MAX_REBOUND = 0.05;
 
-    // Upward speed a tire gives back for every block the hull has sunk into the
-    // ground: the compression of the spring.
     static SUSPENSION_COMPRESSION = 1.2;
 
-    // Rubber grips the road better than a plain block face.
     static SUSPENSION_GRIP = 1.6;
 
-    // A tread that is not being driven still bites, so letting go of the keys
-    // brakes the machine with its wheels and stops it in a few ticks instead of
-    // letting it skate on over the ground.
     static SUSPENSION_BRAKE_GRIP = 3.2;
 
-    // A driven tread bites harder than a rolling one. The grip is what pulls the
-    // machine along, so without this a driven wheel creeps up to speed as if it
-    // were being dragged instead of driven.
     static SUSPENSION_DRIVE_GRIP = 6.0;
 
-    // A compressed tire is allowed to stay a little inside the ground for a
-    // tick or two and push its way back out, which is what makes a heavy
-    // landing read as a cushion instead of as a dead stop.
     static SUSPENSION_POSITION_BETA = 0.7;
 
-    // Mass of one cell, so a heavy block makes the whole contraption heavier.
     static cellMass(cell) {
         const mass = cell.mass;
         return Number.isFinite(mass) && mass > 0.0 ? mass : CELL_MASS;
@@ -104,7 +66,6 @@ export default class ContraptionBody {
             mass += ContraptionBody.cellMass(cell);
         }
 
-        // An empty body would divide by zero; nothing simulated is ever empty.
         this.mass = Math.max(mass, CELL_MASS);
         this.invMass = 1.0 / this.mass;
 
@@ -118,11 +79,6 @@ export default class ContraptionBody {
 
         this.touching = false;
 
-        // Speed the driven tire treads roll at, in blocks per tick, as the
-        // velocity their contact patches want to have. The helm sets it every
-        // tick and the tire contacts grip towards it instead of towards a stop,
-        // which is how a machine on wheels pulls away from a standstill. A body
-        // with no driver leaves it at zero and the tires only roll.
         this.drive = new THREE.Vector3();
 
         const inertia = this.computeInertia();
@@ -133,8 +89,6 @@ export default class ContraptionBody {
         this.size = this.computeSize();
     }
 
-    // Inertia tensor of the assembled cubes around the centre of mass. Each cell
-    // contributes its own box inertia plus the parallel axis term for its offset.
     computeInertia() {
         let xx = 0.0;
         let yy = 0.0;
@@ -147,11 +101,8 @@ export default class ContraptionBody {
             const r = cell.offset;
             const mass = ContraptionBody.cellMass(cell);
 
-            // (1/12) * m * (height^2 + depth^2) of a 1x1x1 cube.
             const own = mass / 6.0;
 
-            // A wheel is a cylinder, so its mass sits nearer the axle: it turns
-            // about that axle more freely than a cube of the same weight does.
             let ownXX = own;
             let ownYY = own;
             let ownZZ = own;
@@ -161,8 +112,6 @@ export default class ContraptionBody {
                 const aboutRadial = mass * (3.0 * WHEEL_RADIUS * WHEEL_RADIUS
                     + 4.0 * WHEEL_HALF_WIDTH * WHEEL_HALF_WIDTH) / 12.0;
 
-                // An axle always runs along a body axis, so the cylinder only
-                // changes the diagonal of the tensor.
                 ownXX = cell.axle.x !== 0.0 ? aboutAxle : aboutRadial;
                 ownYY = aboutRadial;
                 ownZZ = cell.axle.z !== 0.0 ? aboutAxle : aboutRadial;
@@ -204,7 +153,6 @@ export default class ContraptionBody {
         return new THREE.Vector3(maxX - minX, maxY - minY, maxZ - minZ);
     }
 
-    // World inverse inertia: R * I^-1 * R^T.
     updateInertiaWorld() {
         const rotation = new THREE.Matrix4().makeRotationFromQuaternion(this.quat).elements;
         const inertia = this.invInertiaLocal.elements;
@@ -245,8 +193,6 @@ export default class ContraptionBody {
         );
     }
 
-    // Extra effective mass a force along direction sees when applied offset from
-    // the centre of mass: direction . ((I^-1 (offset x direction)) x offset).
     angularDenominator(offset, direction) {
         const angular = new THREE.Vector3()
             .crossVectors(offset, direction)
@@ -267,17 +213,10 @@ export default class ContraptionBody {
         }
     }
 
-    // One tick of simulation. queryCollisionBoxes gets the region the body can
-    // touch and answers with the axis aligned boxes inside it.
     step(queryCollisionBoxes) {
         const substeps = ContraptionBody.SUBSTEPS;
         const step = 1.0 / substeps;
 
-        // Contacts are gathered once per tick instead of once per substep. The
-        // body only moves a fraction of its tick travel per substep, so the
-        // query is grown by that travel instead of walking the world again and
-        // again; a fleet of machines used to scan the same blocks three times
-        // each tick.
         const travel = Math.min(1.0, this.vel.length() + this.angVel.length());
         const reach = CELL_HALF + travel;
         const region = this.computeBounds().grow(reach, reach, reach);
@@ -315,7 +254,6 @@ export default class ContraptionBody {
         this.updateInertiaWorld();
     }
 
-    // Rotated world axes of a cell, so the collision test can use them directly.
     getCellAxes() {
         const elements = new THREE.Matrix4().makeRotationFromQuaternion(this.quat).elements;
 
@@ -326,9 +264,6 @@ export default class ContraptionBody {
         ];
     }
 
-    // Every axis two boxes can separate along: the three cell axes, the three
-    // world axes and the nine cross products. They only depend on the
-    // orientation, so they are built once for all cells and boxes.
     getSeparatingAxes(axes) {
         const worldAxes = [
             new THREE.Vector3(1.0, 0.0, 0.0),
@@ -347,9 +282,6 @@ export default class ContraptionBody {
         return candidates;
     }
 
-    // Separating axis test between one cell of the body and one collision box.
-    // Returns the penetration axis (pointing out of the block) and the deepest
-    // point of the cell along it.
     getContact(center, axes, candidates, box) {
         const boxX = (box.minX + box.maxX) * 0.5;
         const boxY = (box.minY + box.maxY) * 0.5;
@@ -359,7 +291,6 @@ export default class ContraptionBody {
         const halfY = (box.maxY - box.minY) * 0.5;
         const halfZ = (box.maxZ - box.minZ) * 0.5;
 
-        // Broad phase: the closest point of the box to the cell centre.
         const closestX = Math.max(box.minX, Math.min(center.x, box.maxX));
         const closestY = Math.max(box.minY, Math.min(center.y, box.maxY));
         const closestZ = Math.max(box.minZ, Math.min(center.z, box.maxZ));
@@ -418,8 +349,6 @@ export default class ContraptionBody {
             return null;
         }
 
-        // Deepest point of the cell along the contact normal, i.e. the corner or
-        // face centre that actually touches the block.
         const point = center.clone();
         for (const axis of [ux, uy, uz]) {
             const dot = axis.dot(bestNormal);
@@ -431,10 +360,6 @@ export default class ContraptionBody {
         return { normal: bestNormal, point: point, depth: bestOverlap };
     }
 
-    // Separating axis test between one wheel and one collision box. A cylinder's
-    // reach along an axis is the half width of its tread plus the radius of the
-    // tyre seen edge on, which is what makes the wheel touch the ground on the
-    // circle of its tread instead of on the corners of its cell.
     getWheelContact(center, axle, box) {
         const boxX = (box.minX + box.maxX) * 0.5;
         const boxY = (box.minY + box.maxY) * 0.5;
@@ -444,7 +369,6 @@ export default class ContraptionBody {
         const halfY = (box.maxY - box.minY) * 0.5;
         const halfZ = (box.maxZ - box.minZ) * 0.5;
 
-        // Broad phase: the closest point of the box to the wheel centre.
         const closestX = Math.max(box.minX, Math.min(center.x, box.maxX));
         const closestY = Math.max(box.minY, Math.min(center.y, box.maxY));
         const closestZ = Math.max(box.minZ, Math.min(center.z, box.maxZ));
@@ -461,10 +385,6 @@ export default class ContraptionBody {
         const deltaY = center.y - boxY;
         const deltaZ = center.z - boxZ;
 
-        // The faces of the block, the axle of the wheel, and the axle crossed
-        // with those faces: the directions a cylinder and a box can separate
-        // along. Axles are parallel to a world axis here, so the crossings of
-        // the parallel pairs are zero and skipped below.
         const worldAxes = [
             new THREE.Vector3(1.0, 0.0, 0.0),
             new THREE.Vector3(0.0, 1.0, 0.0),
@@ -489,8 +409,6 @@ export default class ContraptionBody {
             const ny = axis.y / length;
             const nz = axis.z / length;
 
-            // How much of the axle lies along this axis: the tread's half width
-            // there, and the rest of the radius seen edge on.
             const axial = Math.abs(nx * axle.x + ny * axle.y + nz * axle.z);
             const wheelRadius = WHEEL_HALF_WIDTH * axial
                 + WHEEL_RADIUS * Math.sqrt(Math.max(0.0, 1.0 - axial * axial));
@@ -516,13 +434,9 @@ export default class ContraptionBody {
             return null;
         }
 
-        // Deepest point of the wheel along the contact normal: a point on the
-        // tread, or the middle of a flat side when the axle points at the box.
         const direction = bestNormal.clone().negate();
         const axial = direction.dot(axle);
 
-        // A contact along the axle is against a flat side of the wheel; any
-        // other is on its tread, where the axle only decides which rim.
         const point = center.clone();
         if (Math.abs(axial) > AXIS_EPSILON) {
             point.addScaledVector(axle, axial > 0.0 ? WHEEL_HALF_WIDTH : -WHEEL_HALF_WIDTH);
@@ -546,16 +460,12 @@ export default class ContraptionBody {
         const candidates = this.getSeparatingAxes(axes);
         const contacts = [];
 
-        // A tire's wheel hangs below the middle of its cell while its axle stays
-        // in the middle, so the cylinder it rolls on is centred that much lower.
         const bodyDown = new THREE.Vector3(0.0, -1.0, 0.0).applyQuaternion(this.quat);
 
         for (const cell of this.cells) {
             const suspension = cell.suspension === true;
             const center = cell.offset.clone().applyQuaternion(this.quat).add(this.pos);
 
-            // A tire is a wheel, so it is tested as a cylinder on its axle
-            // rather than as another cube of the hull.
             const wheel = cell.wheel === true && cell.axle !== undefined && cell.axle !== null;
             const axle = wheel ? cell.axle.clone().applyQuaternion(this.quat).normalize() : null;
             const wheelCenter = wheel && cell.wheelDrop > 0.0
@@ -568,8 +478,6 @@ export default class ContraptionBody {
                     : this.getContact(center, axes, candidates, box);
                 if (contact !== null) {
                     contact.suspension = suspension;
-                    // Tread grip is solved differently from a block face's, so
-                    // the solver has to know this contact is a wheel's.
                     contact.wheel = wheel;
                     contacts.push(contact);
                 }
@@ -583,10 +491,6 @@ export default class ContraptionBody {
 
         this.touching = true;
 
-        // Deep penetration can put the cell centre past the middle of a thin
-        // block, which makes the box pick the face on the far side. Point the
-        // normal against the motion instead, so a fast landing is pushed back
-        // out the way it came and not through the floor.
         for (const contact of contacts) {
             const offset = contact.point.clone().sub(this.pos);
             if (this.velocityAt(offset).dot(contact.normal) > ContraptionBody.RESTING_SPEED) {
@@ -604,10 +508,6 @@ export default class ContraptionBody {
 
         this.correctPositions(merged);
 
-        // Only a body that is nearly resting gets the ground drag, otherwise a
-        // contraption sliding and toppling over a floor would stop dead. A
-        // driven machine is moving on purpose, so the drag that settles a landed
-        // body must not brake it back down to a crawl.
         if (this.vel.length() < ContraptionBody.RESTING_SPEED
             && this.angVel.length() < ContraptionBody.SLEEP_SPIN_SPEED) {
             if (this.drive.lengthSq() === 0.0) {
@@ -619,18 +519,12 @@ export default class ContraptionBody {
         this.limitVelocity();
     }
 
-    // A flat face resting on the ground touches with many cells at once. Solving
-    // every one of those contacts on its own makes the contacts fight each other
-    // and the body rocks or creeps, so contacts that share a normal are merged
-    // into one contact at their average point.
     groupContacts(contacts) {
         const groups = new Map();
 
         for (const contact of contacts) {
             const normal = contact.normal;
 
-            // A tire must not be merged into a group of ordinary cells, or the
-            // suspension response would be averaged away by the hull beside it.
             const suspension = contact.suspension === true;
             const key = `${normal.x.toFixed(2)},${normal.y.toFixed(2)},${normal.z.toFixed(2)},${suspension ? 's' : 'r'}`;
 
@@ -686,12 +580,6 @@ export default class ContraptionBody {
             return;
         }
 
-        // Ordinary contacts are made of blocks, not rubber: any bounce there
-        // shows up as jitter on a body that has just landed. A tire is the one
-        // part that is rubber, so a real impact is cushioned: the contact gives
-        // back part of the landing speed plus the push of the compressed
-        // spring, and the cell sinks into the ground for a tick before the
-        // correction below lifts it back out.
         const suspension = contact.suspension === true && normal.y > 0.5;
 
         let targetNormalSpeed = 0.0;
@@ -706,27 +594,12 @@ export default class ContraptionBody {
         const impulse = (targetNormalSpeed - normalSpeed) / normalMass;
         this.applyImpulse(offset, normal.clone().multiplyScalar(impulse));
 
-        // Friction: stop the cell sliding along the block it rests on. A tire
-        // the helm is driving is the exception. Its tread rolls at the speed the
-        // drive asks for, so the grip that holds an ordinary block still carries
-        // the machine along the ground instead.
-        //
-        // A tread's push is taken at the height of the centre of mass, driven or
-        // braking alike. A wheel's force really does act at the road, but every
-        // wheel of a contraption is solved as one contact, so a pull from down
-        // there left the hull with a pitch the tread had nothing to hold
-        // against: a driven machine reared up, and one that was only braking - or
-        // merely rolling to a stop - rolled right over its front wheels. At the
-        // centre of mass the same grip only moves the machine along, and the
-        // contacts still keep it level.
         const tread = contact.wheel === true && normal.y > 0.5;
         const driving = tread && this.drive.lengthSq() > 0.0;
         const gripPoint = tread
             ? new THREE.Vector3(offset.x, 0.0, offset.z)
             : offset;
 
-        // Read again after the normal impulse, so the tread is solved against
-        // the speed the landing left it with.
         const rolling = this.velocityAt(gripPoint);
         const sliding = rolling.addScaledVector(normal, -rolling.dot(normal));
         if (driving) {
@@ -745,8 +618,6 @@ export default class ContraptionBody {
         if (driving) {
             grip *= ContraptionBody.SUSPENSION_DRIVE_GRIP;
         } else if (tread) {
-            // Rolling with no drive is braking: the tread still bites, so the
-            // machine comes to rest on the ground instead of sliding over it.
             grip = Math.max(grip, ContraptionBody.SUSPENSION_BRAKE_GRIP);
         }
 
@@ -756,9 +627,6 @@ export default class ContraptionBody {
         this.limitVelocity();
     }
 
-    // Push the body out of the blocks it is inside of. Tiny penetrations are
-    // left alone and the correction is capped, so a deep corner does not shoot
-    // the whole contraption back into the air.
     correctPositions(contacts) {
         for (const contact of contacts) {
             const depth = Math.min(
@@ -778,7 +646,6 @@ export default class ContraptionBody {
         }
     }
 
-    // Axis aligned bounds of the rotated cells, in world space.
     computeBounds() {
         const elements = new THREE.Matrix4().makeRotationFromQuaternion(this.quat).elements;
 
