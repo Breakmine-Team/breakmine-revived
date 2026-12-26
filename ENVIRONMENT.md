@@ -6,7 +6,7 @@ All environment variables used by this project, their default value, and what th
 
 | Variable | Default | Used by | Description |
 | --- | --- | --- | --- |
-| `SAVE_DIR` | `data` (CORS) / project root (game server) | `cors.js`, `server.js`, `backup-server.js`, `config.js`, `world.js` | Folder for saved data: accounts, secrets, skins, capes, worlds, settings and mods. Use a folder name such as `saves`, a relative path such as `saves/world1`, or a full path such as `/var/game-data`. Relative paths start at the project root. |
+| `SAVE_DIR` | `data` (CORS) / project root (game server) / `wiki` folder (wiki) | `cors.js`, `server.js`, `backup-server.js`, `config.js`, `world.js`, `wiki/app.py`, `wiki/server.js` | Folder for saved data: accounts, secrets, skins, capes, worlds, settings and mods. Use a folder name such as `saves`, a relative path such as `saves/world1`, or a full path such as `/var/game-data`. Relative paths start at the project root. |
 | `DATA_DIR` | none | Same files as `SAVE_DIR` | Old name for `SAVE_DIR`. It still works when `SAVE_DIR` is not set. |
 | `DB_NAME` | `auth.db` (auth server) / `wiki.db` (wiki) | `cors.js`, `wiki/app.py`, `wiki/server.js` | Database file name in the save folder. Use a name such as `game.db` or just `game`. The `.db` ending is added when it is missing. Set it to keep the wiki and auth data in separate databases. |
 
@@ -58,7 +58,7 @@ All environment variables used by this project, their default value, and what th
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `WIKI_DATA_DIR` | `.` | Folder for the wiki database, mod files, temp mods and images. |
+| `WIKI_DATA_DIR` | `wiki` folder | Folder for the wiki database, mod files, temp mods and images. It overrides `SAVE_DIR` and `DATA_DIR` for the wiki. A relative path starts at the project root. |
 | `WIKI_ADMIN_PASSWORD` | none | Password for the `kai` admin account. Editing is locked when empty. |
 | `WIKI_SECRET_KEY` | built-in value | Secret that signs login cookies. Change it in production. |
 | `WIKI_DEBUG` | off | Set to `1`, `true`, `yes` or `on` to turn on debug mode. |

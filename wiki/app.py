@@ -32,7 +32,15 @@ except ImportError:
 
 SECRET_KEY = os.environ.get('WIKI_SECRET_KEY') or 'wikipedia_style_minimal_css_secret_key'
 # Everything that must survive a restart lives in DATA_DIR. In Docker this is a volume.
-DATA_DIR = os.environ.get('WIKI_DATA_DIR') or '.'
+# WIKI_DATA_DIR sets the folder. SAVE_DIR and DATA_DIR are accepted too. A relative
+# path starts at the project root. Default: the wiki folder beside this file.
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(APP_DIR)
+DATA_DIR_ENV = (os.environ.get('WIKI_DATA_DIR') or os.environ.get('SAVE_DIR') or os.environ.get('DATA_DIR') or '').strip()
+if DATA_DIR_ENV:
+    DATA_DIR = DATA_DIR_ENV if os.path.isabs(DATA_DIR_ENV) else os.path.normpath(os.path.join(PROJECT_ROOT, DATA_DIR_ENV))
+else:
+    DATA_DIR = APP_DIR
 DB_NAME_RAW = (os.environ.get('DB_NAME') or 'wiki.db').strip() or 'wiki.db'
 DB_NAME = DB_NAME_RAW if DB_NAME_RAW.endswith('.db') else DB_NAME_RAW + '.db'
 DB_PATH = os.path.join(DATA_DIR, DB_NAME)
@@ -71,10 +79,12 @@ MAX_BUG_TITLE = 120
 MAX_BUG_BODY = 20000
 MAX_BUG_VERSION = 40
 
-os.makedirs(DATA_DIR, exist_ok=True)
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-os.makedirs(TEMP_UPLOAD_FOLDER, exist_ok=True)
-os.makedirs(IMAGE_FOLDER, exist_ok=True)
+def ensure_data_dirs():
+    """Create the data folders when they are missing (for example a fresh clone)."""
+    for folder in (DATA_DIR, UPLOAD_FOLDER, TEMP_UPLOAD_FOLDER, IMAGE_FOLDER):
+        os.makedirs(folder, exist_ok=True)
+
+ensure_data_dirs()
 
 temp_timers = {}
 
@@ -793,6 +803,7 @@ def upload():
         elif len(data) == 0: error = "Empty file."
         else:
             fname = f"{uuid.uuid4().hex}.zip"
+            ensure_data_dirs()
             with open(os.path.join(UPLOAD_FOLDER, fname), 'wb') as f: f.write(data)
             db = get_db()
             mid = db.execute('INSERT INTO mods (name, category, version, min_patchwork, description, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)', (name, category, version, min_patchwork, desc, session['user'])).lastrowid
@@ -911,6 +922,7 @@ def upload_version(mod_id):
         elif len(data) == 0: error = "Empty."
         else:
             fname = f"{uuid.uuid4().hex}.zip"
+            ensure_data_dirs()
             with open(os.path.join(UPLOAD_FOLDER, fname), 'wb') as f: f.write(data)
             db.execute('INSERT INTO mod_versions (mod_id, version, filename, original_filename, file_size, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)', (mod_id, version, fname, file.filename, len(data), session['user']))
             db.execute('UPDATE mods SET version=? WHERE id=?', (version, mod_id))
@@ -1620,6 +1632,7 @@ def temp_upload(id):
     
     fname = f"temp_{safe_id}.zip"
     filepath = os.path.join(TEMP_UPLOAD_FOLDER, fname)
+    ensure_data_dirs()
     
     with open(filepath, 'wb') as f:
         f.write(data)

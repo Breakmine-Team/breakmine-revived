@@ -1,12 +1,23 @@
 import http from 'node:http';
 import https from 'node:https';
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
+// WIKI_DATA_DIR sets the folder for the database. SAVE_DIR and DATA_DIR are
+// accepted too. A relative path starts at the project root. Default: the wiki
+// folder beside this file.
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.dirname(APP_DIR);
+const DATA_DIR_ENV = String(process.env.WIKI_DATA_DIR || process.env.SAVE_DIR || process.env.DATA_DIR || '').trim();
+const DATA_DIR = DATA_DIR_ENV ? path.resolve(PROJECT_ROOT, DATA_DIR_ENV) : APP_DIR;
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
 const DB_NAME_RAW = String(process.env.DB_NAME || 'wiki.db').trim() || 'wiki.db';
-const DB_FILE = DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : `${DB_NAME_RAW}.db`;
+const DB_FILE = path.join(DATA_DIR, DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : `${DB_NAME_RAW}.db`);
 const PORT = process.env.PORT || 8001;
 const SSL_PORT = process.env.SSL_PORT || 8443;
 
