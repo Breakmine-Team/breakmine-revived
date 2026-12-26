@@ -1,4 +1,3 @@
-import BoundingBox from "../../../../util/BoundingBox.js";
 import BlockBluestonePusherHead from "./BlockBluestonePusherHead.js";
 import { BlockRegistry } from "../BlockRegistry.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
@@ -17,9 +16,11 @@ export default class BlockBluestoneStickyPusherHead extends BlockBluestonePusher
     pickedItem() { return BlockRegistry.BLUESTONE_STICKY_PUSHER.id; }
 
     getMultipart(world, x, y, z) {
+        const facing = BlockBluestonePusherHead.getFacing(world, x, y, z);
+        const { plate, shaft } = BlockBluestonePusherHead.getHeadBoxes(facing);
         return [
-            ["texture", null, { texture: 'oak_planks_sticky', bbox: new BoundingBox(0, 0.75, 0, 1, 1, 1) }],
-            ["block", BlockRegistry.COBBLE_STONE.id, new BoundingBox(0.375, 0, 0.375, 0.625, 0.75, 0.625)]
+            ["texture", null, { texture: 'oak_planks_sticky', bbox: plate }],
+            ["block", BlockRegistry.COBBLE_STONE.id, shaft]
         ];
     }
 }

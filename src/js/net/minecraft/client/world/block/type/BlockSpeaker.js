@@ -71,12 +71,8 @@ export default class BlockSpeaker extends Block {
             const block = Block.getById(blockId);
             if (!block) continue;
 
-            if (typeof block.getPower === 'function') {
-                const power = block.getPower(world, nx, ny, nz, neighborFace);
-                if (power > best) best = power;
-            } else if (block.isPowerSource) {
-                best = MAX_POWER;
-            }
+            const power = Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z);
+            if (power > best) best = power;
         }
 
         return Math.max(0, Math.min(MAX_POWER, best));

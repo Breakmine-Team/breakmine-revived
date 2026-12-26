@@ -25,6 +25,7 @@ export default class GuiCredits extends GuiScreen {
                     { name: "Paradoxism", role: "Developer" },
                     { name: "Marw-Programmer", role: "Developer" },
                     { name: "ItzzJustMateo", role: "Server Operator" },
+                    { name: "ZxCuh", role: "Music Composition" },
                     { name: "Ulysses", role: "Early Tester & Designer" },
                     { name: "Sara", role: "Early Tester & Designer" },
                     { name: "Chloe", role: "Early Tester" },

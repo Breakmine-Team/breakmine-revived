@@ -104,12 +104,8 @@ export default class BlockPurplestoneDust extends BlockBluestoneDust {
                     continue;
                 }
 
-                if (typeof block.getPower === 'function') {
-                    const face = NEIGHBOR_FACES.get(`${dx},${dy},${dz}`);
-                    best = Math.max(best, block.getPower(world, nx, ny, nz, face));
-                } else if (block.isPowerSource) {
-                    return MAX_POWER;
-                }
+                const face = NEIGHBOR_FACES.get(`${dx},${dy},${dz}`);
+                best = Math.max(best, Block.getPowerFromNeighbor(world, nx, ny, nz, face, cx, cy, cz));
             }
         }
 

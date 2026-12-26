@@ -2994,7 +2994,7 @@ export default class Minecraft {
             return;
         }
 
-        this.player.attackCooldown = 8; // 400ms at 20 ticks per second
+        this.player.attackCooldown = this.getAttackCooldownTicks();
 
         // Only one client simulates a body; take it over before damaging it so
         // the health change and the break happen on the copy that reports it.
@@ -3145,7 +3145,7 @@ export default class Minecraft {
             return;
         }
 
-        this.player.attackCooldown = 8; // 400ms at 20 ticks per second
+        this.player.attackCooldown = this.getAttackCooldownTicks();
 
         if (entity.renderer) {
             entity.renderer.hurtTimestamp = performance.now();
@@ -3161,8 +3161,28 @@ export default class Minecraft {
 
         if (!this.isSingleplayer()) {
             const nm = this.playerController.getNetworkHandler().getNetworkManager();
-            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username, fromX: this.player.x, fromZ: this.player.z, knockback });
+            if (nm) nm.sendJson({ type: 'attack', target: entity.id, damage: damage, attacker: this.player.username, fromX: this.player.x, fromZ: this.player.z, knockback, cooldown: this.player.attackCooldown });
         }
+    }
+
+    // Ticks before the player can hit again. Heavier weapons swing slower.
+    getAttackCooldownTicks() {
+        const heldItem = this.player.inventory.getItemInSelectedSlot();
+        if (!heldItem || heldItem.isEmpty()) {
+            return 5; // 250ms with an empty hand
+        }
+        const item = Block.getById(heldItem.getType());
+        if (item && item.isTool) {
+            switch (item.toolType) {
+                case 'sword': return 12;   // 600ms
+                case 'axe': return 16;     // 800ms
+                case 'pickaxe': return 14; // 700ms
+                case 'shovel': return 16;  // 800ms
+                case 'hoe': return 16;     // 800ms
+                case 'knife': return 8;    // 400ms
+            }
+        }
+        return 5;
     }
 
     intersectRayAABB(from, to, bb) {

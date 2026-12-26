@@ -410,8 +410,8 @@ export default class GuiMainMenu extends GuiScreen {
         this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF0000FF : 0x00000000, false);
         
         // Beta-quality software warning
-        this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0xFFFFFFff, true);
-        this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0xFFFFFFff, true);
+        //this.drawString(stack, "Breakmine is beta-quality software,", 2, 2, 0xFFFFFFff, true);
+        //this.drawString(stack, "expect bugs, crashes, and incomplete features.", 2, 2 + 10, 0xFFFFFFff, true);
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
 

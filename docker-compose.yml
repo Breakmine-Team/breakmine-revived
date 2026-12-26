@@ -39,6 +39,8 @@ services:
     command: ["bash", "-c", "trap 'kill 0' SIGTERM SIGINT; PORT=6006 node cors.js & TUNNEL_PORT=6007 node tunnel.js & wait"]
     environment:
       DATA_DIR: /data
+      # Database file name inside DATA_DIR. Default: auth.db.
+      # DB_NAME: auth.db
       PORT: "6006"
       TUNNEL_PORT: "6007"
     volumes:

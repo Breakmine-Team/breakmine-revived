@@ -179,6 +179,7 @@ export default class Entity {
     }
 
     moveCollide(targetX, targetY, targetZ) {
+        const wasOnGround = this.onGround;
         this.pushBlocksInPath(targetX, targetZ);
 
         // The collision floor only catches a fall that crosses it. An entity
@@ -257,6 +258,21 @@ export default class Entity {
         this.onGround = originalTargetY !== targetY && originalTargetY < 0.0;
 
         movingBox.move(0.0, targetY, 0.0);
+
+        let slimeBounce = 0;
+        if (!wasOnGround && this.onGround) {
+            const blockX = MathHelper.floor((movingBox.minX + movingBox.maxX) / 2);
+            const blockY = MathHelper.floor(movingBox.minY - 0.01);
+            const blockZ = MathHelper.floor((movingBox.minZ + movingBox.maxZ) / 2);
+            const landedBlock = Block.getById(this.world.getBlockAt(blockX, blockY, blockZ));
+            if (landedBlock && landedBlock.isSlimeBlock) {
+                this.fallDistance = 0;
+                const impactSpeed = -originalTargetY;
+                if (impactSpeed > 0.15) {
+                    slimeBounce = Math.min(1.0, impactSpeed * 0.8);
+                }
+            }
+        }
 
         boundingBoxList = this.world.getCollisionBoxes(movingBox.expand(targetX, 0.0, 0.0), includeOffGrid);
         collisionBoxes.push(...boundingBoxList);
@@ -348,7 +364,7 @@ export default class Entity {
             this.motionX = 0.0;
         }
         if (originalTargetY !== targetY) {
-            this.motionY = 0.0;
+            this.motionY = slimeBounce;
         }
         if (originalTargetZ !== targetZ) {
             this.motionZ = 0.0;

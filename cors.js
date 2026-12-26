@@ -17,8 +17,11 @@ const sharp = require('sharp');
 const Logger = require('./src/js/net/minecraft/server/logger.js').default;
 
 // All runtime state lives here: auth.db, secrets.json, uploaded skins and capes.
-// Docker mounts a volume over DATA_DIR so accounts and sessions survive rebuilds.
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+// SAVE_DIR sets the folder: an absolute path, or a relative path or folder name
+// resolved from the project root. DATA_DIR is accepted as the old name.
+// Docker mounts a volume over this folder so accounts and sessions survive rebuilds.
+const SAVE_DIR_ENV = process.env.SAVE_DIR || process.env.DATA_DIR || 'data';
+const DATA_DIR = path.resolve(__dirname, SAVE_DIR_ENV);
 const SECRETS_FILE = path.join(DATA_DIR, 'secrets.json');
 const SKIN_UPLOAD_DIR = path.join(DATA_DIR, 'skins');
 const CAPE_UPLOAD_DIR = path.join(DATA_DIR, 'capes');
@@ -117,7 +120,9 @@ function getCapeAllowlist() {
     return map;
 }
 
-const db = new Database(path.join(DATA_DIR, 'auth.db'));
+const DB_NAME_RAW = String(process.env.DB_NAME || 'auth.db').trim() || 'auth.db';
+const DB_NAME = DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : `${DB_NAME_RAW}.db`;
+const db = new Database(path.join(DATA_DIR, DB_NAME));
 db.pragma('journal_mode = WAL');
 db.pragma('busy_timeout = 5000');
 

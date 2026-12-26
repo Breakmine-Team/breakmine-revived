@@ -128,11 +128,7 @@ export default class BlockTNT extends Block {
                 continue;
             }
 
-            if (typeof block.getPower === "function") {
-                if (block.getPower(world, nx, ny, nz, neighborFace) > 0) {
-                    return true;
-                }
-            } else if (block.isPowerSource) {
+            if (Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z) > 0) {
                 return true;
             }
         }

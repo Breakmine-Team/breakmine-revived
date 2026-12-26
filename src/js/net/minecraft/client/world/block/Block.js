@@ -249,7 +249,17 @@ export default class Block {
         }
 
         let block = Block.getById(typeId);
-        return block === null || !block.occludesNeighborFaces();
+        if (block === null) {
+            return true;
+        }
+        return !block.occludesNeighborFace(world, x + face.x, y + face.y, z + face.z, face);
+    }
+
+    // Whether this block hides the touching face of the block next to it.
+    // neighborFace is the face of that neighbor pointing into this block.
+    // Direction-aware blocks such as partial snow layers override this.
+    occludesNeighborFace(world, x, y, z, neighborFace) {
+        return this.occludesNeighborFaces();
     }
 
     // Sound nearby players should hear when this block is used, or null when
@@ -612,6 +622,69 @@ export default class Block {
         if (block.isHalf(world, x, y, z)) {
             boxes.push(new BoundingBox(x, y, z, x + 1, y + 0.5, z + 1));
         }
+    }
+
+    // A plain solid block can carry a signal from a source on one side to a
+    // wire or device on the other side. Wires, devices and non-solid blocks
+    // do not count as conductors.
+    static isPowerConductor(block) {
+        if (!block) return false;
+        if (typeof block.isSolid !== "function" || !block.isSolid()) return false;
+        if (typeof block.occludesNeighborFaces !== "function" || !block.occludesNeighborFaces()) return false;
+        if (block.multipart || block.path || block.noFaceCull) return false;
+        if (block.isPowerSource || block.isBluestoneConsumer) return false;
+        if (block.isBluestoneDust || block.isBluestoneRod) return false;
+        if (typeof block.getPower === "function") return false;
+        return true;
+    }
+
+    // Power arriving at a conductor from its other neighbours, so one solid
+    // block lets a signal pass through. The asking cell is skipped to avoid a
+    // block feeding its own power back to itself.
+    static getIndirectPower(world, x, y, z, originX, originY, originZ) {
+        const offsets = [
+            [1, 0, 0, EnumBlockFace.EAST],
+            [-1, 0, 0, EnumBlockFace.WEST],
+            [0, 0, 1, EnumBlockFace.SOUTH],
+            [0, 0, -1, EnumBlockFace.NORTH],
+            [0, 1, 0, EnumBlockFace.TOP],
+            [0, -1, 0, EnumBlockFace.BOTTOM]
+        ];
+        let best = 0;
+        for (const [dx, dy, dz, face] of offsets) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const nz = z + dz;
+            if (nx === originX && ny === originY && nz === originZ) continue;
+            const id = world.getBlockAt(nx, ny, nz);
+            if (id === undefined || id === null || id === -1 || id === 0) continue;
+            const block = Block.getById(id);
+            if (!block) continue;
+            if (typeof block.getPower === "function") {
+                const p = block.getPower(world, nx, ny, nz, face.opposite()) || 0;
+                if (p > best) best = p;
+            } else if (block.isPowerSource) {
+                return 15;
+            }
+        }
+        return best;
+    }
+
+    // Power from the neighbour cell at x,y,z. A plain solid neighbour passes
+    // the strongest power from its other sides through itself.
+    static getPowerFromNeighbor(world, x, y, z, neighborFace, originX, originY, originZ) {
+        const id = world.getBlockAt(x, y, z);
+        if (id === undefined || id === null || id === -1 || id === 0) return 0;
+        const block = Block.getById(id);
+        if (!block) return 0;
+        if (typeof block.getPower === "function") {
+            return block.getPower(world, x, y, z, neighborFace) || 0;
+        }
+        if (block.isPowerSource) return 15;
+        if (originX !== undefined && Block.isPowerConductor(block)) {
+            return Block.getIndirectPower(world, x, y, z, originX, originY, originZ);
+        }
+        return 0;
     }
 
     static getById(typeId) {

@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport"
           content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width, height=device-height"/>
-    <link rel="shortcut icon" href="src/resources/favicon.ico" type="image/x-icon">
+    <link rel="shortcut icon" href="src/resources/favicon.png" type="image/x-icon">
     <link rel="stylesheet" href="style.css"/>
     <!-- Primary Meta Tags -->
     <meta name="title" content="Breakmine - Opensource Minecraft-like game">
@@ -37,8 +37,8 @@
     <meta name="twitter:creator" content="@azuretecdevs">
 
     <!-- Favicons & Icons -->
-    <link rel="icon" type="image/x-icon" href="https://breakmine.com/src/resources/favicon.ico">
-    <link rel="apple-touch-icon" sizes="180x180" href="https://breakmine.com/src/resources/favicon.ico">
+    <link rel="icon" type="image/x-icon" href="src/resources/favicon.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="src/resources/favicon.png">
 
     <!-- Progressive web app: lets Chrome install the game as a standalone app.
          The manifest <link> itself is injected by the pwa plugin in
@@ -1973,8 +1973,14 @@ document.addEventListener('logOccured', (event) => {
     triggerThreshold: 0.5,    // Analog trigger value counted as pressed
     scrollRepeatMs: 150,      // Repeat delay while a trigger is held (menus)
     cursorSize: 18,            // Size of the visual cursor SVG/pointer
-    cursorColor: '#10b981'     // Cursor highlight color
+    cursorColor: '#10b981',    // Cursor highlight color
+    cursorImagePath: 'src/resources/cursor/cursor_none.png',
+    cursorImageSize: 32        // Drawn size of the cursor image in pixels
   };
+
+  // Console-mode cursor: shown while a remote controller is attached.
+  const cursorImage = new Image();
+  cursorImage.src = config.cursorImagePath;
 
   // --- State Variables ---
   let cursorX = window.innerWidth / 2;
@@ -2527,9 +2533,26 @@ document.addEventListener('logOccured', (event) => {
     ctx = canvas.getContext('2d');
     document.body.appendChild(canvas);
 
+    // Hide the native mouse pointer while the controller cursor is shown.
+    const style = document.createElement('style');
+    style.id = 'ps4-mouse-polyfill-style';
+    style.textContent = 'html.gamepad-cursor, html.gamepad-cursor * { cursor: none !important; }';
+    document.head.appendChild(style);
+
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
   }
+
+  // Console mode: active while a remote controller is attached.
+  function setConsoleCursor(active) {
+    document.documentElement.classList.toggle('gamepad-cursor', active);
+    if (!active) {
+      lookMode = false;
+      releaseHeldInputs();
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+  let consoleCursorActive = false;
 
   function resizeCanvas() {
     if (!canvas) return;
@@ -2542,6 +2565,11 @@ document.addEventListener('logOccured', (event) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     if (lookMode) return;
+
+    if (cursorImage.complete && cursorImage.naturalWidth > 0) {
+      ctx.drawImage(cursorImage, cursorX, cursorY, config.cursorImageSize, config.cursorImageSize);
+      return;
+    }
 
     ctx.save();
     ctx.translate(cursorX, cursorY);
@@ -2795,6 +2823,14 @@ document.addEventListener('logOccured', (event) => {
   // --- Main Gamepad Loop ---
   function pollGamepad() {
     const gamepad = findGamepad();
+
+    if (gamepad !== null && !consoleCursorActive) {
+      consoleCursorActive = true;
+      setConsoleCursor(true);
+    } else if (gamepad === null && consoleCursorActive) {
+      consoleCursorActive = false;
+      setConsoleCursor(false);
+    }
 
     if (gamepad) {
       // Follow the game: gamepad drives the player in game, the cursor in menus

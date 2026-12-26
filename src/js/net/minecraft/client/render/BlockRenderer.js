@@ -1572,11 +1572,16 @@ export default class BlockRenderer {
                         }
                         totalLightLevel += maxSurroundingLight;
                         totalBlocks++;
-                    } 
-                    else {
-                        if (offsetY === 0) {
-                            totalBlocks++;
+                    } else {
+                        let maxSurroundingLight = 0;
+                        for (let i = 0; i < 6; i++) {
+                            let light = world.getTotalLightAt(bx + FACE_DX[i], by + FACE_DY[i], bz + FACE_DZ[i]);
+                            if (light > maxSurroundingLight) {
+                                maxSurroundingLight = light;
+                            }
                         }
+                        totalLightLevel += maxSurroundingLight;
+                        totalBlocks++;
                     }
                 }
             }
@@ -1812,7 +1817,7 @@ export default class BlockRenderer {
             faceIndex
         );
 
-        this.renderFakeBlockWithBlockClass(world, new this.constructor.DummyBlockTopFace(998, 4, 'cobblestone', 'cobblestone_lever_base'), true, x, y, z, (1/16)*4, 0.0, (1/16)*5, (1/16)*12, (1/16)*3, (1/16)*11);
+        this.renderFakeBlockWithBlockClass(world, new this.constructor.DummyBlockTopFace(998, 4, 'cobblestone', 'cobblestone_lever_base'), false, x, y, z, (1/16)*4, 0.0, (1/16)*5, (1/16)*12, (1/16)*3, (1/16)*11);
         let size = 1 / 16;
         let distortX2 = 0;
         let distortZ2 = 0;

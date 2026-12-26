@@ -27,6 +27,7 @@ export default class WorldGenerator extends Generator {
         this.WATER_ID = BlockRegistry.WATER.getId();
         this.GRASS_ID = BlockRegistry.GRASS.getId();
         this.DIRT_ID = BlockRegistry.DIRT.getId();
+        this.PODZOL_ID = BlockRegistry.PODZOL.getId();
         this.BEDROCK_ID = BlockRegistry.BEDROCK.getId();
         this.SAND_ID = BlockRegistry.SAND.getId();
         this.CLAY_ID = BlockRegistry.CLAY.getId();
@@ -41,6 +42,7 @@ export default class WorldGenerator extends Generator {
         this.URANIUM_ORE_ID = BlockRegistry.URANIUM_ORE.getId();
         this.SNOW_ID = BlockRegistry.SNOW.getId();
         this.SNOW_LAYER_ID = BlockRegistry.SNOW_LAYER.getId();
+        this.ICE_ID = BlockRegistry.ICE.getId();
 
         this.COMMON_FLOWER_IDS = [
             BlockRegistry.FLOWER_ROSE.getId(),
@@ -184,12 +186,19 @@ export default class WorldGenerator extends Generator {
         return this.getMesaBandId(x, y, z);
     }
 
+    // Biomes follow the biome temperature/humidity table. The temperature
+    // noise picks one climate band, and the humidity noise picks a biome in
+    // that band whose own temperature and humidity match it. Freezing biomes
+    // stay in the cold band and mesa/desert stay in the hot band, so a mesa
+    // can never touch a snowy biome: cool and temperate bands sit between.
     getBiomeAt(x, z) {
         const R = BiomeRegistry;
-        const t = this.biomeGenerator.perlin(x * 0.005, z * 0.005);
-        const h = this.humidityGenerator.perlin(x * 0.012, z * 0.012);
+        // Use one smooth octave for both climate fields. The full multi-octave
+        // noise jumps too fast, which let a hot and a freezing band touch.
+        const t = this.biomeGenerator.generatorCollection[0].perlin(x * 0.003, z * 0.003);
+        const h = this.humidityGenerator.generatorCollection[0].perlin(x * 0.006, z * 0.006);
 
-        // Snowy climates.
+        // Freezing climate: biome temperatures 0.05 and below.
         if (t < -0.3) {
             if (h < -0.55) return R.FROZEN_OCEAN;
             if (h < -0.42) return R.FROZEN_RIVER;
@@ -203,31 +212,47 @@ export default class WorldGenerator extends Generator {
             return R.ICE_MOUNTAINS;
         }
 
-        // Forest and hill climates.
-        if (t >= 0.3) {
+        // Cool climate: biome temperatures around 0.2 to 0.3.
+        if (t < 0.0) {
             if (h < -0.55) return R.EXTREME_HILLS_EDGE;
-            if (h < -0.44) return R.EXTREME_HILLS;
-            if (h < -0.34) return R.EXTREME_HILLS_PLUS;
-            if (h < -0.24) return R.EXTREME_HILLS_M;
-            if (h < -0.16) return R.EXTREME_HILLS_PLUS_M;
-            if (h < -0.08) return R.FOREST_HILLS;
-            if (h < 0.0) return R.FOREST;
-            if (h < 0.08) return R.FLOWER_FOREST;
-            if (h < 0.15) return R.BIRCH_FOREST;
-            if (h < 0.22) return R.BIRCH_FOREST_M;
-            if (h < 0.29) return R.BIRCH_FOREST_HILLS;
-            if (h < 0.36) return R.BIRCH_FOREST_HILLS_M;
-            if (h < 0.44) return R.ROOFED_FOREST;
-            if (h < 0.52) return R.ROOFED_FOREST_M;
-            if (h < 0.6) return R.MEGA_TAIGA;
-            if (h < 0.67) return R.MEGA_TAIGA_HILLS;
-            if (h < 0.74) return R.MEGA_SPRUCE_TAIGA;
-            if (h < 0.81) return R.REDWOOD_TAIGA_HILLS_M;
-            if (h < 0.88) return R.TAIGA_HILLS;
-            return R.TAIGA;
+            if (h < -0.42) return R.EXTREME_HILLS;
+            if (h < -0.3) return R.EXTREME_HILLS_PLUS;
+            if (h < -0.18) return R.EXTREME_HILLS_M;
+            if (h < -0.06) return R.EXTREME_HILLS_PLUS_M;
+            if (h < 0.06) return R.STONE_BEACH;
+            if (h < 0.18) return R.TAIGA_HILLS;
+            if (h < 0.3) return R.TAIGA_M;
+            if (h < 0.44) return R.MEGA_TAIGA;
+            if (h < 0.56) return R.MEGA_TAIGA_HILLS;
+            if (h < 0.68) return R.MEGA_SPRUCE_TAIGA;
+            if (h < 0.78) return R.REDWOOD_TAIGA_HILLS_M;
+            if (h < 0.9) return R.TAIGA;
+            return R.MEGA_TAIGA;
         }
 
-        // Temperate, dry and hot climates.
+        // Temperate climate: biome temperatures around 0.5 to 0.8.
+        if (t < 0.22) {
+            if (h < -0.42) return R.SUNFLOWER_PLAINS;
+            if (h < -0.28) return R.PLAINS;
+            if (h < -0.16) return R.BEACH;
+            if (h < -0.06) return R.FOREST;
+            if (h < 0.02) return R.FOREST_HILLS;
+            if (h < 0.1) return R.FLOWER_FOREST;
+            if (h < 0.2) return R.BIRCH_FOREST;
+            if (h < 0.28) return R.BIRCH_FOREST_HILLS;
+            if (h < 0.36) return R.BIRCH_FOREST_M;
+            if (h < 0.44) return R.BIRCH_FOREST_HILLS_M;
+            if (h < 0.52) return R.ROOFED_FOREST;
+            if (h < 0.6) return R.ROOFED_FOREST_M;
+            if (h < 0.68) return R.SWAMPLAND;
+            if (h < 0.74) return R.SWAMPLAND_M;
+            if (h < 0.82) return R.RIVER;
+            if (h < 0.88) return R.OCEAN;
+            return R.DEEP_OCEAN;
+        }
+
+        // Hot climate: biome temperatures 0.8 and above. Dry air gives mesa,
+        // desert and savanna; wet air gives jungle and mushroom island.
         if (h < -0.62) return R.MESA;
         if (h < -0.55) return R.MESA_PLATEAU_F;
         if (h < -0.49) return R.MESA_PLATEAU;
@@ -242,22 +267,16 @@ export default class WorldGenerator extends Generator {
         if (h < 0.09) return R.SAVANNA_M;
         if (h < 0.14) return R.SAVANNA_PLATEAU_M;
         if (h < 0.2) return R.PLAINS;
-        if (h < 0.25) return R.SUNFLOWER_PLAINS;
-        if (h < 0.3) return R.BEACH;
-        if (h < 0.34) return R.STONE_BEACH;
-        if (h < 0.39) return R.SWAMPLAND;
-        if (h < 0.43) return R.SWAMPLAND_M;
-        if (h < 0.48) return R.JUNGLE;
-        if (h < 0.52) return R.JUNGLE_M;
-        if (h < 0.56) return R.JUNGLE_HILLS;
-        if (h < 0.6) return R.JUNGLE_EDGE;
-        if (h < 0.64) return R.JUNGLE_EDGE_M;
-        if (h < 0.68) return R.TAIGA;
-        if (h < 0.71) return R.TAIGA_M;
-        if (h < 0.75) return R.MUSHROOM_ISLAND;
-        if (h < 0.79) return R.MUSHROOM_ISLAND_SHORE;
-        if (h < 0.84) return R.RIVER;
-        if (h < 0.9) return R.OCEAN;
+        if (h < 0.28) return R.BEACH;
+        if (h < 0.34) return R.JUNGLE_EDGE;
+        if (h < 0.42) return R.JUNGLE_EDGE_M;
+        if (h < 0.5) return R.JUNGLE_HILLS;
+        if (h < 0.58) return R.JUNGLE;
+        if (h < 0.66) return R.JUNGLE_M;
+        if (h < 0.74) return R.MUSHROOM_ISLAND_SHORE;
+        if (h < 0.82) return R.MUSHROOM_ISLAND;
+        if (h < 0.9) return R.RIVER;
+        if (h < 0.95) return R.OCEAN;
         return R.DEEP_OCEAN;
     }
 
@@ -303,7 +322,37 @@ export default class WorldGenerator extends Generator {
 
         this.caveGenerator.generateInChunk(chunkX, chunkZ, primer);
         this.ravineGenerator.generateInChunk(chunkX, chunkZ, primer);
+        // Slime blocks go in last, after caves and ravines are carved, so they
+        // only replace surviving stone and never hang in carved air.
+        this.caveGenerator.generateSlimeBlocks(chunkX, chunkZ, primer);
         this.generateOres(chunkX, chunkZ, primer);
+        this.freezeSnowyWater(chunkX, chunkZ, primer);
+    }
+
+    // Cold biomes freeze the top water block of each column into ice.
+    freezeSnowyWater(chunkX, chunkZ, primer) {
+        const absoluteX = chunkX * 16;
+        const absoluteZ = chunkZ * 16;
+
+        for (let x = 0; x < 16; x++) {
+            for (let z = 0; z < 16; z++) {
+                const biome = this.getBiomeAt(absoluteX + x, absoluteZ + z);
+                if (!biome || !biome.isSnowy()) {
+                    continue;
+                }
+
+                for (let y = 255; y >= 1; y--) {
+                    const id = primer.get(x, y, z);
+                    if (id === AIR_ID) {
+                        continue;
+                    }
+                    if (id === this.WATER_ID) {
+                        primer.set(x, y, z, this.ICE_ID);
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     populateChunk(chunkX, chunkZ) {
@@ -313,6 +362,7 @@ export default class WorldGenerator extends Generator {
         let absoluteZ = chunkZ * 16;
         let treeSeed = this.random.seed;
         const centerBiome = this.getBiomeAt(absoluteX + 8, absoluteZ + 8);
+        const isJungle = !!centerBiome && centerBiome.tree === 'jungle';
         let treeAttempts = centerBiome ? (centerBiome.trees ?? 0) : 0;
         if (treeAttempts < 0) treeAttempts = 0;
 
@@ -322,7 +372,9 @@ export default class WorldGenerator extends Generator {
             let totalY = this.world.getHeightAt(totalX, totalZ);
             if (totalY <= 0 || totalY >= 255) continue;
 
-            let biome = this.getBiomeAt(totalX, totalZ);
+            // Jungle chunks use their centre biome so the whole chunk fills
+            // with trees, even where the narrow jungle patch noise changes.
+            let biome = isJungle ? centerBiome : this.getBiomeAt(totalX, totalZ);
             const treeType = biome ? biome.tree : null;
             if (!treeType) continue;
 
@@ -341,8 +393,8 @@ export default class WorldGenerator extends Generator {
                     ? new TreeGenerator(this.world, treeSeed, 'mega_spruce')
                     : new TreeGenerator(this.world, treeSeed, 'spruce');
             } else if (treeType === 'jungle') {
-                if (roll < 10) tg = new BigTreeGenerator(this.world, treeSeed, 'oak');
-                else if (roll < 35) tg = new TreeGenerator(this.world, treeSeed, 'mega_jungle');
+                if (roll < 8) tg = new BigTreeGenerator(this.world, treeSeed, 'oak');
+                else if (roll < 55) tg = new TreeGenerator(this.world, treeSeed, 'mega_jungle');
                 else tg = new TreeGenerator(this.world, treeSeed, 'jungle');
             } else if (treeType === 'acacia') {
                 tg = roll < 80
@@ -355,7 +407,12 @@ export default class WorldGenerator extends Generator {
             } else {
                 tg = new TreeGenerator(this.world, treeSeed, 'oak');
             }
-            tg.generateAtBlock(totalX, totalY, totalZ);
+            if (tg.generateAtBlock(totalX, totalY, totalZ)) continue;
+            // A mega jungle tree needs 2x2 clear ground. Fall back to a normal
+            // jungle tree so dense jungle chunks keep their trees.
+            if (treeType === 'jungle' && !(tg instanceof TreeGenerator && tg.style === 'jungle')) {
+                new TreeGenerator(this.world, treeSeed, 'jungle').generateAtBlock(totalX, totalY, totalZ);
+            }
         }
 
         let houseGenerator = new UndergroundHouseGenerator(this.world, this.random.seed);
@@ -378,11 +435,11 @@ export default class WorldGenerator extends Generator {
             }
         }
 
-        let flowerPatches = this.random.nextInt(2); 
+        let flowerPatches = isJungle ? 4 + this.random.nextInt(4) : this.random.nextInt(2); 
         for (let i = 0; i < flowerPatches; i++) {
             let patchX = absoluteX + this.random.nextInt(16);
             let patchZ = absoluteZ + this.random.nextInt(16);
-            let patchCount = 3 + this.random.nextInt(5); 
+            let patchCount = isJungle ? 5 + this.random.nextInt(5) : 3 + this.random.nextInt(5); 
 
             let isDoubleType = this.random.nextInt(10) < 3;
             
@@ -412,7 +469,8 @@ export default class WorldGenerator extends Generator {
                 
                 let biome = this.getBiomeAt(plantX, plantZ);
                 if (biome && biome.isSnowy()) continue;
-                if (this.hasTreeAbove(plantX, plantZ, plantY)) continue;
+                const jungleHere = isJungle || (!!biome && biome.tree === 'jungle');
+                if (!jungleHere && this.hasTreeAbove(plantX, plantZ, plantY)) continue;
 
                 let plantId;
                 if (isDoubleType && this.random.nextInt(2) === 0) {
@@ -453,11 +511,11 @@ export default class WorldGenerator extends Generator {
             }
         }
 
-        let grassPatches = 2 + this.random.nextInt(3);
+        let grassPatches = isJungle ? 10 + this.random.nextInt(6) : 2 + this.random.nextInt(3);
         for (let i = 0; i < grassPatches; i++) {
             let patchX = absoluteX + this.random.nextInt(16);
             let patchZ = absoluteZ + this.random.nextInt(16);
-            let patchCount = 3 + this.random.nextInt(5);
+            let patchCount = isJungle ? 8 + this.random.nextInt(7) : 3 + this.random.nextInt(5);
 
             for (let j = 0; j < patchCount; j++) {
                 let plantX = patchX + this.random.nextInt(5) - 2;
@@ -470,9 +528,14 @@ export default class WorldGenerator extends Generator {
 
                 let biome = this.getBiomeAt(plantX, plantZ);
                 if (biome && biome.isSnowy()) continue;
-                if (this.hasTreeAbove(plantX, plantZ, plantY)) continue;
+                const jungleHere = isJungle || (!!biome && biome.tree === 'jungle');
+                if (!jungleHere && this.hasTreeAbove(plantX, plantZ, plantY)) continue;
 
-                this.world.setBlockAt(plantX, plantY, plantZ, this.GRASS_PLANT_ID);
+                if (jungleHere && this.random.nextInt(5) === 0) {
+                    this.world.setBlockAt(plantX, plantY, plantZ, BlockRegistry.BUSH.getId());
+                } else {
+                    this.world.setBlockAt(plantX, plantY, plantZ, this.GRASS_PLANT_ID);
+                }
             }
         }
 
@@ -548,6 +611,44 @@ export default class WorldGenerator extends Generator {
                 this.world.setBlockAt(clayX, clayY, clayZ, this.CLAY_ID);
             }
         }
+
+        // Presents turn up now and then on open ground, mostly in snowy biomes.
+        const presentBlock = BlockRegistry.PRESENT;
+        if (presentBlock && typeof presentBlock.getId === "function") {
+            const centerSnowy = centerBiome ? centerBiome.isSnowy() : false;
+            const presentChance = centerSnowy ? 0.3 : 0.03;
+            if (this.random.nextFloat() < presentChance) {
+                const attempts = centerSnowy ? 2 : 1;
+                for (let i = 0; i < attempts; i++) {
+                    const presentX = absoluteX + this.random.nextInt(16);
+                    const presentZ = absoluteZ + this.random.nextInt(16);
+                    const placeBiome = this.getBiomeAt(presentX, presentZ);
+                    // Outside snowy land, keep the few presents on snowy ground too.
+                    if (!centerSnowy && placeBiome && !placeBiome.isSnowy() && this.random.nextInt(4) !== 0) continue;
+                    const presentY = this.findPresentPlaceY(presentX, presentZ);
+                    if (presentY < 0) continue;
+                    this.world.setBlockAt(presentX, presentY, presentZ, presentBlock.getId());
+                }
+            }
+        }
+    }
+
+    // Lowest ground that can hold a present. Snow layers are replaced, and
+    // trees, liquid and open air are refused.
+    findPresentPlaceY(x, z) {
+        for (let y = 255; y > 0; y--) {
+            const typeId = this.world.getBlockAt(x, y, z);
+            if (typeId === 0) continue;
+            if (this.isTreeBlock(typeId)) return -1;
+            if (typeId === this.WATER_ID || typeId === BlockRegistry.LAVA?.getId()) return -1;
+            if (typeId === this.SNOW_LAYER_ID) return y;
+
+            const block = Block.getById(typeId);
+            if (!block || typeof block.isSolid !== "function" || !block.isSolid()) return -1;
+            if (this.world.getBlockAt(x, y + 1, z) !== 0) return -1;
+            return y + 1;
+        }
+        return -1;
     }
 
     generateOres(chunkX, chunkZ, primer) {
@@ -718,9 +819,20 @@ export default class WorldGenerator extends Generator {
                 let gravelPatchNoise = natureNoise2[xzIdx] + this.random.nextFloat() * 0.2 > 3;
                 let stonePatchNoise = (natureNoise3[xzIdx] / 3 + 3 + this.random.nextFloat() * 0.25);
 
-                const columnBiome = this.getBiomeAt(chunkX * 16 + x, chunkZ * 16 + z);
-                const biomeTopId = this.getBiomeBlockId(columnBiome?.topBlock, this.GRASS_ID);
+                const worldX = chunkX * 16 + x;
+                const worldZ = chunkZ * 16 + z;
+                const columnBiome = this.getBiomeAt(worldX, worldZ);
+                let biomeTopId = this.getBiomeBlockId(columnBiome?.topBlock, this.GRASS_ID);
                 const biomeFillerId = this.getBiomeBlockId(columnBiome?.fillerBlock, this.DIRT_ID);
+
+                // Jungle floors get patches of podzol. The 4x4 cells keep the
+                // patches blocky, and the hash keeps the pattern stable.
+                if (biomeTopId === this.GRASS_ID && columnBiome && columnBiome.tree === 'jungle') {
+                    const cellX = Math.floor(worldX / 4);
+                    const cellZ = Math.floor(worldZ / 4);
+                    const hash = Math.floor(Math.abs(Math.sin(cellX * 12.9898 + cellZ * 78.233) * 43758.5453) * 1000) % 100;
+                    if (hash < 45) biomeTopId = this.PODZOL_ID;
+                }
                 const isMesa = columnBiome?.mesa === true;
 
                 let prevStonePatchNoise = -1;

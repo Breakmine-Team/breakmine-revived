@@ -90,11 +90,10 @@ export default class BlockBluestoneRepeater extends Block {
         const block = Block.getById(blockId);
         if (!block) return false;
 
-        if (typeof block.getPower === 'function') {
-            return block.getPower(world, inputX, inputY, inputZ, this._getDirectionFaces(data).frontFace) > 0;
-        }
-
-        return block.isPowerSource;
+        return Block.getPowerFromNeighbor(
+            world, inputX, inputY, inputZ,
+            this._getDirectionFaces(data).frontFace, x, y, z
+        ) > 0;
     }
 
     getPower(world, x, y, z, face) {

@@ -1,13 +1,51 @@
 const WebSocket = require('ws');
 const https = require('https');
 const { fork } = require('child_process');
-const { initServer, onConnection, stopServer } = require('./ServerRuntime.js');
 const Logger = require('./logger.js').default;
+const nodeFs = require('fs');
+const nodePath = require('path');
+
+let log = Logger;
+
+// SAVE_DIR sets where world files and settings go: an absolute path, or a
+// relative path or folder name resolved from the project root. DATA_DIR is
+// accepted as the old name.
+const APP_ROOT = nodePath.resolve(__dirname, '..', '..', '..', '..', '..');
+const SAVE_DIR_ENV = process.env.SAVE_DIR || process.env.DATA_DIR || '';
+const DATA_DIR = SAVE_DIR_ENV ? nodePath.resolve(APP_ROOT, SAVE_DIR_ENV) : '';
+
+if (DATA_DIR) {
+    process.env.SAVE_DIR = DATA_DIR;
+    process.env.DATA_DIR = DATA_DIR;
+
+    if (!nodeFs.existsSync(DATA_DIR)) {
+        nodeFs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+
+    // The image ships a default serverconfig.conf next to the code, but only
+    // the data folder survives a redeploy. Seed it once so the main server
+    // reads (and /op writes) serverconfig.conf there rather than the copy
+    // baked into the image.
+    const shippedConfig = nodePath.join(APP_ROOT, 'serverconfig.conf');
+    const volumeConfig = nodePath.join(DATA_DIR, 'serverconfig.conf');
+    try {
+        if (!nodeFs.existsSync(volumeConfig) && nodeFs.existsSync(shippedConfig)) {
+            nodeFs.copyFileSync(shippedConfig, volumeConfig);
+            log.info('Server', `Seeded ${volumeConfig} from the default server config`);
+        }
+    } catch (e) {
+        log.warn('Server', `Could not seed serverconfig.conf: ${e.message}`);
+    }
+
+    process.chdir(DATA_DIR);
+    log.info('Server', `Working directory set to ${DATA_DIR}`);
+}
+
+const { initServer, onConnection, stopServer } = require('./ServerRuntime.js');
 const config = require('./config.js').default;
 const { installServerModsFromEnv } = require('./serverModDownloads.js');
 const { IsomorphicFilesystem } = require('../client/fs/IsomorphicFilesystem.js');
 
-let log = Logger;
 const PORT = config.port;
 const fs = new IsomorphicFilesystem();
 
@@ -18,32 +56,6 @@ const MULTISERVER_CHILD_ENV = 'MULTISERVER_CHILD';
 // /server list without guessing from its own configuration.
 const MULTISERVER_PORTS_ENV = 'MULTISERVER_PORTS';
 
-
-if (process.env.DATA_DIR) {
-    const nodeFs = require('fs');
-    const nodePath = require('path');
-    if (!nodeFs.existsSync(process.env.DATA_DIR)) {
-        nodeFs.mkdirSync(process.env.DATA_DIR, { recursive: true });
-    }
-
-    // The image ships a default serverconfig.conf next to the code, but only
-    // the data volume survives a redeploy. Seed the volume once so the main
-    // server reads (and /op writes) /data/serverconfig.conf rather than the
-    // copy baked into the image.
-    const shippedConfig = nodePath.join(__dirname, '..', '..', '..', '..', '..', 'serverconfig.conf');
-    const volumeConfig = nodePath.join(process.env.DATA_DIR, 'serverconfig.conf');
-    try {
-        if (!nodeFs.existsSync(volumeConfig) && nodeFs.existsSync(shippedConfig)) {
-            nodeFs.copyFileSync(shippedConfig, volumeConfig);
-            log.info('Server', `Seeded ${volumeConfig} from the default server config`);
-        }
-    } catch (e) {
-        log.warn('Server', `Could not seed serverconfig.conf: ${e.message}`);
-    }
-
-    process.chdir(process.env.DATA_DIR);
-    log.info('Server', `Working directory set to ${process.env.DATA_DIR}`);
-}
 
 let wss = null;
 let supervisor = null;

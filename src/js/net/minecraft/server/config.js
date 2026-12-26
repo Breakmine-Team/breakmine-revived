@@ -9,13 +9,17 @@ const ENV = (typeof process !== 'undefined' && process.env) || {};
 // Where the server's code lives, which is also where the image ships the
 // default serverconfig.conf.
 const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
-const PROJECT_ROOT = ENV.DATA_DIR || APP_ROOT;
+// SAVE_DIR sets the folder: absolute, or relative to the project root.
+// DATA_DIR is accepted as the old name.
+const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
+const PROJECT_ROOT = SAVE_DIR
+    ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
+    : APP_ROOT;
 const WORLDS_DIR = path.join(PROJECT_ROOT, 'worlds');
 
-// The Docker image mounts the persistent data volume here. The main server's
-// config is read from the volume first so edits survive a redeploy, falling
-// back to the copy baked into the image when the volume has none.
-const VOLUME_CONFIG = '/data/serverconfig.conf';
+// The main server's config is read from the save folder first so edits survive
+// a redeploy, falling back to the copy baked into the image when there is none.
+const VOLUME_CONFIG = path.join(PROJECT_ROOT, 'serverconfig.conf');
 
 const defaults = {
     server: 'main',

@@ -13,6 +13,8 @@ services:
       - "8004"
     environment:
       WIKI_DATA_DIR: /data
+      # Database file name inside WIKI_DATA_DIR. Default: wiki.db.
+      # DB_NAME: wiki.db
       # Set explicitly so an injected PORT cannot move the wiki off 8001: the
       # proxy routes each hostname to a fixed container port.
       WIKI_PORT: "8001"

@@ -251,6 +251,8 @@ export default class WeatherRenderer {
         const centerZ = player && Number.isFinite(player.z) ? player.z : camera.position.z;
         const blockX = Math.floor(centerX);
         const blockZ = Math.floor(centerZ);
+        const centerY = player && Number.isFinite(player.y) ? player.y : camera.position.y;
+        const skyGround = Math.floor(centerY);
 
         this.updateColumns(blockX, blockZ);
 
@@ -292,8 +294,11 @@ export default class WeatherRenderer {
                 && Math.abs(offsetColumnZ) <= RAIN_RADIUS
                 && !(offsetColumnX === 0 && offsetColumnZ === 0);
 
-            if (!drop.active || !inFootprint || drop.y < drop.ground) {
-                this.respawnDrop(drop, i, surface);
+            // High above the ground the rain falls around the player instead
+            // of staying at the ground below.
+            const ground = Math.max(surface, skyGround);
+            if (!drop.active || !inFootprint || drop.y < ground) {
+                this.respawnDrop(drop, i, ground);
             }
 
             drop.y -= drop.speed * delta;

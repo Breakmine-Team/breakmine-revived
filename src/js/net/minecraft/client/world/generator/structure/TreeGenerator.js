@@ -44,7 +44,9 @@ export default class TreeGenerator extends Generator {
     }
 
     generateAtBlock(x, y, z) {
-        if (this.hasNearbyTrunk(x, y, z)) return false;
+        // Jungle trees grow into each other on purpose, so they skip the
+        // nearby-trunk check and form a dense canopy.
+        if (this.woodType !== 'jungle' && this.hasNearbyTrunk(x, y, z)) return false;
         switch (this.style) {
             case 'spruce':
             case 'spruce_tall':
@@ -78,7 +80,14 @@ export default class TreeGenerator extends Generator {
     }
 
     isDirtBlock(typeId) {
-        return typeId === BlockRegistry.GRASS.getId() || typeId === BlockRegistry.DIRT.getId();
+        return typeId === BlockRegistry.GRASS.getId() || typeId === BlockRegistry.DIRT.getId()
+            || typeId === BlockRegistry.PODZOL.getId();
+    }
+
+    // Trees turn grass to dirt under the trunk. Podzol stays podzol.
+    setGroundDirt(x, y, z) {
+        if (this.getBlock(x, y, z) === BlockRegistry.PODZOL.getId()) return;
+        this.world.setBlockAt(x, y, z, BlockRegistry.DIRT.getId());
     }
 
     getBlock(x, y, z) {
@@ -132,11 +141,16 @@ export default class TreeGenerator extends Generator {
         if (this.woodType === 'birch') height = this.random.nextInt(3) + 5;
         if (this.woodType === 'jungle') height = this.random.nextInt(7) + 4;
 
-        if (!this.checkSpace(x, y, z, height, 0, 1, 2)) return false;
+        // Jungle trees only need a free trunk column. Their leaves skip solid
+        // blocks, so they can grow on slopes and fill the jungle densely.
+        const spaceOk = this.woodType === 'jungle'
+            ? this.checkSpace(x, y, z, height, 0, 0, 0)
+            : this.checkSpace(x, y, z, height, 0, 1, 2);
+        if (!spaceOk) return false;
         if (!this.isDirtBlock(this.getBlock(x, y - 1, z))) return false;
         if (y >= Generator.TOTAL_HEIGHT - height - 1) return false;
 
-        this.world.setBlockAt(x, y - 1, z, BlockRegistry.DIRT.getId());
+        this.setGroundDirt(x, y - 1, z);
 
         const leafTop = y + height;
         for (let totalY = leafTop - 3; totalY <= leafTop; totalY++) {
@@ -173,7 +187,7 @@ export default class TreeGenerator extends Generator {
         if (!this.isDirtBlock(this.getBlock(x, y - 1, z))) return false;
         if (y >= Generator.TOTAL_HEIGHT - height - 1) return false;
 
-        this.world.setBlockAt(x, y - 1, z, BlockRegistry.DIRT.getId());
+        this.setGroundDirt(x, y - 1, z);
 
         let radius = this.random.nextInt(2);
         let nextRadius = 1;
@@ -238,7 +252,7 @@ export default class TreeGenerator extends Generator {
 
         for (let ox = 0; ox < 2; ox++) {
             for (let oz = 0; oz < 2; oz++) {
-                this.world.setBlockAt(x + ox, y - 1, z + oz, BlockRegistry.DIRT.getId());
+                this.setGroundDirt(x + ox, y - 1, z + oz);
             }
         }
 
@@ -295,7 +309,7 @@ export default class TreeGenerator extends Generator {
 
         for (let ox = 0; ox < 2; ox++) {
             for (let oz = 0; oz < 2; oz++) {
-                this.world.setBlockAt(x + ox, y - 1, z + oz, BlockRegistry.DIRT.getId());
+                this.setGroundDirt(x + ox, y - 1, z + oz);
             }
         }
 
@@ -350,7 +364,7 @@ export default class TreeGenerator extends Generator {
         if (!this.isDirtBlock(this.getBlock(x, y - 1, z))) return false;
         if (y >= Generator.TOTAL_HEIGHT - height - 1) return false;
 
-        this.world.setBlockAt(x, y - 1, z, BlockRegistry.DIRT.getId());
+        this.setGroundDirt(x, y - 1, z);
 
         const [dirX, dirZ] = this.randomHorizontal();
         const bendStart = height - this.random.nextInt(4) - 1;
@@ -444,7 +458,7 @@ export default class TreeGenerator extends Generator {
 
         for (let ox = 0; ox < 2; ox++) {
             for (let oz = 0; oz < 2; oz++) {
-                this.world.setBlockAt(x + ox, y - 1, z + oz, BlockRegistry.DIRT.getId());
+                this.setGroundDirt(x + ox, y - 1, z + oz);
             }
         }
 

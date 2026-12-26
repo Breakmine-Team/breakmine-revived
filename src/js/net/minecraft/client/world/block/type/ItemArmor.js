@@ -26,6 +26,12 @@ export default class ItemArmor extends ItemGeneric {
         return this.tex;
     }
 
+    // Leather armour items use grayscale icons and take a tint, the same as
+    // the armour on the player. Other materials stay untinted.
+    getColor() {
+        return this.material === "leather" ? 0xa06540 : 0xffffff;
+    }
+
     getDescription() {
         return `${this.description}\n§7Armor: ${this.armorPoints}§r`;
     }

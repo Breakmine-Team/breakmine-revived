@@ -33,11 +33,17 @@ export default class ItemBluestoneDustPlacer extends ItemGeneric {
             return;
         }
 
-        world.setBlockAt(x, y, z, this.getPlacedBlock().getId());
-        this.getPlacedBlock().onBlockPlaced(world, x, y, z, hitFace);
+        const placedBlock = this.getPlacedBlock();
+        if (placedBlock.isBluestoneDust === true && hitFace && hitFace.y === 1
+            && world.getBlockAt(x, y - 1, z) === placedBlock.getId()) {
+            return;
+        }
+
+        world.setBlockAt(x, y, z, placedBlock.getId());
+        placedBlock.onBlockPlaced(world, x, y, z, hitFace);
         if (world && !world.minecraft.player.creative) itemstack.shrink(1);
         world.minecraft.player.swingArm();
-        this.notifyServerPlacement(world, x, y, z, hitFace, this.getPlacedBlock().getId());
+        this.notifyServerPlacement(world, x, y, z, hitFace, placedBlock.getId());
     }
 
     notifyServerPlacement(world, x, y, z, hitFace, blockId) {

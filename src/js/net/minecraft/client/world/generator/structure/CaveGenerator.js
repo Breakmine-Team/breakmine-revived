@@ -27,8 +27,6 @@ export default class CaveGenerator extends Generator {
                 this.generateCave(chunkX, chunkZ, originChunkX, originChunkZ, primer);
             }
         }
-
-        this.generateSlimeBlocks(originChunkX, originChunkZ, primer);
     }
 
     generateSlimeBlocks(chunkX, chunkZ, primer) {

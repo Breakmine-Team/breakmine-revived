@@ -1014,6 +1014,14 @@ export function onConnection(ws, req) {
                 const targetId = payload.target;
                 const damage = payload.damage || 2;
                 const attacker = player.username;
+                // Enforce the attack cooldown on the server as well, so a client
+                // cannot skip the wait and hit faster than the weapon allows.
+                const now = Date.now();
+                const cooldownMs = Math.max(250, Math.min(1000, Number(payload.cooldown) * 50 || 250));
+                if (now - (player.lastAttackTime || 0) < cooldownMs) {
+                    return;
+                }
+                player.lastAttackTime = now;
                 if (targetId != null) {
                     const players = getPlayers();
                     const hurtPacket = JSON.stringify({

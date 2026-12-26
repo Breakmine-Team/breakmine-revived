@@ -70,6 +70,14 @@ export default class BlockLeave extends Block {
     }
 
     getDrop(world, x, y, z) {
+        const saplingKeys = {
+            oak: 'OAK_SAPLING', spruce: 'SPRUCE_SAPLING', birch: 'BIRCH_SAPLING',
+            jungle: 'JUNGLE_SAPLING', acacia: 'ACACIA_SAPLING', dark_oak: 'DARK_OAK_SAPLING'
+        };
+        const sapling = BlockRegistry[saplingKeys[this.woodType]];
+        if (sapling && Math.random() < (this.woodType === 'jungle' ? 0.1 : 0.05)) {
+            return [sapling.getId(), 1];
+        }
         const rnd = Math.random();
         const rnd2 = Math.random();
         if (rnd2 > 0.5) {

@@ -124,11 +124,9 @@ export default class BlockBluestoneDust extends Block {
                 if (!this.canReadFrom(world, x, y, z, nx - x, ny - y, nz - z)) continue;
                 const p = this.getPower(world, nx, ny, nz) - this.wirePowerLoss;
                 if (p > best) best = p;
-            } else if (typeof block.getPower === 'function') {
-                const p = block.getPower(world, nx, ny, nz, neighborFace);
+            } else {
+                const p = Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z);
                 if (p > best) best = p;
-            } else if (block.isPowerSource) {
-                return MAX_POWER;
             }
         }
 
@@ -147,8 +145,21 @@ export default class BlockBluestoneDust extends Block {
     }
 
     _scheduleNeighbors(world, x, y, z) {
-        for (const [dx, dy, dz] of this._neighborOffsets()) {
-            world.scheduleBlockTick(x + dx, y + dy, z + dz, TICK_DELAY);
+        const offsets = this._neighborOffsets();
+        for (const [dx, dy, dz] of offsets) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const nz = z + dz;
+            world.scheduleBlockTick(nx, ny, nz, TICK_DELAY);
+            if (Block.isPowerConductor(Block.getById(world.getBlockAt(nx, ny, nz)))) {
+                for (const [dx2, dy2, dz2] of offsets) {
+                    const tx = nx + dx2;
+                    const ty = ny + dy2;
+                    const tz = nz + dz2;
+                    if (tx === x && ty === y && tz === z) continue;
+                    world.scheduleBlockTick(tx, ty, tz, TICK_DELAY);
+                }
+            }
         }
     }
 

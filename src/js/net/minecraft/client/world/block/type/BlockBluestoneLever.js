@@ -54,8 +54,22 @@ export default class BlockBluestoneLever extends Block {
             [x, y - 1, z],
             [x, y + 1, z],
         ];
+        const offsets = [
+            [1, 0, 0], [-1, 0, 0],
+            [0, 0, 1], [0, 0, -1],
+            [0, 1, 0], [0, -1, 0],
+        ];
         for (const [nx, ny, nz] of neighbors) {
             world.scheduleBlockTick(nx, ny, nz, 1);
+            if (Block.isPowerConductor(Block.getById(world.getBlockAt(nx, ny, nz)))) {
+                for (const [dx, dy, dz] of offsets) {
+                    const tx = nx + dx;
+                    const ty = ny + dy;
+                    const tz = nz + dz;
+                    if (tx === x && ty === y && tz === z) continue;
+                    world.scheduleBlockTick(tx, ty, tz, 1);
+                }
+            }
         }
     }
 
@@ -87,6 +101,14 @@ export default class BlockBluestoneLever extends Block {
             world.setBlockDataAt(x, y, z, (data & ~1) | (1 - (data & 1)));
             this._scheduleNeighbors(world, x, y, z);
             world.notifyNeighborBlockChange(x, y, z);
+            const offsets = [
+                [1, 0, 0], [-1, 0, 0],
+                [0, 0, 1], [0, 0, -1],
+                [0, 1, 0], [0, -1, 0],
+            ];
+            for (const [dx, dy, dz] of offsets) {
+                world.notifyNeighborBlockChange(x + dx, y + dy, z + dz);
+            }
             world.minecraft?.player?.swingArm?.();
             if (world.minecraft && world.minecraft.soundManager) {
                 world.minecraft.soundManager.playGuiClick();
@@ -103,6 +125,7 @@ export default class BlockBluestoneLever extends Block {
 
     isSolid() { return false; }
     isTranslucent() { return false; }
+    getAmbientOcclusion() { return false; }
     canCastAmbientOcclusion() { return false; }
 
     getTextureForFace(face, data, x, y, z, world) {

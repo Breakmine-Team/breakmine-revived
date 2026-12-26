@@ -15,7 +15,6 @@ export default class BlockSnowLayer extends Block {
         this.hardness = 0.1;
         this.sound = Block.sounds.grass;
         this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
-        this.noFaceCull = true;
         this.isSnowLayer = true;
     }
 
@@ -54,11 +53,24 @@ export default class BlockSnowLayer extends Block {
     }
 
     getAmbientOcclusion() {
-        return false;
+        return true;
     }
 
     canCastAmbientOcclusion() {
-        return false;
+        return true;
+    }
+
+    // Neighbors above the snow layer must still show their side faces, but a
+    // block below it can cull its top face: every layer covers the full 1x1
+    // footprint. Only a full eight-layer stack covers a neighbor's side face.
+    occludesNeighborFace(world, x, y, z, neighborFace) {
+        if (neighborFace === EnumBlockFace.TOP) {
+            return true;
+        }
+        if (neighborFace === EnumBlockFace.BOTTOM) {
+            return false;
+        }
+        return this.getLayers(world, x, y, z) >= 8;
     }
 
     getPreferredToolType() {
@@ -66,8 +78,14 @@ export default class BlockSnowLayer extends Block {
     }
 
     shouldRenderFace(world, x, y, z, face, prefetchedTypeId) {
-        if (face === EnumBlockFace.TOP) {
-            return true;
+        if (face !== EnumBlockFace.TOP && face !== EnumBlockFace.BOTTOM) {
+            const neighborId = prefetchedTypeId !== undefined
+                ? prefetchedTypeId
+                : world.getBlockAtFace(x, y, z, face);
+            if (neighborId === this.id) {
+                const neighborLayers = this.getLayers(world, x + face.x, y + face.y, z + face.z);
+                return neighborLayers < this.getLayers(world, x, y, z);
+            }
         }
         return super.shouldRenderFace(world, x, y, z, face, prefetchedTypeId);
     }

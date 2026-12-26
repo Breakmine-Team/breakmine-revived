@@ -33,7 +33,9 @@ except ImportError:
 SECRET_KEY = os.environ.get('WIKI_SECRET_KEY') or 'wikipedia_style_minimal_css_secret_key'
 # Everything that must survive a restart lives in DATA_DIR. In Docker this is a volume.
 DATA_DIR = os.environ.get('WIKI_DATA_DIR') or '.'
-DB_PATH = os.path.join(DATA_DIR, 'wiki.db')
+DB_NAME_RAW = (os.environ.get('DB_NAME') or 'wiki.db').strip() or 'wiki.db'
+DB_NAME = DB_NAME_RAW if DB_NAME_RAW.endswith('.db') else DB_NAME_RAW + '.db'
+DB_PATH = os.path.join(DATA_DIR, DB_NAME)
 UPLOAD_FOLDER = os.path.join(DATA_DIR, 'mod_files')
 TEMP_UPLOAD_FOLDER = os.path.join(DATA_DIR, 'temp_mods')
 IMAGE_FOLDER = os.path.join(DATA_DIR, 'mod_images')

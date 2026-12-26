@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 import Database from 'better-sqlite3';
 
-const DB_FILE = 'wiki.db';
+const DB_NAME_RAW = String(process.env.DB_NAME || 'wiki.db').trim() || 'wiki.db';
+const DB_FILE = DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : `${DB_NAME_RAW}.db`;
 const PORT = process.env.PORT || 8001;
 const SSL_PORT = process.env.SSL_PORT || 8443;
 

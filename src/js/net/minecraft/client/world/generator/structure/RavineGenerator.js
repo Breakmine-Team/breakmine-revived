@@ -22,8 +22,10 @@ export default class RavineGenerator extends Generator {
         this.WATER_ID = BlockRegistry.WATER.getId();
         this.LAVA_ID = BlockRegistry.LAVA.getId();
         this.BEDROCK_ID = BlockRegistry.BEDROCK.getId();
+        this.SLIME_ID = BlockRegistry.SLIME.getId();
 
         this.CARVE_IDS = new Set([
+            this.SLIME_ID,
             this.STONE_ID,
             this.DIRT_ID,
             this.GRASS_ID,
@@ -74,9 +76,14 @@ export default class RavineGenerator extends Generator {
 
         const steps = 36 + this.random.nextInt(27);
         const stepLength = 1.0 + this.random.nextFloat() * 0.25;
-        const radiusX = 2.0 + this.random.nextFloat() * 2.0;
-        const radiusZ = 2.0 + this.random.nextFloat() * 2.0;
-        const wallSlope = 2 + this.random.nextInt(4);
+        // The floor is wide, while the surface opening is only a thin slit.
+        const radiusX = 3.5 + this.random.nextFloat() * 3.5;
+        const radiusZ = 3.5 + this.random.nextFloat() * 3.5;
+        // The surface slit keeps a radius of about one block, whatever the
+        // floor size is, so it always stays open while still very thin.
+        const topRadius = 0.85 + this.random.nextFloat() * 0.5;
+        const topNarrow = topRadius / Math.max(radiusX, radiusZ);
+        const wallSlope = 0.7 + this.random.nextFloat() * 0.6;
         const slices = [];
 
         for (let step = 0; step < steps; step++) {
@@ -110,7 +117,30 @@ export default class RavineGenerator extends Generator {
             }
         }
 
-        const ravine = {slices, wallSlope};
+        // Each stretch can carry single source blocks on its walls. They are
+        // all the liquid that is generated; the normal liquid flow spreads
+        // them down the walls.
+        for (const slice of slices) {
+            slice.sources = [];
+            if (this.random.nextFloat() < 0.55) {
+                slice.sources.push({
+                    liquidId: this.WATER_ID,
+                    angle: this.random.nextFloat() * Math.PI * 2,
+                    frac: 0.35 + this.random.nextFloat() * 0.5,
+                    inner: 0.82 + this.random.nextFloat() * 0.15
+                });
+            }
+            if (this.random.nextFloat() < 0.35) {
+                slice.sources.push({
+                    liquidId: this.LAVA_ID,
+                    angle: this.random.nextFloat() * Math.PI * 2,
+                    frac: 0.04 + this.random.nextFloat() * 0.28,
+                    inner: 0.82 + this.random.nextFloat() * 0.15
+                });
+            }
+        }
+
+        const ravine = {slices, wallSlope, topNarrow};
         this.ravineCache.set(key, ravine);
         if (this.ravineCache.size > this.ravineCacheLimit) {
             this.ravineCache.delete(this.ravineCache.keys().next().value);
@@ -125,12 +155,18 @@ export default class RavineGenerator extends Generator {
             const slice = slices[i];
             this.carveRavineSlice(
                 primer, heightCache, originChunkX, originChunkZ,
-                slice.x, slice.z, slice.radiusX, slice.radiusZ, slice.floorY, ravine.wallSlope
+                slice.x, slice.z, slice.radiusX, slice.radiusZ, slice.floorY,
+                ravine.wallSlope, ravine.topNarrow
             );
+        }
+        // Place liquid after every slice is carved, so a later slice cannot
+        // carve away the wall that holds a source.
+        for (let i = 0; i < slices.length; i++) {
+            this.placeRavineSources(primer, heightCache, originChunkX, originChunkZ, slices[i], ravine.topNarrow);
         }
     }
 
-    carveRavineSlice(primer, heightCache, originChunkX, originChunkZ, centerX, centerZ, radiusX, radiusZ, floorY, wallSlope) {
+    carveRavineSlice(primer, heightCache, originChunkX, originChunkZ, centerX, centerZ, radiusX, radiusZ, floorY, wallSlope, topNarrow = 0.15) {
         if (radiusX < 0.5 || radiusZ < 0.5) {
             return;
         }
@@ -174,19 +210,91 @@ export default class RavineGenerator extends Generator {
                     continue;
                 }
 
-                // The centre reaches the full depth; the edges step up to form
-                // sloped walls instead of a square-sided trench.
+                // The floor is wide. The walls lean inward as they rise, so
+                // the top opening is only a thin slit.
                 const bottomY = Math.max(1, Math.floor(floorY + distanceSq * wallSlope));
                 if (bottomY >= topY) {
                     continue;
                 }
 
+                const height = Math.max(1, topY - floorY);
                 for (let y = topY; y >= bottomY; y--) {
+                    const t = Math.max(0, Math.min(1, (y - floorY) / height));
+                    const allowed = 1.0 - (1.0 - topNarrow) * Math.pow(t, 1.8);
+                    if (distanceSq > allowed * allowed) {
+                        continue;
+                    }
                     const id = primer.get(localX, y, localZ);
                     if (id !== this.BEDROCK_ID && this.CARVE_IDS.has(id)) {
                         primer.set(localX, y, localZ, 0);
                     }
                 }
+
+            }
+        }
+    }
+
+    placeRavineSources(primer, heightCache, originChunkX, originChunkZ, slice, topNarrow) {
+        const sources = slice.sources;
+        if (!sources || sources.length === 0) {
+            return;
+        }
+
+        const originX = originChunkX * 16;
+        const originZ = originChunkZ * 16;
+        const isWall = (id) => id === this.BEDROCK_ID || this.CARVE_IDS.has(id);
+
+        for (const source of sources) {
+            const frac = Math.max(0, Math.min(1, source.frac));
+            const allowed = 1.0 - (1.0 - topNarrow) * Math.pow(frac, 1.8);
+            const radial = allowed * source.inner;
+            const worldX = Math.floor(slice.x + Math.cos(source.angle) * slice.radiusX * radial);
+            const worldZ = Math.floor(slice.z + Math.sin(source.angle) * slice.radiusZ * radial);
+            const localX = worldX - originX;
+            const localZ = worldZ - originZ;
+            if (localX < 0 || localX > 15 || localZ < 0 || localZ > 15) {
+                continue;
+            }
+
+            const cacheIndex = localX + (localZ << 4);
+            let topY = heightCache[cacheIndex];
+            if (topY === -1 || topY === undefined) {
+                topY = this.getSurfaceY(primer, localX, localZ);
+                heightCache[cacheIndex] = topY;
+            }
+            if (topY <= 1) {
+                continue;
+            }
+
+            const y = Math.floor(slice.floorY + frac * Math.max(1, topY - slice.floorY));
+            if (y < 1 || y >= topY) {
+                continue;
+            }
+            if (primer.get(localX, y, localZ) !== 0) {
+                continue;
+            }
+
+            // Put the source in the solid wall next to this open cell, so it
+            // sits flush on the wall and never hangs in open air.
+            const neighbors = [
+                [localX - 1, localZ],
+                [localX + 1, localZ],
+                [localX, localZ - 1],
+                [localX, localZ + 1]
+            ];
+            let placed = false;
+            for (const [wx, wz] of neighbors) {
+                if (wx < 0 || wx > 15 || wz < 0 || wz > 15) {
+                    continue;
+                }
+                if (isWall(primer.get(wx, y, wz))) {
+                    primer.set(wx, y, wz, source.liquidId);
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                continue;
             }
         }
     }

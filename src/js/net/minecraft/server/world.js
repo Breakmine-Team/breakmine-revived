@@ -17,8 +17,14 @@ const MODULE_DIR = path.moduleDir();
 
 
 
-const PROJECT_ROOT = ((typeof process !== 'undefined' && process.env) || {}).DATA_DIR
-    || path.join(MODULE_DIR, '..', '..', '..', '..', '..');
+const ENV = (typeof process !== 'undefined' && process.env) || {};
+const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
+// SAVE_DIR sets the folder: absolute, or relative to the project root.
+// DATA_DIR is accepted as the old name.
+const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
+const PROJECT_ROOT = SAVE_DIR
+    ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
+    : APP_ROOT;
 const WORLDS_DIR = path.join(PROJECT_ROOT, 'worlds');
 const DEFAULT_WORLD_DIR = PROJECT_ROOT;
 const DEFAULT_WORLD_FILE = path.join(PROJECT_ROOT, 'world_data.bin');

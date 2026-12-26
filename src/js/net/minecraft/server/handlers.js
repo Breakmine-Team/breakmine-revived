@@ -47,6 +47,8 @@ import { emitBlockAction } from './ServerModLoader.js';
 import { setRadio, clearRadio, setBlockRadio, clearBlockRadio, sendRadioStates } from './radios.js';
 import { RADIO_SOURCE_BLOCK, RADIO_UPDATE_PACKET_ID } from '../util/RadioConstants.js';
 import Block from '../client/world/block/Block.js';
+import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
+import { getGeneratedColumn } from './WorldGen.js';
 import { NO_MODULES } from '../util/environment.js';
 import {
     OFF_GRID_BEARING_CELL_PACKET_ID,
@@ -1161,6 +1163,12 @@ function handleBlockPlacement(player, buffer, offset) {
             }
         }
 
+        if (direction === 1 && existingId === 0 && getBlockAt(x, y, z) === blockId
+            && heldBlock.isBluestoneDust === true) {
+            rejectPlacement(player, placeX, placeY, placeZ);
+            return;
+        }
+
         if (typeof heldBlock.canPlaceAt === 'function' &&
             !heldBlock.canPlaceAt(serverWorld, placeX, placeY, placeZ, direction)) {
             rejectPlacement(player, placeX, placeY, placeZ);
@@ -1573,6 +1581,54 @@ function travelToDimension(player, targetDimension) {
     }
 }
 
+// Ravines contain only single liquid source blocks on their walls, so the
+// generated source needs a first tick before liquid flow starts spreading it.
+// Scan each nearby generated chunk once per player.
+function seedGeneratedLiquids(player, playerChunkX, playerChunkZ) {
+    if (!player.generatedLiquidChunks) {
+        player.generatedLiquidChunks = new Set();
+    }
+    const waterId = BlockRegistry.WATER.getId();
+    const lavaId = BlockRegistry.LAVA.getId();
+    const serverWorld = getServerWorld();
+    const radius = 2;
+
+    for (let cx = playerChunkX - radius; cx <= playerChunkX + radius; cx++) {
+        for (let cz = playerChunkZ - radius; cz <= playerChunkZ + radius; cz++) {
+            const key = `${cx},${cz}`;
+            if (player.generatedLiquidChunks.has(key)) continue;
+            player.generatedLiquidChunks.add(key);
+
+            const blocks = getGeneratedColumn(cx, cz);
+            if (!blocks) continue;
+
+            for (let y = 1; y < 160; y++) {
+                for (let lz = 0; lz < 16; lz++) {
+                    for (let lx = 0; lx < 16; lx++) {
+                        const index = (y << 8) | (lz << 4) | lx;
+                        const id = blocks[index];
+                        if (id !== waterId && id !== lavaId) continue;
+
+                        let open = false;
+                        if (y > 1 && blocks[index - 256] === 0) open = true;
+                        else if (lx > 0 && blocks[index - 1] === 0) open = true;
+                        else if (lx < 15 && blocks[index + 1] === 0) open = true;
+                        else if (lz > 0 && blocks[index - 16] === 0) open = true;
+                        else if (lz < 15 && blocks[index + 16] === 0) open = true;
+                        if (!open) continue;
+
+                        const block = Block.getById(id);
+                        serverWorld.scheduleBlockTick(
+                            cx * 16 + lx, y, cz * 16 + lz,
+                            block && block.tickRate ? block.tickRate : 5
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 function checkAndSendChunks(player) {
     const renderDistance = 5;
     const playerChunkX = Math.floor(player.x / 16);
@@ -1596,6 +1652,7 @@ function checkAndSendChunks(player) {
     // With client-side generation the client builds the base terrain itself, so
     // only chunks holding server-side block changes have to be transferred.
     if (announceClientTerrain(player) !== null) {
+        seedGeneratedLiquids(player, playerChunkX, playerChunkZ);
         const store = getSubChunkStore();
 
         for (let cx = playerChunkX - renderDistance; cx <= playerChunkX + renderDistance; cx++) {

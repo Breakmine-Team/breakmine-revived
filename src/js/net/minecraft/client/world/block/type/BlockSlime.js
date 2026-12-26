@@ -10,6 +10,7 @@ export default class BlockSlime extends Block {
         this.hardness = 0.5;
         this.sound = Block.sounds.cloth;
         this.inventoryTab = EnumCreativeInventoryTab.MATERIALS;
+        this.isSlimeBlock = true;
     }
 
     getTextureForFace(face) {

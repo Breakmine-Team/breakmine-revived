@@ -34,11 +34,7 @@ export default class BlockPixel extends Block {
             const block = Block.getById(blockId);
             if (!block) continue;
 
-            if (typeof block.getPower === 'function') {
-                if (block.getPower(world, nx, ny, nz, neighborFace) > 0) return true;
-            } else if (block.isPowerSource) {
-                return true;
-            }
+            if (Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z) > 0) return true;
         }
 
         return false;

@@ -25,6 +25,7 @@ import SoundGlass from "./sound/SoundGlass.js";
 import BlockGravel from "./type/BlockGravel.js";
 import BlockCobblestone from "./type/BlockCobblestone.js";
 import BlockGrassPath from "./type/BlockGrassPath.js";
+import BlockPodzol from "./type/BlockPodzol.js";
 import BlockStoneLike from "./type/BlockStoneLike.js";
 import BlockRawUranium from "./type/BlockRawUranium.js";
 import BlockCraftingTable from "./type/BlockCraftingTable.js";
@@ -98,6 +99,8 @@ import BlockScaffolding from "./type/BlockScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
 import BlockFlower from "./type/BlockFlower.js";
 import BlockGrassPlant from "./type/BlockGrassPlant.js";
+import BlockSapling from "./type/BlockSapling.js";
+import ItemBonemeal from "./type/ItemBonemeal.js";
 import BlockLava from "./type/BlockLava.js";
 import BlockLogic from "./type/BlockLogic.js";
 import BlockMossyCobblestone from "./type/BlockMossyCobblestone.js";
@@ -804,6 +807,16 @@ export class BlockRegistry {
         BlockRegistry.FLOWER_WITHER_ROSE = new BlockFlower(200, 0, "wither_rose", "Wither Rose");
         BlockRegistry.GRASS_PLANT = new BlockGrassPlant(201, 0, "grass", "Grass Plant");
 
+        BlockRegistry.OAK_SAPLING = new BlockSapling(621, 0, "oak", "Oak Sapling");
+        BlockRegistry.SPRUCE_SAPLING = new BlockSapling(622, 0, "spruce", "Spruce Sapling");
+        BlockRegistry.BIRCH_SAPLING = new BlockSapling(623, 0, "birch", "Birch Sapling");
+        BlockRegistry.JUNGLE_SAPLING = new BlockSapling(624, 0, "jungle", "Jungle Sapling");
+        BlockRegistry.ACACIA_SAPLING = new BlockSapling(625, 0, "acacia", "Acacia Sapling");
+        BlockRegistry.DARK_OAK_SAPLING = new BlockSapling(626, 0, "dark_oak", "Dark Oak Sapling");
+
+        BlockRegistry.ITEM_BONE = new ItemGeneric(628, 'bone', 'Bone');
+        BlockRegistry.ITEM_BONE_MEAL = new ItemBonemeal(627, 'bone_meal', 'Bone Meal');
+
         BlockRegistry.ITEM_APPLE = new ItemApple(83, 14);
         BlockRegistry.ITEM_BREAD = new ItemBread(84, 15);
         BlockRegistry.ITEM_BREAD_SLICE = new ItemFood(618, "bread_slice", "Bread Slice", 2);
@@ -846,6 +859,11 @@ export class BlockRegistry {
 
         BlockRegistry.STONEBRICK = new BlockStoneLike(116, 0, "stonebrick", "Stone Bricks");
         BlockRegistry.DARK_STONEBRICK = new BlockStoneLike(117, 0, "dark_stonebrick", "Dark Stone Bricks");
+        BlockRegistry.ANDESITE = new BlockStoneLike(629, 0, "andesite", "Andesite", 1.5, [629, 1]);
+        BlockRegistry.GRANITE = new BlockStoneLike(630, 0, "granite", "Granite", 1.5, [630, 1]);
+        BlockRegistry.POLISHED_ANDESITE = new BlockStoneLike(631, 0, "polished_andesite", "Polished Andesite", 1.5, [631, 1]);
+        BlockRegistry.POLISHED_GRANITE = new BlockStoneLike(632, 0, "polished_granite", "Polished Granite", 1.5, [632, 1]);
+        BlockRegistry.PODZOL = new BlockPodzol(633, 0);
 
         const toolMaterials = ['wood', 'stone', 'iron', 'diamond', 'gold'];
         let toolId = 91;
@@ -1000,7 +1018,7 @@ export class BlockRegistry {
         // machine, so a contraption standing on the ground cannot be assembled
         // with the ground still attached to it.
         const terrainKeys = [
-            'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'SAND', 'RED_SAND', 'GRAVEL', 'CLAY',
+            'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'PODZOL', 'SAND', 'RED_SAND', 'GRAVEL', 'CLAY',
             'SANDSTONE', 'CHISELED_SANDSTONE', 'SMOOTH_SANDSTONE',
             'RED_SANDSTONE', 'CHISELED_RED_SANDSTONE', 'SMOOTH_RED_SANDSTONE',
             'BEDROCK', 'SNOW', 'SNOW_LAYER', 'ICE', 'FARMLAND', 'HELLSTONE', 'END_STONE',
