@@ -965,6 +965,10 @@ export default class GameWindow {
             scale = guiScale;
         }
 
+        if (this.minecraft.creditsScene?.active === true) {
+            scale = 3;
+        }
+
         this.scaleFactor = scale;
         this.width = Math.ceil(wrapperWidth / scale);
         this.height = Math.ceil(wrapperHeight / scale);

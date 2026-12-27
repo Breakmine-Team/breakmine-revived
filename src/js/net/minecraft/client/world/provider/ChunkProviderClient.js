@@ -3,6 +3,7 @@ import Chunk from "../Chunk.js";
 import Block from "../block/Block.js";
 import { BlockRegistry } from "../block/BlockRegistry.js";
 import { buildTerrainPayload } from "../generator/JsonTerrain.js";
+import { BiomeRegistry } from "../biome/BiomeRegistry.js";
 
 const SECTION_COUNT = 16;
 const SECTION_VOLUME = 16 * 16 * 16;
@@ -166,7 +167,8 @@ export default class ChunkProviderClient extends ChunkProvider {
             chunkX: chunkX,
             chunkZ: chunkZ,
             worldType: this.terrain.generator,
-            seed: this.terrain.seed
+            seed: this.terrain.seed,
+            forcePlains: this.world?.minecraft?.creditsScene?.active === true
         });
     }
 
@@ -243,6 +245,9 @@ export default class ChunkProviderClient extends ChunkProvider {
         }
 
         const chunk = this.loadChunk(x, z);
+        if (this.world?.minecraft?.creditsScene?.active === true && BiomeRegistry.PLAINS) {
+            chunk.biomeMap.fill(BiomeRegistry.PLAINS.id);
+        }
         const jobId = this.nextJobId++;
 
         this.pendingChunks.set(key, {

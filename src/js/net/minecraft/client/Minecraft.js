@@ -22,6 +22,7 @@ import ModLoader from "./ModLoader.js";
 import CapeManager from "./render/CapeManager.js";
 import FriendsManager from "./FriendsManager.js";
 import CctvManager from "./CctvManager.js";
+import CreditsScene from "./CreditsScene.js";
 import GuiMainMenu from "./gui/screens/GuiMainMenu.js";
 import GuiLoadingScreen from "./gui/screens/GuiLoadingScreen.js";
 import GuiLoadingIntegratedServer from "./gui/screens/GuiLoadingIntegratedServer.js";
@@ -170,6 +171,7 @@ export default class Minecraft {
         this.capeManager = new CapeManager(this);
         this.friendsManager = new FriendsManager(this);
         this.cctvManager = new CctvManager(this);
+        this.creditsScene = new CreditsScene(this);
 
         this.movementLocks = new Set();
 
@@ -426,6 +428,7 @@ export default class Minecraft {
         this.musicManager.stopMusic();
 
         if (world === null) {
+            this.creditsScene?.stop?.();
             if (this.world !== null && this.currentWorldKey && this.isLocalSession()) {
                 const icon = this._captureWorldIcon();
                 if (icon) {
@@ -787,6 +790,18 @@ export default class Minecraft {
         return list;
     }
 
+    startCreditsScene() {
+        if (this.creditsScene.active) return;
+
+        this.creditsScene.begin();
+        this.createNewWorld("Credits Scene", { low: 123456789, high: 0 }, "normal", "creative");
+    }
+
+    exitCreditsScene() {
+        this.creditsScene.stop();
+        this.loadWorld(null);
+    }
+
     async createNewWorld(name, seedLong, worldType, gameMode) {
         const worldKey = 'w_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
         this.currentWorldKey = worldKey;
@@ -817,6 +832,7 @@ export default class Minecraft {
             seedHigh: seedLong.high,
             worldType: worldType,
             gameMode: gameMode || 'survival',
+            forcePlains: this.creditsScene?.active === true,
             username: this.getSession().getProfile().getUsername(),
             migrateData: null,
             clientMods: this.modLoader ? await this.modLoader.getServerModPayload() : [],
@@ -1352,6 +1368,10 @@ export default class Minecraft {
     }
 
     applyLookInput(deltaX, deltaY, sensitivity) {
+        if (this.creditsScene?.active) {
+            return;
+        }
+
         const player = this.player;
         if (!player) {
             return;
@@ -1535,6 +1555,8 @@ export default class Minecraft {
             this.ingameOverlay.onTick();
 
             this.cctvManager.onTick();
+
+            this.creditsScene.onTick();
 
             this.world.onTick();
 

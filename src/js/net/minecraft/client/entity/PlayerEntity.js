@@ -1126,6 +1126,23 @@ export default class PlayerEntity extends EntityLiving {
         return this.sprinting ? 0.13 : 0.1;
     }
 
+    creditsAheadBlock() {
+        return {
+            x: Math.floor(this.x),
+            y: Math.floor(this.y),
+            z: Math.floor(this.z + 0.7)
+        };
+    }
+
+    shouldWalkJump() {
+        if (!this.onGround) return false;
+
+        const ahead = this.creditsAheadBlock();
+
+        return this.world.isSolidBlockAt(ahead.x, ahead.y, ahead.z)
+            && !this.world.isSolidBlockAt(ahead.x, ahead.y + 1, ahead.z);
+    }
+
     moveRelative(forward, up, strafe, friction) {
         let distance = strafe * strafe + up * up + forward * forward;
 
@@ -1159,6 +1176,25 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     updateKeyboardInput() {
+        if (this.minecraft.creditsScene?.active) {
+            const ahead = this.creditsAheadBlock();
+            const blocked = this.world.isSolidBlockAt(ahead.x, ahead.y, ahead.z);
+            const tall = this.world.isSolidBlockAt(ahead.x, ahead.y + 1, ahead.z);
+
+            if (this.onGround && blocked && tall) {
+                this.minecraft.creditsScene.clearObstacleRow(this.world, ahead.x, ahead.y, ahead.z);
+                this.jumping = false;
+            } else {
+                this.jumping = this.shouldWalkJump();
+            }
+
+            this.moveForward = 0.55;
+            this.moveStrafing = 0.0;
+            this.sprinting = false;
+            this.setSneaking(false);
+            return;
+        }
+
         let moveForward = 0.0;
         let moveStrafe = 0.0;
 

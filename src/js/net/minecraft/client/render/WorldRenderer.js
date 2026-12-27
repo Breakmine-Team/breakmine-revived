@@ -178,6 +178,9 @@ export default class WorldRenderer {
 
         this.frustum = new THREE.Frustum();
 
+        this.creditsClipMin = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+        this.creditsClipMax = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+
         this.background = new THREE.Scene();
         this.background.matrixAutoUpdate = false;
 
@@ -668,7 +671,17 @@ export default class WorldRenderer {
 
         shaderPipeline?.prepareShadowMap?.();
 
+        const creditsClip = this.minecraft.creditsScene?.active === true;
+        if (creditsClip) {
+            this.webRenderer.clippingPlanes = [this.creditsClipMin, this.creditsClipMax];
+        }
+
         this.webRenderer.render(this.scene, this.camera);
+
+        if (creditsClip) {
+            this.webRenderer.clippingPlanes = [];
+        }
+
         this.restoreOffGridFields(offGridFields);
 
         this.overlay.updateMatrixWorld(true);
@@ -981,6 +994,29 @@ export default class WorldRenderer {
         let y = player.prevY + (player.y - player.prevY) * partialTicks + player.getEyeHeight();
         let z = player.prevZ + (player.z - player.prevZ) * partialTicks;
 
+        if (this.minecraft.creditsScene?.active) {
+            const px = player.prevX + (player.x - player.prevX) * partialTicks;
+            const py = player.prevY + (player.y - player.prevY) * partialTicks;
+            const pz = player.prevZ + (player.z - player.prevZ) * partialTicks;
+
+            const stripBlockX = this.minecraft.creditsScene.stripBlockX ?? Math.floor(px);
+            this.creditsClipMin.constant = -(stripBlockX - 1.01);
+            this.creditsClipMax.constant = stripBlockX + 2.01;
+
+            stack.position.set(px - 4.0, py + 1.0, pz + 1.2);
+            stack.rotation.x = -MathHelper.toRadians(3);
+            stack.rotation.y = -MathHelper.toRadians(90);
+            stack.rotation.z = 0;
+            stack.updateMatrixWorld(true);
+
+            stack.fov = 55;
+            stack.updateProjectionMatrix();
+
+            this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+            this.setupFog(px, pz, player.isHeadInWater(), partialTicks, player.isHeadInLava());
+            return;
+        }
+
         let yaw = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
         let pitch = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
 
@@ -1261,7 +1297,14 @@ export default class WorldRenderer {
         this.backgroundCenter.position.copy(this.camera.position);
 
         let angle = this.minecraft.world.getCelestialAngle(partialTicks);
-        this.cycleGroup.rotation.set(angle * Math.PI * 2 + Math.PI / 2, 0, 0);
+        const celestialRotation = angle * Math.PI * 2 + Math.PI / 2;
+
+        if (this.minecraft.creditsScene?.active) {
+            this.cycleGroup.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+                .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), celestialRotation));
+        } else {
+            this.cycleGroup.rotation.set(celestialRotation, 0, 0);
+        }
         
         this.backgroundCenter.updateMatrixWorld(true);
 
@@ -1379,7 +1422,13 @@ export default class WorldRenderer {
             if (sunsetColor !== null) {
                 sunsetMesh.material.opacity = sunsetColor.w;
                 sunsetMesh.material.color.setRGB(sunsetColor.x, sunsetColor.y, sunsetColor.z);
-                sunsetMesh.rotation.x = MathHelper.toRadians(angle <= 0.5 ? 90 : 135);
+                const sunsetRotation = MathHelper.toRadians(angle <= 0.5 ? 90 : 135);
+                if (this.minecraft.creditsScene?.active) {
+                    sunsetMesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+                        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sunsetRotation));
+                } else {
+                    sunsetMesh.rotation.x = sunsetRotation;
+                }
             }
             sunsetMesh.visible = sunsetColor !== null;
         }

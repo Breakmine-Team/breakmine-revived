@@ -40,7 +40,7 @@ self.onmessage = (event) => {
     }
 
     try {
-        const column = generateColumnData(message.worldType, message.seed, message.chunkX, message.chunkZ);
+        const column = generateColumnData(message.worldType, message.seed, message.chunkX, message.chunkZ, message.forcePlains === true);
         const data = buildPayload(column.blocks, column.blocksData);
         self.postMessage(
             { type: "generated", x: message.chunkX, z: message.chunkZ, mask: 0xFFFF, data: data },

@@ -165,7 +165,11 @@ export default class ChunkSection {
         const up    = this.world.getChunkAtBlock(wx, wy + 16, wz);
         const down  = this.world.getChunkAtBlock(wx, wy - 1, wz);
 
-        if (north && south && east && west && up && down &&
+        const creditsScene = this.world.minecraft?.creditsScene;
+        const creditsStrip = creditsScene?.active === true && creditsScene.stripBlockX !== null
+            && wx <= creditsScene.stripBlockX + 1 && wx + 15 >= creditsScene.stripBlockX - 1;
+
+        if (!creditsStrip && north && south && east && west && up && down &&
             north.isFaceSolid('south') &&
             south.isFaceSolid('north') &&
             east.isFaceSolid('west')   &&

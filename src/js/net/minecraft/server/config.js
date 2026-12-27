@@ -31,6 +31,7 @@ const defaults = {
     serverModsDir: 'servermods',
     worldType: 'flat',
     clientWorldGen: true,
+    forcePlains: false,
     seed: 0,
     allowTNT: true,
     allowLiquidFlow: true,

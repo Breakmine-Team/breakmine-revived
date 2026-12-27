@@ -69,6 +69,7 @@ class PopulateWorldStub {
         this.seedLong = null;
         this.placed = new Map();
         this.placedData = new Map();
+        this.forcePlains = false;
     }
 
     clearPlaced() {
@@ -87,7 +88,7 @@ class PopulateWorldStub {
     }
 
     baseBlocks(x, z) {
-        return getBaseColumn(this.worldType, this.seedLong, x >> 4, z >> 4);
+        return getBaseColumn(this.worldType, this.seedLong, x >> 4, z >> 4, this.forcePlains);
     }
 
     getBlockAt(x, y, z) {
@@ -139,36 +140,69 @@ const populateStub = new PopulateWorldStub();
 
 const generatorCache = new Map();
 
-function getGenerator(worldType, seedLong, forPopulate) {
-    const key = `${worldType}:${seedLong.toString()}:${forPopulate ? "p" : "b"}`;
+function getGenerator(worldType, seedLong, forPopulate, forcePlains = false) {
+    const key = `${worldType}:${seedLong.toString()}:${forPopulate ? "p" : "b"}:${forcePlains ? "plains" : ""}`;
     let generator = generatorCache.get(key);
     if (generator === undefined) {
         const world = { seed: seedLong, getBlockAt: () => 0 };
         generator = createGenerator(world, seedLong, worldType);
+        generator.forcePlains = forcePlains === true;
         generatorCache.set(key, generator);
     }
     return generator;
 }
 
-function generateBaseColumn(worldType, seedLong, chunkX, chunkZ) {
-    const generator = getGenerator(worldType, seedLong, false);
+function generateBaseColumn(worldType, seedLong, chunkX, chunkZ, forcePlains = false) {
+    const generator = getGenerator(worldType, seedLong, false, forcePlains);
     const chunk = new ColumnChunk();
     const primer = new Primer(chunk);
 
     generator.random.setSeed(chunkX * 0x4f9939f508 + chunkZ * 0x1ef1565bd5);
     generator.generateInChunk(chunkX, chunkZ, primer);
 
+    if (forcePlains) {
+        flattenPlainsColumn(chunk.blocks, chunkX * 16, chunkZ * 16);
+    }
+
     return chunk.blocks;
 }
 
-function getBaseColumn(worldType, seedLong, chunkX, chunkZ) {
-    const key = `${worldType}:${seedLong.toString()}:${chunkX},${chunkZ}`;
+function flattenPlainsColumn(blocks, originX, originZ) {
+    const BASE_TOP = 96;
+    const STONE = 1;
+    const GRASS = 2;
+    const DIRT = 3;
+    const BEDROCK = 7;
+
+    blocks.fill(0);
+
+    for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+            const wx = originX + lx;
+            const wz = originZ + lz;
+            const hill = Math.sin(wx * 0.12) + Math.cos(wz * 0.12) > 1.0 ? 1 : 0;
+            const top = BASE_TOP + hill;
+
+            for (let y = 0; y <= top; y++) {
+                let id = STONE;
+                if (y === 0) id = BEDROCK;
+                else if (y === top) id = GRASS;
+                else if (y >= top - 3) id = DIRT;
+
+                blocks[(y << 8) | (lz << 4) | lx] = id;
+            }
+        }
+    }
+}
+
+function getBaseColumn(worldType, seedLong, chunkX, chunkZ, forcePlains = false) {
+    const key = `${worldType}:${seedLong.toString()}:${chunkX},${chunkZ}:${forcePlains ? "plains" : ""}`;
     let blocks = baseColumns.get(key);
     if (blocks !== undefined) {
         return blocks;
     }
 
-    blocks = generateBaseColumn(worldType, seedLong, chunkX, chunkZ);
+    blocks = generateBaseColumn(worldType, seedLong, chunkX, chunkZ, forcePlains);
     baseColumns.set(key, blocks);
     if (baseColumns.size > BASE_CACHE_MAX) {
         const oldest = baseColumns.keys().next().value;
@@ -177,22 +211,23 @@ function getBaseColumn(worldType, seedLong, chunkX, chunkZ) {
     return blocks;
 }
 
-export function generateBaseBlocks(worldType, seedText, chunkX, chunkZ) {
-    return getBaseColumn(worldType, seedTextToLong(seedText), chunkX, chunkZ);
+export function generateBaseBlocks(worldType, seedText, chunkX, chunkZ, forcePlains = false) {
+    return getBaseColumn(worldType, seedTextToLong(seedText), chunkX, chunkZ, forcePlains);
 }
 
-export function generateColumnData(worldType, seedText, chunkX, chunkZ) {
+export function generateColumnData(worldType, seedText, chunkX, chunkZ, forcePlains = false) {
     const seedLong = seedTextToLong(seedText);
-    const blocks = new Uint16Array(getBaseColumn(worldType, seedLong, chunkX, chunkZ));
+    const blocks = new Uint16Array(getBaseColumn(worldType, seedLong, chunkX, chunkZ, forcePlains));
     const blocksData = new Uint8Array(COLUMN_BLOCK_COUNT);
 
-    const populateGenerator = getGenerator(worldType, seedLong, true);
+    const populateGenerator = getGenerator(worldType, seedLong, true, forcePlains);
     populateStub.blocks = blocks;
     populateStub.blocksData = blocksData;
     populateStub.targetX = chunkX;
     populateStub.targetZ = chunkZ;
     populateStub.worldType = worldType;
     populateStub.seedLong = seedLong;
+    populateStub.forcePlains = forcePlains === true;
     populateGenerator.world = populateStub;
 
     populateStub.clearPlaced();

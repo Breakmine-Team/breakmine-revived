@@ -743,6 +743,11 @@ export default class BlockRenderer {
             : Math.abs(bbox.minZ) <= PART_FACE_EPSILON;
     }
 
+    isCreditsStripBlock(x) {
+        const scene = this.worldRenderer.minecraft?.creditsScene;
+        return scene?.active === true && scene.stripBlockX !== null && x === scene.stripBlockX - 1;
+    }
+
     isOpaqueFullCube(block, world, x, y, z) {
         if (block === null || block.multipart || block.path
             || !block.occludesNeighborFaces() || !block.isSolid()) {
@@ -769,7 +774,7 @@ export default class BlockRenderer {
             let neighborId = world ? world.getBlockAtFace(x, y, z, face) : undefined;
             let neighborBlock = world ? Block.getById(neighborId) : null;
 
-            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true))) {
+            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true)) || (face === EnumBlockFace.WEST && this.isCreditsStripBlock(x))) {
                 this.renderFace(world, block, boundingBox, face, blockAmbientOcclusion, x, y, z, blockData);
             }
         }
@@ -863,8 +868,9 @@ export default class BlockRenderer {
             { face: EnumBlockFace.EAST, dx: 1, dz: 0 }
         ];
         for (const side of sides) {
-            if (world !== null && isLiquidAt(x + side.dx, y, z + side.dz)) continue;
-            if (world !== null && isOpaqueFullCubeAt(x + side.dx, y, z + side.dz)) continue;
+            const creditsFront = side.face === EnumBlockFace.WEST && this.isCreditsStripBlock(x);
+            if (world !== null && !creditsFront && isLiquidAt(x + side.dx, y, z + side.dz)) continue;
+            if (world !== null && !creditsFront && isOpaqueFullCubeAt(x + side.dx, y, z + side.dz)) continue;
             const shade = brightness * side.face.getShading();
             this.tessellator.setColor(red * shade, green * shade, blue * shade);
             this.tessellator.addLiquidFace(world, liquidId, side.face, chunkX, chunkY, chunkZ, x, y, z, minU, minV, maxU, maxV);
@@ -887,7 +893,7 @@ export default class BlockRenderer {
             let neighborId = world ? world.getBlockAtFace(x, y, z, face) : undefined;
             let neighborBlock = world ? Block.getById(neighborId) : null;
 
-            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true))) {
+            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true)) || (face === EnumBlockFace.WEST && this.isCreditsStripBlock(x))) {
                 this.renderFace(world, block, boundingBox, face, blockAmbientOcclusion, x, y, z, blockData);
             }
         }
@@ -1969,6 +1975,9 @@ export default class BlockRenderer {
                 group.add(spriteMesh);
                 spriteMesh.position.set(0, 9, -5);
                 spriteMesh.rotation.y = Math.PI / 4;
+                if (block.isTool === true) {
+                    spriteMesh.rotation.z = -Math.PI / 4;
+                }
                 spriteMesh.scale.set(6, 6, 6);
                 return;
             }

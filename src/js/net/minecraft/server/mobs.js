@@ -2,6 +2,7 @@ import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { getPlayers } from './players.js';
 import { getBlockAt } from './world.js';
 import { getGeneratedColumn, getWorldType } from './WorldGen.js';
+import config from './config.js';
 
 const SPAWN_INTERVAL_TICKS = 300;
 
@@ -113,7 +114,7 @@ export function tickMobSpawning() {
     pruneAnimals();
 
     const worldType = getWorldType();
-    if (worldType === 'hellish') {
+    if (worldType === 'hellish' || config.forcePlains) {
         return;
     }
 

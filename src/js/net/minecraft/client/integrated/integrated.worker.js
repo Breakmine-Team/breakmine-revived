@@ -102,6 +102,7 @@ async function startServer(options) {
         `default_gamemode=${options.gameMode || 'creative'}`,
         `worldType=${options.worldType || 'normal'}`,
         `seed=${seedLong.toString()}`,
+        `forcePlains=${options.forcePlains === true}`,
         'allowMods=true',
     ];
     if (worldName) {

@@ -1604,6 +1604,9 @@ export default class World {
     }
 
     getCelestialAngle(partialTicks) {
+        if (this.minecraft?.creditsScene?.active) {
+            return MathHelper.calculateCelestialAngle(13500, 0);
+        }
         return MathHelper.calculateCelestialAngle(this.time, partialTicks);
     }
 
@@ -1668,6 +1671,9 @@ export default class World {
         if (this.worldType === "hellish") {
             return new Vector3(0.35, 0.05, 0.03);
         }
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector3(0.82, 0.38, 0.2);
+        }
 
         let angle = this.getCelestialAngle(partialTicks);
         let brightness = Math.cos(angle * 3.141593 * 2.0) * 2.0 + 0.5;
@@ -1712,6 +1718,9 @@ export default class World {
         if (this.worldType === "hellish") {
             return new Vector3(0.55, 0.09, 0.05);
         }
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector3(0.96, 0.5, 0.24);
+        }
 
         let angle = this.getCelestialAngle(partialTicks);
         let rotation = Math.cos(angle * Math.PI * 2.0) * 2.0 + 0.5;
@@ -1737,6 +1746,9 @@ export default class World {
     }
 
     getSunriseSunsetColor(partialTicks) {
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector4(1.0, 0.46, 0.14, 1.0);
+        }
         let angle = this.getCelestialAngle(partialTicks);
         let rotation = Math.cos(angle * Math.PI * 2.0);
 

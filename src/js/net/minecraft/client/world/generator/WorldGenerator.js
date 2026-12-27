@@ -110,6 +110,8 @@ export default class WorldGenerator extends Generator {
     }
 
     populateVillage(chunkX, chunkZ) {
+        if (this.forcePlains) return;
+
         this.setChunkSeed(chunkX, chunkZ);
         const villageGenerator = new VillageGenerator(this.world, this.random.seed, this.seaLevel, this.villageRegions);
         villageGenerator.generateAtChunk(chunkX, chunkZ);
@@ -200,6 +202,10 @@ export default class WorldGenerator extends Generator {
     }
 
     getBiomeAt(x, z) {
+        if (this.forcePlains) {
+            return BiomeRegistry.PLAINS;
+        }
+
         const R = BiomeRegistry;
         const t = this.biomeGenerator.generatorCollection[0].perlin(x * 0.0007, z * 0.0007);
         const h = this.humidityGenerator.generatorCollection[0].perlin(x * 0.001, z * 0.001);
@@ -420,7 +426,7 @@ export default class WorldGenerator extends Generator {
         const UNDERGROUND_Y = 40; 
         const RARE_CHANCE_FACTOR = 30;
 
-        if (this.random.nextInt(RARE_CHANCE_FACTOR) === 0) {
+        if (!this.forcePlains && this.random.nextInt(RARE_CHANCE_FACTOR) === 0) {
             let houseAttempts = 1; 
             for (let i = 0; i < houseAttempts; i++) {
                 let totalX = absoluteX + this.random.nextInt(16) + 8;
@@ -576,8 +582,10 @@ export default class WorldGenerator extends Generator {
             }
         }
 
-        let dockGenerator = new DockGenerator(this.world, this.random.seed, this.seaLevel);
-        dockGenerator.generateAtChunk(chunkX, chunkZ);
+        if (!this.forcePlains) {
+            let dockGenerator = new DockGenerator(this.world, this.random.seed, this.seaLevel);
+            dockGenerator.generateAtChunk(chunkX, chunkZ);
+        }
 
         let clayPatches = 1 + this.random.nextInt(2);
         for (let i = 0; i < clayPatches; i++) {
@@ -615,7 +623,7 @@ export default class WorldGenerator extends Generator {
         }
 
         const presentBlock = BlockRegistry.PRESENT;
-        if (presentBlock && typeof presentBlock.getId === "function") {
+        if (!this.forcePlains && presentBlock && typeof presentBlock.getId === "function") {
             const centerSnowy = centerBiome ? centerBiome.isSnowy() : false;
             const presentChance = centerSnowy ? 0.3 : 0.03;
             if (this.random.nextFloat() < presentChance) {

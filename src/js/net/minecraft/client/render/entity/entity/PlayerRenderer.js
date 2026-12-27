@@ -414,8 +414,9 @@ export default class PlayerRenderer extends EntityRenderer {
         let isThirdPerson = this.worldRenderer.minecraft.settings.thirdPersonView !== 0;
         const isSelf = entity === this.worldRenderer.minecraft.player;
         const viewingCamera = this.worldRenderer.minecraft.cctvManager?.isViewing() === true;
+        const creditsScene = this.worldRenderer.minecraft.creditsScene;
 
-        if ((!isSelf || (isThirdPerson && !viewingCamera)) && entity.username && !entity.isSneaking()) {
+        if ((!isSelf || (isThirdPerson && !viewingCamera)) && creditsScene?.active !== true && entity.username && !entity.isSneaking()) {
             this.renderNametag(entity, partialTicks);
         } else {
             this.nametagGroup.visible = false;

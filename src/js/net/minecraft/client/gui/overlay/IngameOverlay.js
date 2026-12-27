@@ -89,7 +89,7 @@ export default class IngameOverlay extends Gui {
             }
         }
 
-        const cameraView = this.minecraft.cctvManager?.isViewing() === true;
+        const cameraView = this.minecraft.cctvManager?.isViewing() === true || this.minecraft.creditsScene?.active === true;
         const mobileGuiItems = this.minecraft.window.mobileDevice
             && this.minecraft.currentScreen?.usesGuiItems?.() === true;
 
@@ -127,7 +127,9 @@ export default class IngameOverlay extends Gui {
 
         this.renderVoiceIndicator(stack);
 
-        stack.drawImage(this.window.canvasChat, 0, 0);
+        if (this.minecraft.creditsScene?.active !== true) {
+            stack.drawImage(this.window.canvasChat, 0, 0);
+        }
 
         if (this.minecraft.settings.debugOverlay) {
             stack.drawImage(this.window.canvasDebug, 0, 0);

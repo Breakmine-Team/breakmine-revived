@@ -74,21 +74,25 @@ function createGenerator(world, seedLong, worldType) {
     if (worldType === 'islands' && IslandsWorldGeneratorClass) {
         return new IslandsWorldGeneratorClass(world, seedLong);
     }
-    return new WorldGeneratorClass(world, seedLong, worldType);
+    const generator = new WorldGeneratorClass(world, seedLong, worldType);
+    if (config.forcePlains) {
+        generator.forcePlains = true;
+    }
+    return generator;
 }
 
 let cachedGenerator = null;
 let cachedGeneratorKey = null;
 
 function getGeneratorKey(worldType = getWorldType()) {
-    return worldType + ':' + seedToLong(getWorldSeedText()).toString();
+    return worldType + ':' + seedToLong(getWorldSeedText()).toString() + (config.forcePlains ? ':plains' : '');
 }
 
 function getGenerator(worldType = getWorldType()) {
     if (!WorldGeneratorClass) return null;
 
     const seedLong = seedToLong(getWorldSeedText());
-    const key = worldType + ':' + seedLong.toString();
+    const key = worldType + ':' + seedLong.toString() + (config.forcePlains ? ':plains' : '');
 
     if (cachedGenerator && cachedGeneratorKey === key) {
         return cachedGenerator;
@@ -122,7 +126,7 @@ function getBaseBlocks(chunkX, chunkZ, worldType = getWorldType()) {
     let blocks = baseCache.get(key);
     if (blocks) return blocks;
 
-    blocks = generateSharedBaseBlocks(worldType, getWorldSeedText(), chunkX, chunkZ);
+    blocks = generateSharedBaseBlocks(worldType, getWorldSeedText(), chunkX, chunkZ, config.forcePlains === true);
     if (!blocks) return null;
 
     baseCache.set(key, blocks);
@@ -143,7 +147,7 @@ function getColumnEntry(chunkX, chunkZ, worldType = getWorldType()) {
     let entry = blockCache.get(key);
     if (entry) return entry;
 
-    entry = generateSharedColumnData(worldType, getWorldSeedText(), chunkX, chunkZ);
+    entry = generateSharedColumnData(worldType, getWorldSeedText(), chunkX, chunkZ, config.forcePlains === true);
     if (!entry) return null;
 
     blockCache.set(key, entry);
