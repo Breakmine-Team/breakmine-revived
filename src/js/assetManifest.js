@@ -60,6 +60,7 @@ export const uiTextures = [
     "gui/container/creative_inventory.png",
     "gui/container/crafting_table.png",
     "gui/container/inventory.png",
+    "gui/container/cctv.png",
     "gui/container/chest.png",
     "gui/container/chest_double.png",
     "gui/container/furnace.png",

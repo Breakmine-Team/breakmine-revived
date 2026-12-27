@@ -1596,10 +1596,10 @@ export default class BlockRenderer {
         const data = world === null ? 0 : world.getBlockDataAt(x, y, z);
         const direction = (data >> 1) & 3;
 
-        const rotation = direction === 1 ? Math.PI
-            : direction === 2 ? Math.PI / 2
-            : direction === 3 ? 0
-            : -Math.PI / 2;
+        const rotation = direction === 1 ? 0
+            : direction === 2 ? -Math.PI / 2
+            : direction === 3 ? Math.PI
+            : Math.PI / 2;
 
         this.renderCustomModel(
             this.cameraModelTessellator,

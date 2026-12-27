@@ -34,6 +34,11 @@ const subChunks = new SubChunkStore();
 const blockInventories = new Map();
 let currentWorldName = 'main';
 let worldTime = 0; 
+let saveDisabled = false;
+
+function setSaveDisabled(disabled) {
+    saveDisabled = disabled === true;
+}
 
 const NETHER_DIMENSION = 1;
 const netherChunks = new SubChunkStore('hellish');
@@ -393,7 +398,9 @@ function initWorld(worldName = 'main') {
     blockInventories.clear();
     currentWorldName = worldName;
 
-    fs.writeFileSync(CURRENT_WORLD_FILE, worldName);
+    if (!saveDisabled) {
+        fs.writeFileSync(CURRENT_WORLD_FILE, worldName);
+    }
 
     const worldDir = getWorldDir(worldName);
     if (!fs.existsSync(worldDir)) {
@@ -456,6 +463,7 @@ function loadCurrentWorld() {
 }
 
 function saveWorld() {
+    if (saveDisabled) return;
     const worldDir = getWorldDir(currentWorldName);
     if (!fs.existsSync(worldDir)) {
         fs.mkdirSync(worldDir, { recursive: true });
@@ -685,6 +693,7 @@ export {
     setActiveDimension,
     getActiveDimension,
     initWorld,
+    setSaveDisabled,
     saveWorld,
     addWorldChange,
     getWorldChanges,

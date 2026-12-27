@@ -7,7 +7,7 @@ export default class GuiCredits extends GuiScreen {
     constructor(previousScreen, pagesOrItems = null, options = {}) {
         super();
         this.pauseGame = true;
-        this.previousScreen = previousScreen;
+        this.previousScreen = previousScreen || new GuiMainMenu();
 
         this.pages = this._normalizePages(pagesOrItems || this._defaultPages());
         this.itemsPerPage = options.itemsPerPage !== undefined ? options.itemsPerPage : 12;

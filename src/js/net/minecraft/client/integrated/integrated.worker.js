@@ -21,6 +21,7 @@ const sockets = new Map();
 let running = false;
 let accepting = false;
 let currentServerName = null;
+let currentServerEphemeral = false;
 
 function post(message, transfer) {
     if (transfer) {
@@ -81,7 +82,7 @@ async function startServer(options) {
         return;
     }
     if (running) {
-        stopServerInternal();
+        await stopServerInternal();
     }
 
     await fs.ready();
@@ -113,6 +114,8 @@ async function startServer(options) {
 
     config.reload(serverName);
     setInjectedServerMods(options.clientMods);
+    currentServerEphemeral = options.ephemeral === true;
+    serverWorld.setSaveDisabled(currentServerEphemeral);
     serverWorld.initWorld(serverName);
 
     initServer();
@@ -130,11 +133,14 @@ async function startServer(options) {
     running = true;
 }
 
-function stopServerInternal() {
+async function stopServerInternal() {
     if (!running && !accepting) return;
+    const stoppedName = currentServerName;
+    const stoppedEphemeral = currentServerEphemeral;
     accepting = false;
     running = false;
     currentServerName = null;
+    currentServerEphemeral = false;
 
     for (const [socketId, socket] of sockets) {
         sockets.delete(socketId);
@@ -145,6 +151,13 @@ function stopServerInternal() {
 
     stopServer();
     clearInjectedServerMods();
+
+    if (stoppedEphemeral && stoppedName) {
+        try {
+            await deleteServerWorld(stoppedName);
+        } catch (e) {
+        }
+    }
 }
 
 function listServerWorlds() {
@@ -206,9 +219,15 @@ function listServerWorlds() {
     return worlds;
 }
 
-function deleteServerWorld(worldKey) {
+async function deleteServerWorld(worldKey) {
     const serverName = serverNameForKey(worldKey);
     const dir = serverWorld.getWorldDir(serverName);
+
+    try {
+        await fs.flush?.();
+    } catch (e) {
+    }
+
     const files = [];
     const walk = (d) => {
         for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
@@ -226,6 +245,11 @@ function deleteServerWorld(worldKey) {
             fs.unlinkSync(file);
         } catch (e) {
         }
+    }
+
+    try {
+        await fs.flush?.();
+    } catch (e) {
     }
 }
 
@@ -314,8 +338,12 @@ async function handleMessage(msg) {
                 break;
 
             case 'stop':
-                stopServerInternal();
+                await stopServerInternal();
                 await new Promise((resolve) => setTimeout(resolve, 30));
+                try {
+                    await fs.flush?.();
+                } catch (e) {
+                }
                 post({ type: 'ack', reqId: msg.reqId });
                 break;
 
@@ -330,7 +358,7 @@ async function handleMessage(msg) {
 
             case 'deleteWorld':
                 await fs.refresh();
-                deleteServerWorld(msg.worldKey);
+                await deleteServerWorld(msg.worldKey);
                 post({ type: 'result', reqId: msg.reqId, result: null });
                 break;
 

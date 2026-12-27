@@ -34,7 +34,9 @@ export default class CctvManager {
         if (!inventory || typeof inventory.getItemInSelectedSlot !== "function") return null;
 
         const stack = inventory.getItemInSelectedSlot();
-        if (!stack || stack.isEmpty || stack.isEmpty()) return null;
+        if (!stack) return null;
+        const empty = typeof stack.isEmpty === "function" ? stack.isEmpty() : !!stack.isEmpty;
+        if (empty) return null;
         if (stack.getType() !== BlockRegistry.ITEM_CCTV_VIEWER?.id) return null;
 
         return stack;

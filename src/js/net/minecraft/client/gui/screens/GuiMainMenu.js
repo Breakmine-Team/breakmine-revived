@@ -436,7 +436,7 @@ export default class GuiMainMenu extends GuiScreen {
 
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
         if (mouseOver) {
-            this.minecraft.displayScreen(new GuiCredits());
+            this.minecraft.displayScreen(new GuiCredits(this));
         }
     }
 

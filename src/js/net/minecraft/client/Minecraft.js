@@ -172,6 +172,7 @@ export default class Minecraft {
         this.friendsManager = new FriendsManager(this);
         this.cctvManager = new CctvManager(this);
         this.creditsScene = new CreditsScene(this);
+        this.currentWorldIsCredits = false;
 
         this.movementLocks = new Set();
 
@@ -428,8 +429,9 @@ export default class Minecraft {
         this.musicManager.stopMusic();
 
         if (world === null) {
+            const wasCreditsWorld = this.currentWorldIsCredits === true;
             this.creditsScene?.stop?.();
-            if (this.world !== null && this.currentWorldKey && this.isLocalSession()) {
+            if (!wasCreditsWorld && this.world !== null && this.currentWorldKey && this.isLocalSession()) {
                 const icon = this._captureWorldIcon();
                 if (icon) {
                     await this._storeWorldIcon(this.currentWorldKey, icon);
@@ -440,13 +442,14 @@ export default class Minecraft {
 
             this.modLoader?.unloadServerMods?.();
             this.worldLoadPromise = Promise.resolve();
-            if (this.world !== null) {
+            if (this.world !== null && !wasCreditsWorld) {
                 if (this.isSingleplayer()) {
                     await this.saveWorld();
                 }
                 await this.saveEntities();
             }
 
+            this.currentWorldIsCredits = false;
             this.isConnectedToIntegratedServer = false;
             this.currentWorldSeed = null;
             this.serverRules = { allowTNT: true, allowLiquidFlow: true };
@@ -464,7 +467,7 @@ export default class Minecraft {
                 this.ingameOverlay.playerListOverlay.setFooter(null);
 
                 await new Promise(resolve => setTimeout(resolve, 50));
-                stopIntegratedServer();
+                await stopIntegratedServer();
                 await this._updateWorldIndexOnQuit();
             }
             this.playerController = null;
@@ -596,6 +599,7 @@ export default class Minecraft {
     }
 
     async saveEntities() {
+        if (this.currentWorldIsCredits) return;
         if (!this.world || !this.currentWorldKey || !this.isConnectedToIntegratedServer) return;
         if (this.currentWorldKey !== this.savedEntitiesWorldKey) return;
 
@@ -803,25 +807,29 @@ export default class Minecraft {
     }
 
     async createNewWorld(name, seedLong, worldType, gameMode) {
+        const isCreditsWorld = this.creditsScene?.active === true;
+        this.currentWorldIsCredits = isCreditsWorld;
         const worldKey = 'w_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
         this.currentWorldKey = worldKey;
         this.currentWorldSeed = seedLong || null;
 
-        const index = await this._loadWorldIndex();
-        index.push({
-            key: worldKey,
-            name: name,
-            seedLow: seedLong.low,
-            seedHigh: seedLong.high,
-            worldType: worldType,
-            gameMode: gameMode || 'survival',
-            lastPlayed: Date.now(),
-            time: 0,
-            spawnX: 0,
-            spawnY: 0,
-            spawnZ: 0,
-        });
-        await this._saveWorldIndex(index);
+        if (!isCreditsWorld) {
+            const index = await this._loadWorldIndex();
+            index.push({
+                key: worldKey,
+                name: name,
+                seedLow: seedLong.low,
+                seedHigh: seedLong.high,
+                worldType: worldType,
+                gameMode: gameMode || 'survival',
+                lastPlayed: Date.now(),
+                time: 0,
+                spawnX: 0,
+                spawnY: 0,
+                spawnZ: 0,
+            });
+            await this._saveWorldIndex(index);
+        }
 
         this.displayScreen(new GuiLoadingIntegratedServer(this.currentScreen));
         this.setLoadingStatus("Loading world data...");
@@ -833,6 +841,7 @@ export default class Minecraft {
             worldType: worldType,
             gameMode: gameMode || 'survival',
             forcePlains: this.creditsScene?.active === true,
+            ephemeral: isCreditsWorld,
             username: this.getSession().getProfile().getUsername(),
             migrateData: null,
             clientMods: this.modLoader ? await this.modLoader.getServerModPayload() : [],
@@ -913,6 +922,7 @@ export default class Minecraft {
     }
 
     async saveWorld() {
+        if (this.currentWorldIsCredits) return;
         if (!this.world || !this.isSingleplayer() || !this.currentWorldKey) return;
 
         const provider = this.world.getChunkProvider();
@@ -1157,6 +1167,7 @@ export default class Minecraft {
     }
 
     async _updateWorldIndexOnQuit() {
+        if (this.currentWorldIsCredits) return;
         if (!this.currentWorldKey || !this.world || !this.player) return;
 
         const index = await this._loadWorldIndex();            let entry = index.find(e => e.key === this.currentWorldKey);
@@ -1176,9 +1187,9 @@ export default class Minecraft {
 
     async deleteWorld(worldKey) {
         if (isIntegratedRunning() && getIntegratedServerName() === serverNameForKey(worldKey)) {
-            stopIntegratedServer();
+            await stopIntegratedServer();
         }
-        deleteServerWorld(worldKey);
+        await deleteServerWorld(worldKey);
 
         const db = await this._getWorldDB();
         await new Promise((resolve, reject) => {
