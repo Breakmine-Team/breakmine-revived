@@ -35,6 +35,9 @@ export default class InventoryPlayer extends Inventory {
             if (typeof item.getColor === 'function' && item.getColor() !== null && item.getColor() !== undefined) {
                 state.color = item.getColor();
             }
+            if (typeof item.getData === 'function' && item.getData()) {
+                state.data = item.getData();
+            }
             return state;
         };
 
@@ -54,13 +57,14 @@ export default class InventoryPlayer extends Inventory {
         this.itemInCursor = new ItemStack(
             state.itemInCursor?.typeId || 0,
             state.itemInCursor?.count || 0,
-            state.itemInCursor?.color ?? null
+            state.itemInCursor?.color ?? null,
+            state.itemInCursor?.data ?? null
         );
 
         const items = Array.isArray(state.items) ? state.items : [];
         this.items = new Array(41).fill(null).map((_, index) => {
             const slot = items[index];
-            return new ItemStack(slot?.typeId || 0, slot?.count || 0, slot?.color ?? null);
+            return new ItemStack(slot?.typeId || 0, slot?.count || 0, slot?.color ?? null, slot?.data ?? null);
         });
         this.notifyInventoryChanged();
     }

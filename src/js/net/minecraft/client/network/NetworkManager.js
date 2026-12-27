@@ -605,14 +605,15 @@ export default class NetworkManager {
         }
 
         const localEid = this.minecraft?.serverEntityId;
-        const mine = typeof localEid === 'number' && payload.owner === localEid;
+        const owner = typeof payload.owner === 'number' ? payload.owner : null;
+        const mine = typeof localEid === 'number' && owner === localEid;
 
         if (payload.type === 'ragdoll:owner') {
             if (ragdoll === null) {
                 return;
             }
 
-            ragdoll.ownerEid = payload.owner === null ? null : payload.owner;
+            ragdoll.ownerEid = owner;
 
             if (mine) {
                 ragdoll.adoptLocalSimulation();
@@ -628,7 +629,7 @@ export default class NetworkManager {
                 return;
             }
 
-            ragdoll.ownerEid = typeof payload.owner === 'number' ? payload.owner : null;
+            ragdoll.ownerEid = owner;
             world.addEntity(ragdoll);
 
             if (mine) {
@@ -637,25 +638,21 @@ export default class NetworkManager {
             return;
         }
 
-        const owner = typeof payload.owner === 'number' ? payload.owner : null;
+        if (!ragdoll.remote) {
+            return;
+        }
+
         if (owner !== null) {
             ragdoll.ownerEid = owner;
         }
 
-        if (ragdoll.remote) {
-            if (mine) {
-                ragdoll.applyRemoteState(payload, true);
-                ragdoll.adoptLocalSimulation();
-            } else {
-                ragdoll.applyRemoteState(payload);
-            }
+        if (mine) {
+            ragdoll.applyRemoteState(payload, true);
+            ragdoll.adoptLocalSimulation();
             return;
         }
 
-        if (!mine && owner !== null) {
-            ragdoll.releaseToReplay();
-            ragdoll.applyRemoteState(payload);
-        }
+        ragdoll.applyRemoteState(payload);
     }
 
     _handleContraptionMessage(payload) {

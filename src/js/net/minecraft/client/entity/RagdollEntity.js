@@ -409,8 +409,6 @@ export default class RagdollEntity extends Entity {
             return;
         }
 
-        this.pushFromPlayer();
-
         if (!this.remote && (this.ticksExisted === 1
             || this.ticksExisted % RagdollEntity.SYNC_INTERVAL === 0)) {
             this.sendNetworkState();
@@ -420,6 +418,8 @@ export default class RagdollEntity extends Entity {
             this.interpolateRemote();
             return;
         }
+
+        this.pushFromPlayer();
 
         if (this.asleep) {
             return;
@@ -613,7 +613,7 @@ export default class RagdollEntity extends Entity {
     }
 
     pushFromPlayer() {
-        if (this.isPlayerRagdoll) {
+        if (this.remote || this.isPlayerRagdoll) {
             return;
         }
 
@@ -627,8 +627,6 @@ export default class RagdollEntity extends Entity {
         if (!box.intersects(playerBox)) {
             return;
         }
-
-        this.claim();
 
         const playerX = (playerBox.minX + playerBox.maxX) * 0.5;
         const playerZ = (playerBox.minZ + playerBox.maxZ) * 0.5;
@@ -927,6 +925,10 @@ export default class RagdollEntity extends Entity {
         this.asleep = !!(state && state.asleep);
         this.remoteSettled = false;
 
+        if (state && state.playerRagdoll === true) {
+            this.isPlayerRagdoll = true;
+        }
+
         if (Number.isFinite(state && state.health)) {
             const health = Math.max(0, Math.min(RagdollEntity.MAX_HEALTH, state.health));
 
@@ -978,6 +980,9 @@ export default class RagdollEntity extends Entity {
 
         if (this.displayName) {
             state.name = this.displayName;
+        }
+        if (this.isPlayerRagdoll) {
+            state.playerRagdoll = true;
         }
         if (this.loot.length > 0) {
             state.loot = this.loot;

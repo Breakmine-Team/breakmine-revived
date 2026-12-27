@@ -7,9 +7,6 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
-// WIKI_DATA_DIR sets the folder for the database. SAVE_DIR and DATA_DIR are
-// accepted too. A relative path starts at the project root. Default: the wiki
-// folder beside this file.
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.dirname(APP_DIR);
 const DATA_DIR_ENV = String(process.env.WIKI_DATA_DIR || process.env.SAVE_DIR || process.env.DATA_DIR || '').trim();
@@ -21,7 +18,6 @@ const DB_FILE = path.join(DATA_DIR, DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : 
 const PORT = process.env.PORT || 8001;
 const SSL_PORT = process.env.SSL_PORT || 8443;
 
-// --- DATABASE SETUP ---
 const db = new Database(DB_FILE);
 db.pragma('journal_mode = WAL');
 
@@ -119,7 +115,6 @@ function promptPassword(callback) {
   });
 }
 
-// --- SECURITY HELPERS ---
 function hashPassword(password, saltHex = null) {
   const salt = saltHex ? Buffer.from(saltHex, 'hex') : crypto.randomBytes(16);
   const hash = crypto.pbkdf2Sync(password, salt, 100000, 32, 'sha256');
@@ -131,7 +126,6 @@ function verifyPassword(storedSalt, storedHash, providedPassword) {
   return hash === storedHash;
 }
 
-// --- COOKIE & BODY PARSING HELPERS ---
 function parseCookies(req) {
   const list = {};
   const rc = req.headers.cookie;
@@ -172,7 +166,7 @@ function escapeHtml(str) {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-// --- HTML LAYOUT ---
+
 function renderLayout({ title, headerTitle, currentSlug, bodyContent, user, page, searchQuery = '' }) {
   const isKai = user === 'kai';
   return `<!DOCTYPE html>
@@ -550,10 +544,9 @@ function startServer() {
   });
 
   httpsServer.listen(SSL_PORT, '0.0.0.0', () => {
-    console.log(`HTTPS Server running at https://0.0.0.0:${SSL_PORT}`);
+    console.log(`HTTPS Server running at https:
   });
 
-  // HTTP to HTTPS Redirect
   const httpServer = http.createServer((req, res) => {
     const host = req.headers.host ? req.headers.host.split(':')[0] : 'localhost';
     const redirectPort = SSL_PORT == 443 ? '' : `:${SSL_PORT}`;
@@ -566,6 +559,6 @@ function startServer() {
   });
 }
 
-// Run DB setup & CLI password prompt
+
 const forceResetPassword = process.argv.includes('--reset-kai-password');
 initDb(forceResetPassword);

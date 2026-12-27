@@ -1193,8 +1193,9 @@ function handleBlockPlacement(player, buffer, offset) {
         if (bedHead) {
             blockStates.push([bedHead[0], bedHead[1], bedHead[2], (placedBlock.bedHeadId << 4) | metadata]);
         }
+        const recipients = getPlayers();
         for (const [bx, by, bz, state] of blockStates) {
-            for (const p of players.values()) {
+            for (const p of recipients.values()) {
                 sendBlockChange(p.ws, bx, by, bz, state);
             }
         }

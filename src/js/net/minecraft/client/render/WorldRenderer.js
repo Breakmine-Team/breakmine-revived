@@ -1027,6 +1027,12 @@ export default class WorldRenderer {
             x = cctvView.x;
             y = cctvView.y;
             z = cctvView.z;
+
+            const cctvRotation = this.minecraft.cctvManager.getViewRotation?.();
+            if (cctvRotation) {
+                yaw = cctvRotation.yaw;
+                pitch = cctvRotation.pitch;
+            }
         }
 
         const followBody = player.ragdollBody;

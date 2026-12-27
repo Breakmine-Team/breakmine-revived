@@ -15,6 +15,11 @@ export default class BlockCctvCamera extends Block {
     }
 
     onRender(world, x, y, z, blockRenderer) {
+        const cctv = world?.minecraft?.cctvManager;
+        if (cctv?.isViewingCameraAt?.(x, y, z)) {
+            return true;
+        }
+
         blockRenderer.renderCamera(world, x, y, z);
         return true;
     }

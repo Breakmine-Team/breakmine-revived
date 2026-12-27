@@ -81,6 +81,10 @@ function storeRagdoll(id, payload, owner = null) {
         state.name = payload.name.slice(0, 32);
     }
 
+    if (payload.playerRagdoll === true) {
+        state.playerRagdoll = true;
+    }
+
     const loot = sanitizeLoot(payload.loot);
     if (loot !== null && loot.length > 0) {
         state.loot = loot;

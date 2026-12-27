@@ -23,6 +23,31 @@ function ensurePlayersDir() {
     return dir;
 }
 
+function sanitizeItemData(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        return null;
+    }
+
+    const result = {};
+    if (Array.isArray(data.cameras)) {
+        const cameras = [];
+        for (const entry of data.cameras.slice(0, 20)) {
+            if (!entry || typeof entry !== 'object') continue;
+
+            const x = Math.floor(Number(entry.x));
+            const y = Math.floor(Number(entry.y));
+            const z = Math.floor(Number(entry.z));
+            if (![x, y, z].every((value) => Number.isFinite(value))) continue;
+            if (cameras.some((cam) => cam.x === x && cam.y === y && cam.z === z)) continue;
+
+            cameras.push({ x, y, z });
+        }
+        result.cameras = cameras;
+    }
+
+    return Object.keys(result).length > 0 ? result : null;
+}
+
 function normalizeItem(item) {
     if (!item || typeof item !== 'object') {
         return { typeId: 0, count: 0 };
@@ -34,6 +59,10 @@ function normalizeItem(item) {
     };
     if (Number.isInteger(item.color)) {
         normalized.color = item.color & 0xffffff;
+    }
+    const data = sanitizeItemData(item.data);
+    if (data !== null) {
+        normalized.data = data;
     }
     return normalized;
 }
