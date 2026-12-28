@@ -33,6 +33,7 @@ function getScanOffsets(radius) {
  */
 export default class MoverMuttMuttEntity extends MuttMuttEntity {
     static name = 'MoverMuttMuttEntity';
+    static NETWORK_TYPE = 'MoverMuttMutt';
 
     static CARRY_TICKS = 20 * 20;
     static CARRY_DISTANCE = 5;
@@ -65,6 +66,11 @@ export default class MoverMuttMuttEntity extends MuttMuttEntity {
     }
 
     onLivingUpdate() {
+        if (this.remote) {
+            this.interpolateRemote();
+            return;
+        }
+
         if (this.carriedBlockId !== 0) {
             this.carryTicks++;
         }
@@ -657,6 +663,48 @@ export default class MoverMuttMuttEntity extends MuttMuttEntity {
         this.carryTicks = 0;
         this.clearGoal();
         return true;
+    }
+
+    writeNetworkState(state) {
+        state.carriedBlockId = Math.max(0, Math.trunc(Number(this.carriedBlockId) || 0));
+        state.carriedBlockData = Math.max(0, Math.trunc(Number(this.carriedBlockData) || 0));
+        state.carryTicks = Math.max(0, Math.trunc(Number(this.carryTicks) || 0));
+        state.pickupX = Number.isFinite(this.pickupX) ? this.pickupX : this.x;
+        state.pickupY = Number.isFinite(this.pickupY) ? this.pickupY : this.y;
+        state.pickupZ = Number.isFinite(this.pickupZ) ? this.pickupZ : this.z;
+    }
+
+    readNetworkState(state) {
+        const blockId = Math.trunc(Number(state.carriedBlockId));
+        if (Number.isFinite(blockId) && blockId >= 0) {
+            this.carriedBlockId = Math.min(4095, blockId);
+            const blockData = Math.trunc(Number(state.carriedBlockData));
+            this.carriedBlockData = Number.isFinite(blockData)
+                ? Math.max(0, Math.min(15, blockData))
+                : 0;
+            const carryTicks = Math.trunc(Number(state.carryTicks));
+            this.carryTicks = Number.isFinite(carryTicks) ? Math.max(0, carryTicks) : 0;
+            const pickupX = Number(state.pickupX);
+            const pickupY = Number(state.pickupY);
+            const pickupZ = Number(state.pickupZ);
+            if (Number.isFinite(pickupX) && Number.isFinite(pickupY) && Number.isFinite(pickupZ)) {
+                this.pickupX = pickupX;
+                this.pickupY = pickupY;
+                this.pickupZ = pickupZ;
+            }
+        } else if (this.remote) {
+            this.carriedBlockId = 0;
+            this.carriedBlockData = 0;
+            this.carryTicks = 0;
+        }
+    }
+
+    resetSimulationState() {
+        super.resetSimulationState();
+        this.clearGoal();
+        this.goal = null;
+        this.goalCooldown = 10;
+        this.wanderMode = false;
     }
 
     sendBlockEdit(x, y, z, blockId, metadata) {

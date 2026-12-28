@@ -55,6 +55,7 @@ const players = new Map();   // ws -> player
 const edits = new Map();     // "x,y,z" -> block state (id << 4 | metadata)
 const paints = new Map();    // "x,y,z" -> palette color index
 const ropes = new Map();     // canonical id -> rope connection
+const mutts = new Map();     // mutt sync id -> mutt state
 let nextEid = 2;
 let nextKeepAlive = 1;
 
@@ -163,6 +164,45 @@ function uuidFor(username) {
     return hash.toString(16).padStart(8, "0") + "-0000-4000-8000-000000000000";
 }
 
+function sanitizeMuttState(id, message, owner) {
+    if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
+    if (message.muttType !== "MuttMutt" && message.muttType !== "MoverMuttMutt") return null;
+
+    const x = Number(message.x);
+    const y = Number(message.y);
+    const z = Number(message.z);
+    if (![x, y, z].every((value) => Number.isFinite(value) && Math.abs(value) <= 30000000)) return null;
+
+    const yaw = Number(message.yaw);
+    const health = Number(message.health);
+    const state = {
+        type: "mutt:state",
+        id: id,
+        owner: owner,
+        muttType: message.muttType,
+        x: x,
+        y: y,
+        z: z,
+        yaw: Number.isFinite(yaw) ? ((yaw % 360) + 360) % 360 : 0,
+        health: Number.isFinite(health) ? Math.max(1, Math.min(1000, health)) : 10
+    };
+
+    if (message.muttType === "MoverMuttMutt") {
+        const blockId = Math.trunc(Number(message.carriedBlockId));
+        const blockData = Math.trunc(Number(message.carriedBlockData));
+        const carryTicks = Math.trunc(Number(message.carryTicks));
+        state.carriedBlockId = Number.isFinite(blockId) ? Math.max(0, Math.min(4095, blockId)) : 0;
+        state.carriedBlockData = Number.isFinite(blockData) ? Math.max(0, Math.min(15, blockData)) : 0;
+        state.carryTicks = Number.isFinite(carryTicks) ? Math.max(0, Math.min(1000000, carryTicks)) : 0;
+        for (const axis of ["pickupX", "pickupY", "pickupZ"]) {
+            const value = Number(message[axis]);
+            state[axis] = Number.isFinite(value) && Math.abs(value) <= 30000000 ? value : 0;
+        }
+    }
+
+    return state;
+}
+
 function spawnMessage(player) {
     return {
         type: "spawnPlayer",
@@ -200,6 +240,13 @@ function join(player) {
     send(player.ws, { type: "time", time: JOIN_TIME });
     send(player.ws, { type: "paintTints", tints: paintTints() });
     send(player.ws, { type: "ropes", ropes: Array.from(ropes.values()) });
+    for (const mutt of mutts.values()) {
+        if (mutt.owner == null) {
+            mutt.owner = player.eid;
+            broadcast({ type: "mutt:owner", id: mutt.id, owner: player.eid });
+        }
+        send(player.ws, mutt);
+    }
     send(player.ws, {
         type: "position",
         x: SPAWN.x,
@@ -223,6 +270,16 @@ function leave(player) {
     if (!player.alive) return;
 
     player.alive = false;
+
+    const remaining = [...players.values()].filter((other) => other.alive && other !== player);
+    let index = 0;
+    for (const mutt of mutts.values()) {
+        if (mutt.owner !== player.eid) continue;
+        const next = remaining.length === 0 ? null : remaining[index++ % remaining.length];
+        mutt.owner = next ? next.eid : null;
+        broadcast({ type: "mutt:owner", id: mutt.id, owner: mutt.owner });
+    }
+
     broadcastOthers(player, { type: "destroyEntities", eids: [player.eid] });
     broadcast({ type: "chat", text: "\u00a7e" + player.username + " left the game" });
     console.log("[QuickJSON] " + player.username + " left");
@@ -336,6 +393,52 @@ function handleMessage(player, raw) {
             edits.set(key, state);
             paints.delete(key);
             broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: state });
+            return;
+        }
+
+        case "mutt:state": {
+            if (!player.alive) return;
+
+            const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+            if (id.length === 0) return;
+
+            const existing = mutts.get(id);
+            if (existing && existing.owner != null && existing.owner !== player.eid) return;
+
+            const state = sanitizeMuttState(id, message, player.eid);
+            if (!state) return;
+
+            mutts.set(id, state);
+            if (!existing || existing.owner == null) {
+                broadcast({ type: "mutt:owner", id: id, owner: player.eid });
+            }
+            broadcastOthers(player, state);
+            return;
+        }
+
+        case "mutt:remove": {
+            if (!player.alive) return;
+
+            const id = typeof message.id === "string" ? message.id.slice(0, 64) : "";
+            const existing = mutts.get(id);
+            if (!existing) return;
+            if (existing.owner != null && existing.owner !== player.eid) return;
+
+            mutts.delete(id);
+            broadcastOthers(player, { type: "mutt:remove", id: id });
+            return;
+        }
+
+        case "mutt:request": {
+            if (!player.alive) return;
+
+            for (const mutt of mutts.values()) {
+                if (mutt.owner == null) {
+                    mutt.owner = player.eid;
+                    broadcast({ type: "mutt:owner", id: mutt.id, owner: player.eid });
+                }
+                send(player.ws, mutt);
+            }
             return;
         }
 

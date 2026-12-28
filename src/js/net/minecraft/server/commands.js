@@ -8,6 +8,7 @@ import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describ
 import { reloadServerSideMods } from './ServerModLoader.js';
 import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
 import { listRagdolls, clearRagdolls, saveRagdolls } from './ragdolls.js';
+import { listMutts, clearMutts, saveMutts } from './mutts.js';
 import { listContraptions, clearContraptions, saveContraptions } from './contraptions.js';
 import { setWeatherState } from './weather.js';
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from '../util/WeatherConstants.js';
@@ -128,6 +129,7 @@ function handleCleanup(player) {
 
     const ragdolls = listRagdolls();
     const contraptions = listContraptions();
+    const mutts = listMutts();
 
     for (const peer of getPlayers().values()) {
         if (!peer.ws || peer.ws.readyState !== 1) {
@@ -140,18 +142,24 @@ function handleCleanup(player) {
         for (const state of contraptions) {
             peer.ws.send(JSON.stringify({type: 'contraption:remove', id: state.id}));
         }
+        for (const state of mutts) {
+            peer.ws.send(JSON.stringify({type: 'mutt:remove', id: state.id}));
+        }
     }
 
     clearRagdolls();
     clearContraptions();
+    clearMutts();
 
     const worldDir = getWorldDir(getCurrentWorldName());
     saveRagdolls(worldDir);
     saveContraptions(worldDir);
+    saveMutts(worldDir);
 
     sendChatMessageToPlayer(player, `Removed ${ragdolls.length} `
         + `ragdoll${ragdolls.length === 1 ? '' : 's'} and ${contraptions.length} `
-        + `contraption${contraptions.length === 1 ? '' : 's'}.`);
+        + `contraption${contraptions.length === 1 ? '' : 's'} and ${mutts.length} `
+        + `mutt${mutts.length === 1 ? '' : 's'}.`);
 }
 
 function handleWeatherCommand(player, args) {

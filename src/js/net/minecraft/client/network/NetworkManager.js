@@ -11,6 +11,8 @@ import CowEntity from "../entity/CowEntity.js";
 import ChickenEntity from "../entity/ChickenEntity.js";
 import { canAcceptAnimalSpawn } from "../world/AnimalPopulation.js";
 import RagdollEntity from "../entity/RagdollEntity.js";
+import MuttMuttEntity from "../entity/MuttMuttEntity.js";
+import MoverMuttMuttEntity from "../entity/MoverMuttMuttEntity.js";
 import PlayerRenderer from "../render/entity/entity/PlayerRenderer.js";
 import ContraptionEntity from "../entity/ContraptionEntity.js";
 import MinecartEntity from "../entity/MinecartEntity.js";
@@ -455,6 +457,9 @@ export default class NetworkManager {
             } else if (payload.type === 'ragdoll:state' || payload.type === 'ragdoll:remove'
                 || payload.type === 'ragdoll:owner') {
                 this._handleRagdollMessage(payload);
+            } else if (payload.type === 'mutt:state' || payload.type === 'mutt:remove'
+                || payload.type === 'mutt:owner') {
+                this._handleMuttMessage(payload);
             } else if (payload.type === 'contraption:state' || payload.type === 'contraption:pose'
                 || payload.type === 'contraption:remove' || payload.type === 'contraption:control'
                 || payload.type === 'contraption:cell') {
@@ -653,6 +658,81 @@ export default class NetworkManager {
         }
 
         ragdoll.applyRemoteState(payload);
+    }
+
+    _handleMuttMessage(payload) {
+        const world = this.minecraft?.world;
+        if (!world || !Array.isArray(world.entities)) {
+            return;
+        }
+
+        const syncId = typeof payload.id === 'string' ? payload.id : '';
+        if (syncId.length === 0 || syncId.length > 64) {
+            return;
+        }
+
+        let mutt = null;
+        for (const entity of world.entities) {
+            if (entity instanceof MuttMuttEntity && entity.syncId === syncId) {
+                mutt = entity;
+                break;
+            }
+        }
+
+        if (payload.type === 'mutt:remove') {
+            if (mutt !== null) {
+                world.removeEntityById(mutt.id);
+            }
+            return;
+        }
+
+        const localEid = this.minecraft?.serverEntityId;
+        const owner = typeof payload.owner === 'number' ? payload.owner : null;
+        const mine = typeof localEid === 'number' && owner === localEid;
+
+        if (payload.type === 'mutt:owner') {
+            if (mutt === null) {
+                return;
+            }
+
+            mutt.ownerEid = owner;
+            if (mine) {
+                mutt.adoptLocalSimulation();
+            } else {
+                mutt.releaseToReplay();
+            }
+            return;
+        }
+
+        if (mutt === null) {
+            const x = Number(payload.x) || 0;
+            const y = Number(payload.y) || 0;
+            const z = Number(payload.z) || 0;
+            mutt = payload.muttType === 'MoverMuttMutt'
+                ? new MoverMuttMuttEntity(this.minecraft, world, -2, x, y, z)
+                : new MuttMuttEntity(this.minecraft, world, -2, x, y, z);
+            mutt.syncId = syncId;
+            mutt.ownerEid = owner;
+            mutt.remote = !mine;
+            mutt.applyRemoteState(payload, true);
+            world.addEntity(mutt);
+            return;
+        }
+
+        mutt.ownerEid = owner;
+
+        if (mine) {
+            if (mutt.remote) {
+                mutt.applyRemoteState(payload, true);
+                mutt.adoptLocalSimulation();
+            }
+            return;
+        }
+
+        if (!mutt.remote) {
+            mutt.releaseToReplay();
+        }
+        mutt.applyRemoteState(payload);
     }
 
     _handleContraptionMessage(payload) {

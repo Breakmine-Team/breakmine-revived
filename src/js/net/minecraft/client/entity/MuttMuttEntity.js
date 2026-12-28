@@ -15,11 +15,20 @@ const RARE_SOUND_CHANCE = 0.15;
 export default class MuttMuttEntity extends EntityLiving {
     static name = 'MuttMuttEntity';
 
+    static NETWORK_TYPE = 'MuttMutt';
     static WANDER_RADIUS = 8;
     static MAX_PATH_NODES = 250;
+    static SYNC_INTERVAL = 10;
+    static REMOTE_BLEND = 0.45;
+    static REMOTE_SNAP_DISTANCE = 2.5;
 
     constructor(minecraft, world, id, x = 0, y = 0, z = 0) {
         super(minecraft, world, id);
+
+        this.syncId = MuttMuttEntity.makeSyncId();
+        this.remote = false;
+        this.ownerEid = null;
+        this.remoteTarget = null;
 
         this.x = x;
         this.y = y;
@@ -59,6 +68,16 @@ export default class MuttMuttEntity extends EntityLiving {
     }
 
     onLivingUpdate() {
+        if (this.remote) {
+            this.interpolateRemote();
+            return;
+        }
+
+        if (this.ticksExisted === 1
+            || this.ticksExisted % MuttMuttEntity.SYNC_INTERVAL === 0) {
+            this.sendNetworkState();
+        }
+
         this.updateAI();
         this.updateAmbientSound();
         super.onLivingUpdate();
@@ -105,6 +124,9 @@ export default class MuttMuttEntity extends EntityLiving {
     }
 
     die() {
+        if (!this.remote) {
+            this.sendNetworkState({type: 'mutt:remove', id: this.syncId});
+        }
         this.isDead = true;
         if (this.world && typeof this.world.removeEntityById === 'function') {
             this.world.removeEntityById(this.id);
@@ -475,5 +497,182 @@ export default class MuttMuttEntity extends EntityLiving {
             return true;
         }
         return !block.isSolid() && !block.isLava();
+    }
+
+    static makeSyncId() {
+        return 'mutt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    }
+
+    resetSimulationState() {
+        this.stopMoving();
+        this.clearPath();
+        this.motionX = 0.0;
+        this.motionY = 0.0;
+        this.motionZ = 0.0;
+        this.jumping = false;
+        this.aiTimer = 20 + Math.floor(Math.random() * 40);
+    }
+
+    adoptLocalSimulation() {
+        if (!this.remote) {
+            return;
+        }
+
+        const target = this.remoteTarget;
+        if (target !== null) {
+            this.setPositionAndRotation(target.x, target.y, target.z, target.yaw, 0.0);
+        }
+
+        this.remote = false;
+        this.remoteTarget = null;
+        this.resetSimulationState();
+    }
+
+    releaseToReplay() {
+        if (this.remote) {
+            return;
+        }
+
+        this.remoteTarget = {
+            x: this.x,
+            y: this.y,
+            z: this.z,
+            yaw: this.rotationYaw
+        };
+        this.remote = true;
+        this.resetSimulationState();
+    }
+
+    interpolateRemote() {
+        const target = this.remoteTarget;
+        if (target === null) {
+            return;
+        }
+
+        const dx = target.x - this.x;
+        const dy = target.y - this.y;
+        const dz = target.z - this.z;
+        const snap = MuttMuttEntity.REMOTE_SNAP_DISTANCE;
+
+        if (dx * dx + dy * dy + dz * dz > snap * snap) {
+            this.x = target.x;
+            this.y = target.y;
+            this.z = target.z;
+            this.rotationYaw = target.yaw;
+        } else {
+            const blend = MuttMuttEntity.REMOTE_BLEND;
+            this.x += dx * blend;
+            this.y += dy * blend;
+            this.z += dz * blend;
+
+            let yawDiff = target.yaw - this.rotationYaw;
+            while (yawDiff > 180.0) yawDiff -= 360.0;
+            while (yawDiff < -180.0) yawDiff += 360.0;
+            this.rotationYaw += yawDiff * blend;
+        }
+
+        this.motionX = 0.0;
+        this.motionY = 0.0;
+        this.motionZ = 0.0;
+        this.rotationYawHead = this.rotationYaw;
+        this.setPosition(this.x, this.y, this.z);
+
+        const movedX = this.x - this.prevX;
+        const movedZ = this.z - this.prevZ;
+        let distance = Math.sqrt(movedX * movedX + movedZ * movedZ) * 4.0;
+        if (distance > 1.0) {
+            distance = 1.0;
+        }
+        this.prevLimbSwingStrength = this.limbSwingStrength;
+        this.limbSwingStrength += (distance - this.limbSwingStrength) * 0.4;
+        this.limbSwingProgress += this.limbSwingStrength;
+    }
+
+    writeNetworkState(state) {
+    }
+
+    readNetworkState(state) {
+    }
+
+    serializeState() {
+        const round = (value) => Math.round(value * 10000) / 10000;
+        const state = {
+            id: this.syncId,
+            muttType: this.constructor.NETWORK_TYPE || MuttMuttEntity.NETWORK_TYPE,
+            x: round(this.x),
+            y: round(this.y),
+            z: round(this.z),
+            yaw: round(this.rotationYaw),
+            health: this.health
+        };
+        this.writeNetworkState(state);
+        return state;
+    }
+
+    applyRemoteState(state, snap = false) {
+        if (!state || typeof state !== 'object') {
+            return;
+        }
+
+        const x = Number(state.x);
+        const y = Number(state.y);
+        const z = Number(state.z);
+        if (![x, y, z].every((value) => Number.isFinite(value))) {
+            return;
+        }
+
+        const yaw = Number(state.yaw);
+        this.remoteTarget = {
+            x: x,
+            y: y,
+            z: z,
+            yaw: Number.isFinite(yaw) ? yaw : this.rotationYaw
+        };
+
+        const health = Number(state.health);
+        if (Number.isFinite(health)) {
+            this.health = Math.max(1, Math.min(1000, health));
+        }
+
+        this.readNetworkState(state);
+
+        if (snap) {
+            this.setPositionAndRotation(x, y, z, this.remoteTarget.yaw, 0.0);
+        }
+    }
+
+    getNetworkManager() {
+        const controller = this.minecraft && this.minecraft.playerController;
+        const handler = controller && typeof controller.getNetworkHandler === 'function'
+            ? controller.getNetworkHandler()
+            : null;
+        const manager = handler && typeof handler.getNetworkManager === 'function'
+            ? handler.getNetworkManager()
+            : null;
+
+        return manager && typeof manager.sendJson === 'function' ? manager : null;
+    }
+
+    sendNetworkState(payload = null) {
+        if (this.remote) {
+            return;
+        }
+
+        const manager = this.getNetworkManager();
+        if (manager === null) {
+            return;
+        }
+        if (typeof manager.isConnected === 'function' && !manager.isConnected()) {
+            return;
+        }
+
+        try {
+            if (payload !== null) {
+                manager.sendJson(payload);
+                return;
+            }
+            manager.sendJson({type: 'mutt:state', ...this.serializeState()});
+        } catch (error) {
+        }
     }
 }

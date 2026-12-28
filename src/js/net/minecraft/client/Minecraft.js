@@ -64,7 +64,6 @@ import GuiFunctions from "./gui/screens/GuiFunctions.js";
 import ItemEntity from "./entity/ItemEntity.js";
 import PlayerEntity from "./entity/PlayerEntity.js";
 import RagdollEntity from "./entity/RagdollEntity.js";
-import { saveMultiplayerMutts, loadMultiplayerMutts } from "./entity/MuttMuttStorage.js";
 import { encodeEntityFile, decodeEntityFile } from "./entity/EntitySaveFile.js";
 import ContraptionEntity from "./entity/ContraptionEntity.js";
 import MinecartEntity from "./entity/MinecartEntity.js";
@@ -449,10 +448,6 @@ export default class Minecraft {
                 }
                 await this.saveEntities();
             }
-            if (this.world !== null && !wasCreditsWorld) {
-                saveMultiplayerMutts(this);
-            }
-
             this.currentWorldIsCredits = false;
             this.isConnectedToIntegratedServer = false;
             this.currentWorldSeed = null;
@@ -528,8 +523,6 @@ export default class Minecraft {
             if (this.player.renderer) {
                 this.player.renderer.rebuild(this.player);
             }
-
-            loadMultiplayerMutts(this, world);
 
             if (this.world.getChunkProvider() instanceof ChunkProviderGenerateWorker) {
                 this._loadWorldAsync(world);

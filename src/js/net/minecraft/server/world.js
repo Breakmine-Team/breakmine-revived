@@ -6,6 +6,7 @@ import Logger from './logger.js';
 import * as worldGen from './WorldGen.js';
 import { SubChunkStore, SECTION_DATA_BYTES } from './SubChunkStore.js';
 import { loadRagdolls, saveRagdolls } from './ragdolls.js';
+import { loadMutts, saveMutts } from './mutts.js';
 import { loadContraptions, saveContraptions } from './contraptions.js';
 import { loadPaintTints, savePaintTints, clearPaintTint, hasPaintTints } from './paintTints.js';
 import { loadRopes, saveRopes } from './ropes.js';
@@ -408,6 +409,7 @@ function initWorld(worldName = 'main') {
     }
 
     loadRagdolls(worldDir);
+    loadMutts(worldDir);
     loadContraptions(worldDir);
     loadPaintTints(worldDir);
     loadRopes(worldDir);
@@ -471,6 +473,7 @@ function saveWorld() {
     const worldFile = getWorldFile(currentWorldName);
 
     saveRagdolls(worldDir);
+    saveMutts(worldDir);
     saveContraptions(worldDir);
     savePaintTints(worldDir);
     saveRopes(worldDir);

@@ -54,6 +54,7 @@ export default class NetworkPlayHandler extends PacketHandler {
                 this.networkManager.sendJson({type: 'seat:request'});
                 this.networkManager.sendJson({type: 'blocking:request'});
                 this.networkManager.sendJson({type: 'cart:request'});
+                this.networkManager.sendJson({type: 'mutt:request'});
             }
         });
 

@@ -10,6 +10,7 @@ import Logger from './logger.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
 import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll, isRagdollReportSuppressed } from './ragdolls.js';
+import { getMutt, listMutts, removeMutt, setMuttOwner, storeMutt } from './mutts.js';
 import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
 import { setPaintTint, getPaintTint, listPaintTints } from './paintTints.js';
@@ -470,6 +471,84 @@ function removeRagdollsFor(player) {
     }
 }
 
+function broadcastMutt(state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function relayMutts(player, state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendMutts(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const state of listMutts()) {
+        if (state.owner == null && target.eid != null) {
+            setMuttOwner(state.id, target.eid);
+            broadcastMutt({type: 'mutt:owner', id: state.id, owner: target.eid});
+        }
+        target.ws.send(JSON.stringify(state));
+    }
+}
+
+function handleMuttMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const existing = getMutt(id);
+
+    if (payload.type === 'mutt:remove') {
+        if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+            return;
+        }
+        if (removeMutt(id)) {
+            relayMutts(player, {type: 'mutt:remove', id: id});
+            safeSaveWorld();
+        }
+        return;
+    }
+
+    if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+        return;
+    }
+
+    const state = storeMutt(id, payload, player.eid);
+    if (state === null) return;
+
+    if (existing === null || existing.owner == null) {
+        broadcastMutt({type: 'mutt:owner', id: id, owner: player.eid});
+    }
+
+    relayMutts(player, state);
+}
+
+function removeMuttsFor(player) {
+    if (!player || player.eid == null) return;
+
+    const peers = [...getPlayers().values()].filter((peer) =>
+        peer.eid !== player.eid && peer.ws && peer.ws.readyState === 1);
+
+    let index = 0;
+    for (const state of listMutts()) {
+        if (state.owner !== player.eid) continue;
+
+        const nextOwner = peers.length === 0 ? null : peers[index++ % peers.length].eid;
+        setMuttOwner(state.id, nextOwner);
+        broadcastMutt({type: 'mutt:owner', id: state.id, owner: nextOwner});
+    }
+}
+
 function sendContraptions(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
 
@@ -904,6 +983,12 @@ export function onConnection(ws, req) {
                 handleRagdollClaim(player, payload);
             } else if (payload && payload.type === 'ragdoll:request') {
                 sendRagdolls(player);
+            } else if (payload && payload.type === 'mutt:state') {
+                handleMuttMessage(player, payload);
+            } else if (payload && payload.type === 'mutt:remove') {
+                handleMuttMessage(player, payload);
+            } else if (payload && payload.type === 'mutt:request') {
+                sendMutts(player);
             } else if (payload && payload.type === 'contraption:state') {
                 handleContraptionMessage(player, payload);
             } else if (payload && payload.type === 'contraption:pose') {
@@ -1017,6 +1102,7 @@ export function onConnection(ws, req) {
     ws.on('close', () => {
         if (player.eid !== null) {
             removeRagdollsFor(player);
+            removeMuttsFor(player);
             removeContraptionsFor(player);
             releaseCartsFor(player);
             clearRadio(player);
