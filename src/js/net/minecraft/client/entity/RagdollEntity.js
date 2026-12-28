@@ -169,7 +169,7 @@ export default class RagdollEntity extends Entity {
     static JOINT_SLEEP_TOLERANCE = 0.02;
 
     static SLEEP_TICKS = 80;
-    static SLEEP_MOVE_DISTANCE = 0.05;
+    static SLEEP_MOVE_DISTANCE = 0.35;
 
     static SYNC_INTERVAL = 4;
     static REMOTE_BLEND = 0.45;
@@ -183,6 +183,7 @@ export default class RagdollEntity extends Entity {
 
     static CONTACT_RADIUS = 0.01;
     static CONTACT_MARGIN = 0.1;
+    static MAX_CONTACT_CORRECTION = 0.25;
 
     static SPAWN_SPIN = 0.04;
     static VOID_Y = -16;
@@ -273,6 +274,10 @@ export default class RagdollEntity extends Entity {
         if (this.remote) {
             this.applyRemoteState(options && options.state, true);
             this.asleep = !!(options && options.state && options.state.asleep);
+        } else if (options && options.state) {
+            this.applyRemoteState(options.state, true);
+            this.asleep = !!options.state.asleep;
+            this.settleAnchor = this.captureAnchor();
         } else {
             for (const bone of this.bones) {
                 bone.prevPos.copy(bone.pos);
@@ -318,7 +323,7 @@ export default class RagdollEntity extends Entity {
         return "ragdoll-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
     }
 
-    static fromNetworkState(minecraft, world, state) {
+    static fromNetworkState(minecraft, world, state, remote = true) {
         if (!state || !Array.isArray(state.bones) || state.bones.length === 0) {
             return null;
         }
@@ -333,7 +338,7 @@ export default class RagdollEntity extends Entity {
         }
 
         return new RagdollEntity(minecraft, world, x, y, z, {
-            remote: true,
+            remote: remote,
             syncId: state.id,
             state: state
         });
@@ -743,6 +748,11 @@ export default class RagdollEntity extends Entity {
     adoptLocalSimulation() {
         if (!this.remote) {
             return;
+        }
+
+        if (this.remoteTargets !== null) {
+            this.snapToRemoteTarget();
+            this.updateBoundingBox();
         }
 
         this.remote = false;
@@ -1249,7 +1259,7 @@ export default class RagdollEntity extends Entity {
                         distance = -this.distanceToFace(box, point, normal);
                     }
 
-                    const penetration = radius - distance;
+                    const penetration = Math.min(radius - distance, RagdollEntity.MAX_CONTACT_CORRECTION);
                     if (penetration <= 0.0) {
                         continue;
                     }
@@ -1278,33 +1288,9 @@ export default class RagdollEntity extends Entity {
     }
 
     insideFaceNormalInto(normal, box, point, velocity) {
-        if (velocity && velocity.lengthSq() > 1e-8) {
-            const faces = [
-                [-1.0, 0.0, 0.0],
-                [1.0, 0.0, 0.0],
-                [0.0, -1.0, 0.0],
-                [0.0, 1.0, 0.0],
-                [0.0, 0.0, -1.0],
-                [0.0, 0.0, 1.0]
-            ];
-
-            let best = null;
-            let bestDot = Infinity;
-
-            for (const face of faces) {
-                const dot = face[0] * velocity.x + face[1] * velocity.y + face[2] * velocity.z;
-                if (dot < bestDot) {
-                    bestDot = dot;
-                    best = face;
-                }
-            }
-
-            if (best !== null) {
-                normal.set(best[0], best[1], best[2]);
-                return normal;
-            }
-        }
-
+        // Always exit through the nearest face. Choosing the face from the
+        // bone velocity pushed points that barely dipped into a floor out
+        // through a side face, which launched bones several blocks sideways.
         this.nearestFaceNormalInto(normal, box, point);
         if (normal.y < 0.0) {
             normal.set(0.0, 1.0, 0.0);
@@ -1327,6 +1313,13 @@ export default class RagdollEntity extends Entity {
             if (distances[index] < distances[nearest]) {
                 nearest = index;
             }
+        }
+
+        // On a seam between floor blocks the top face can tie with a side
+        // face. Prefer the top face so resting corners do not get pushed
+        // sideways along the seam.
+        if (distances[3] <= distances[nearest] + 1e-4) {
+            nearest = 3;
         }
 
         switch (nearest) {

@@ -64,6 +64,7 @@ import GuiFunctions from "./gui/screens/GuiFunctions.js";
 import ItemEntity from "./entity/ItemEntity.js";
 import PlayerEntity from "./entity/PlayerEntity.js";
 import RagdollEntity from "./entity/RagdollEntity.js";
+import { saveMultiplayerMutts, loadMultiplayerMutts } from "./entity/MuttMuttStorage.js";
 import { encodeEntityFile, decodeEntityFile } from "./entity/EntitySaveFile.js";
 import ContraptionEntity from "./entity/ContraptionEntity.js";
 import MinecartEntity from "./entity/MinecartEntity.js";
@@ -448,6 +449,9 @@ export default class Minecraft {
                 }
                 await this.saveEntities();
             }
+            if (this.world !== null && !wasCreditsWorld) {
+                saveMultiplayerMutts(this);
+            }
 
             this.currentWorldIsCredits = false;
             this.isConnectedToIntegratedServer = false;
@@ -524,6 +528,8 @@ export default class Minecraft {
             if (this.player.renderer) {
                 this.player.renderer.rebuild(this.player);
             }
+
+            loadMultiplayerMutts(this, world);
 
             if (this.world.getChunkProvider() instanceof ChunkProviderGenerateWorker) {
                 this._loadWorldAsync(world);
@@ -1100,7 +1106,7 @@ export default class Minecraft {
 
             if (Array.isArray(saveData.ragdolls)) {
                 for (const state of saveData.ragdolls) {
-                    const ragdoll = RagdollEntity.fromNetworkState(this, world, state);
+                    const ragdoll = RagdollEntity.fromNetworkState(this, world, state, false);
                     if (ragdoll !== null) {
                         world.addEntity(ragdoll);
                     }
@@ -1733,7 +1739,7 @@ export default class Minecraft {
             return;
         }
 
-        let isLeftClickHeld = !!(this.window.mouseButtons && this.window.mouseButtons[0]);
+        let isLeftClickHeld = Keyboard.isKeyDown(this.settings.keyBreak);
         let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
 
         if (!isLeftClickHeld || hitResult === null || this.player.isBlocking()) {
@@ -1931,6 +1937,19 @@ export default class Minecraft {
     onKeyPressed(button) {
         this.modLoader?.handleKeyPressed(button);
 
+        const bindingAction = button === this.settings.keyBreak ? 0
+            : button === this.settings.keyPlace ? 2
+            : button === this.settings.keyPickBlock ? 1
+            : null;
+        if (bindingAction !== null) {
+            if (!this._lastBindingActionTimes) this._lastBindingActionTimes = {};
+            const now = Date.now();
+            if (now - (this._lastBindingActionTimes[bindingAction] || 0) >= 200) {
+                this._lastBindingActionTimes[bindingAction] = now;
+                this.onMouseClicked(bindingAction);
+            }
+        }
+
         if (this.settings.tvmode && this.hasInGameFocus()) {
             if (button === 'ColorRed') {
                 this.onMouseClicked(0);
@@ -2067,7 +2086,7 @@ export default class Minecraft {
     }
 
     onMouseClicked(button) {
-        if (this.window.isLocked()) {
+        if (this.window.isLocked() && this.player) {
             if (this.player.spectator) return;
 
             let hitResult = this.player.rayTrace(5, this.timer.partialTicks);
@@ -2166,6 +2185,9 @@ export default class Minecraft {
             if (button === 1) {
                 let entity = this.rayTraceEntity(5, this.timer.partialTicks);
                 if (entity instanceof RagdollEntity) {
+                    if (entity.isPlayerRagdoll) {
+                        return;
+                    }
                     entity.claim();
                     this.kickRagdoll(entity, this.timer.partialTicks);
                     return;
@@ -2658,7 +2680,7 @@ export default class Minecraft {
             return;
         }
 
-        const holding = !!(this.window.mouseButtons && this.window.mouseButtons[2]);
+        const holding = Keyboard.isKeyDown(this.settings.keyPlace);
 
         const inWorld = Array.isArray(this.world.entities)
             && this.world.entities.includes(ragdoll);
@@ -2778,7 +2800,7 @@ export default class Minecraft {
             return;
         }
 
-        const holding = !!(this.window.mouseButtons && this.window.mouseButtons[2]);
+        const holding = Keyboard.isKeyDown(this.settings.keyPlace);
         const stack = this.player ? this.player.inventory.getItemInSelectedSlot() : null;
         const wand = stack && !stack.isEmpty() ? Block.getById(stack.getType()) : null;
         const inWorld = Array.isArray(this.world.entities)

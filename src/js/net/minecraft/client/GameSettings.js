@@ -3,6 +3,10 @@ import { IS_BETA_CHANNEL } from "./BetaVersion.js";
 export default class GameSettings {
 
     constructor() {
+        this.keyBreak = 'Mouse0';
+        this.keyPlace = 'Mouse2';
+        this.keyPickBlock = 'Mouse1';
+
         this.keyForward = 'KeyW';
         this.keyLeft = 'KeyA';
         this.keyBack = 'KeyS';

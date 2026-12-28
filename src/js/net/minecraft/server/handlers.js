@@ -1650,6 +1650,46 @@ function respawnPlayer(player) {
     }
 }
 
+function handleMoverMuttBlock(player, message) {
+    if (!player || typeof player.username !== 'string') return;
+    if (typeof player.health === 'number' && player.health <= 0) return;
+
+    setActiveDimension(player.dimension ?? 0);
+
+    const x = Math.floor(Number(message.x));
+    const y = Math.floor(Number(message.y));
+    const z = Math.floor(Number(message.z));
+    const blockId = Math.floor(Number(message.blockId));
+    const rawMetadata = Math.floor(Number(message.metadata));
+
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    if (y < 0 || y > 255) return;
+    if (!Number.isFinite(blockId) || blockId < 0 || blockId > 4095) return;
+
+    if (Math.abs(player.x - (x + 0.5)) > 32 || Math.abs(player.y - y) > 32 || Math.abs(player.z - (z + 0.5)) > 32) return;
+
+    const metadata = Number.isFinite(rawMetadata) && rawMetadata >= 0 ? Math.min(rawMetadata, 15) : 0;
+    const serverWorld = getServerWorld();
+    const currentId = serverWorld.getBlockAt(x, y, z);
+    const currentBlock = Block.getById(currentId);
+
+    if (blockId === 0) {
+        if (currentId === 0 || currentBlock === null) return;
+        if (typeof currentBlock.getHardness === 'function' && currentBlock.getHardness() < 0) return;
+    } else {
+        const block = Block.getById(blockId);
+        if (block === null || block === undefined) return;
+        if (typeof block.getHardness === 'function' && block.getHardness() < 0) return;
+
+        const replaceable = currentId === 0
+            || (currentBlock && typeof currentBlock.isReplaceable === 'function' && currentBlock.isReplaceable(serverWorld, x, y, z));
+        if (!replaceable) return;
+    }
+
+    serverWorld.setBlockAt(x, y, z, blockId, metadata);
+    safeSaveWorld();
+}
+
 function handlePushBlock(player, message) {
     if (!player || typeof player.username !== 'string') return;
     if (typeof player.health === 'number' && player.health <= 0) return;
@@ -1684,6 +1724,7 @@ function handlePushBlock(player, message) {
 export {
     handlePacket,
     handlePushBlock,
+    handleMoverMuttBlock,
     cleanupPlayerChunks,
     respawnPlayer,
     safeSaveWorld,

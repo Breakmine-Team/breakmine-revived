@@ -36,8 +36,12 @@ export default class BlockCctvCamera extends Block {
         return 0;
     }
 
+    static getDirectionFromYaw(yaw = 0) {
+        return Math.floor(((yaw + 180) * 4 / 360) + 0.5) & 3;
+    }
+
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {
-        const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
+        const dirIndex = BlockCctvCamera.getDirectionFromYaw(yaw);
         return dirIndex << 1;
     }
 
@@ -45,7 +49,7 @@ export default class BlockCctvCamera extends Block {
         const player = world.minecraft?.player;
         if (!player) return;
 
-        const dirIndex = Math.floor((player.rotationYaw * 4 / 360) + 0.5) & 3;
+        const dirIndex = BlockCctvCamera.getDirectionFromYaw(player.rotationYaw);
         world.setBlockDataAt(x, y, z, dirIndex << 1);
     }
 

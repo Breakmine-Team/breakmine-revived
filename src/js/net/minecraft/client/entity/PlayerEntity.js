@@ -560,8 +560,7 @@ export default class PlayerEntity extends EntityLiving {
             return;
         }
 
-        const window = this.minecraft.window;
-        const rightHeld = !!(window && window.mouseButtons && window.mouseButtons[2]);
+        const rightHeld = Keyboard.isKeyDown(this.minecraft.settings?.keyPlace);
         const inGame = this.minecraft.currentScreen === null && !this.isDead;
 
         let hasSword = false;

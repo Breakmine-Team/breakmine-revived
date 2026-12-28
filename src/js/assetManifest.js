@@ -20,6 +20,8 @@ export const uiTextures = [
     "creeper.png",
     "terrain/pack/minecraft/textures/entity/pig/pig.png",
     "terrain/pack/minecraft/textures/entity/cow/cow.png",
+    "terrain/pack/minecraft/textures/entity/muttmutt/muttmutt.png",
+    "terrain/pack/minecraft/textures/entity/muttmutt/muttmutt-hardhat.png",
     "terrain/pack/minecraft/textures/entity/chicken.png",
     "terrain/pack/minecraft/textures/entity/minecart.png",
     "terrain/pack/minecraft/textures/models/armor/leather_layer_1.png",
@@ -350,6 +352,13 @@ export const ambientSounds = [
     "sound/random/cave_entity.mp3",
     "sound/random/close_thunder.ogg",
     "sound/random/distant_thunder.ogg",
+];
+
+export const mobSounds = [
+    "sound/mob/muttmutt/mutt1.wav",
+    "sound/mob/muttmutt/mutt2.wav",
+    "sound/mob/muttmutt/ooo.wav",
+    "sound/mob/muttmutt/muttpain.wav",
 ];
 
 export const clickSound = "sound/random/click.ogg";

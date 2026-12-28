@@ -15,6 +15,8 @@ const TRACK_FILES = [
     "sound/music/12.mp3",
 ];
 
+const MUSIC_GAIN = 0.4;
+
 export default class MusicManager {
 
     constructor() {
@@ -32,7 +34,7 @@ export default class MusicManager {
         this.netherTracks = [];
         this.endTracks = [];
 
-        this.volume = 0.25;
+        this.volume = 0.25 * MUSIC_GAIN;
         this.fadeTime = 2000;
         this.gapTime = 5000;
 
@@ -111,7 +113,7 @@ export default class MusicManager {
 
     setVolume(volume) {
         const value = Number(volume);
-        this.volume = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+        this.volume = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) * MUSIC_GAIN : 0;
 
         if (this.currentTrack) {
             this.currentTrack.volume = this.volume;

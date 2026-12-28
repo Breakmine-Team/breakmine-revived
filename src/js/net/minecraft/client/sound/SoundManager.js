@@ -274,6 +274,82 @@ export default class SoundManager {
         }
     }
 
+    loadSoundFilePool(name, assetKey) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        let pool = [];
+        for (let i = 0; i < 3; i++) {
+            let sound;
+            try {
+                sound = this.loadSound(this.resolveAsset(assetKey));
+            } catch (e) {
+                sound = null;
+            }
+            if (sound) {
+                // File sounds use a softer falloff so they stay audible farther away.
+                sound.setRolloffFactor(2);
+                pool.push(sound);
+            }
+        }
+
+        if (pool.length > 0 && !this._soundsUnavailable) {
+            this.soundPool[name] = pool;
+        }
+    }
+
+    playSoundFile(name, assetKey, x, y, z, volume = 1.0, pitch = 1.0) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        let pool = this.soundPool[name];
+
+        if (typeof pool === "undefined") {
+            this.loadSoundFilePool(name, assetKey);
+            pool = this.soundPool[name];
+        }
+
+        if (pool && pool.length > 0) {
+            let sound = pool[Math.floor(Math.random() * pool.length)];
+            if (!sound || !sound.hasBuffer) {
+                return;
+            }
+
+            try {
+                if (sound.context.state === 'suspended') {
+                    sound.context.resume();
+                }
+
+                if (sound.isPlaying) {
+                    sound.stop();
+                }
+
+                sound.position.set(x, y, z);
+
+                sound.updateMatrixWorld(true);
+                let pos = new THREE.Vector3();
+                pos.setFromMatrixPosition(sound.matrixWorld);
+                sound.panner.positionX.setValueAtTime(pos.x, sound.context.currentTime);
+                sound.panner.positionY.setValueAtTime(pos.y, sound.context.currentTime);
+                sound.panner.positionZ.setValueAtTime(pos.z, sound.context.currentTime);
+
+                sound.setVolume(volume * 10 * this.getVolume(name));
+                sound.filters[0].frequency.setValueAtTime(12000, sound.context.currentTime);
+                if (typeof sound.setPlaybackRate === 'function') {
+                    sound.setPlaybackRate(pitch);
+                } else {
+                    sound.playbackRate = pitch;
+                }
+
+                sound.offset = 0;
+                sound.play();
+            } catch (e) {
+            }
+        }
+    }
+
     isCreated() {
         return !this.disabled && this.audioListener !== null;
     }

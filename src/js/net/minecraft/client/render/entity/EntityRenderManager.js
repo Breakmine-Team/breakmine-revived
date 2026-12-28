@@ -18,6 +18,10 @@ import ContraptionRenderer from "./entity/ContraptionRenderer.js";
 import MinecartEntity from "../../entity/MinecartEntity.js";
 import MinecartRenderer from "./entity/MinecartRenderer.js";
 import CustomEntityRenderer from "./entity/CustomEntityRenderer.js";
+import MuttMuttEntity from "../../entity/MuttMuttEntity.js";
+import MuttMuttRenderer from "./entity/MuttMuttRenderer.js";
+import MoverMuttMuttEntity from "../../entity/MoverMuttMuttEntity.js";
+import MoverMuttMuttRenderer from "./entity/MoverMuttMuttRenderer.js";
 
 export default class EntityRenderManager {
 
@@ -35,6 +39,8 @@ export default class EntityRenderManager {
         this.push(RagdollEntity, RagdollRenderer);
         this.push(ContraptionEntity, ContraptionRenderer);
         this.push(MinecartEntity, MinecartRenderer);
+        this.push(MuttMuttEntity, MuttMuttRenderer);
+        this.push(MoverMuttMuttEntity, MoverMuttMuttRenderer);
     }
 
     push(entityType, entityRenderer) {

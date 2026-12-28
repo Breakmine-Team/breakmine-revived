@@ -557,6 +557,10 @@ export default class WorldRenderer {
         }
 
         const viewingCamera = this.minecraft.cctvManager?.isViewing() === true;
+        const entityCameraPos = (viewingCamera && this.minecraft.cctvManager.getViewPosition?.()) || player;
+        const viewDistance = this.minecraft.settings.viewDistance ?? 8;
+        const maxEntityDistance = (viewDistance + 2) * 16;
+        const maxEntityDistanceSq = maxEntityDistance * maxEntityDistance;
 
         for (let entity of this.minecraft.world.entities) {
             if (!entity || !entity.renderer) continue;
@@ -575,6 +579,13 @@ export default class WorldRenderer {
             let chunk = this.minecraft.world.getChunkProvider().getChunkAt(entityChunkX, entityChunkZ);
 
             if (!chunk || !chunk.loaded) {
+                continue;
+            }
+
+            const dx = entity.x - entityCameraPos.x;
+            const dy = entity.y - entityCameraPos.y;
+            const dz = entity.z - entityCameraPos.z;
+            if (dx * dx + dy * dy + dz * dz > maxEntityDistanceSq) {
                 continue;
             }
 

@@ -306,6 +306,39 @@ function handleMessage(player, raw) {
             return;
         }
 
+        case "moverMuttBlock": {
+            if (!player.alive) return;
+
+            const x = Math.floor(Number(message.x));
+            const y = Math.floor(Number(message.y));
+            const z = Math.floor(Number(message.z));
+            const blockId = Math.floor(Number(message.blockId));
+            const rawMetadata = Math.floor(Number(message.metadata));
+
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+            if (y < 0 || y > MAX_BUILD_Y) return;
+            if (!Number.isFinite(blockId) || blockId < 0 || blockId > 4095) return;
+
+            if (Math.abs(player.x - (x + 0.5)) > 32 || Math.abs(player.y - y) > 32 || Math.abs(player.z - (z + 0.5)) > 32) return;
+
+            const key = x + "," + y + "," + z;
+
+            if (blockId === 0) {
+                if (blockStateAt(x, y, z) === 0) return;
+                edits.set(key, 0);
+                paints.delete(key);
+                broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: 0 });
+                return;
+            }
+
+            const metadata = Number.isFinite(rawMetadata) && rawMetadata >= 0 ? Math.min(rawMetadata, 15) : 0;
+            const state = (blockId << 4) | metadata;
+            edits.set(key, state);
+            paints.delete(key);
+            broadcast({ type: "blockChange", x: x, y: y, z: z, blockState: state });
+            return;
+        }
+
         case "placeBlock": {
             if (!player.alive) return;
 

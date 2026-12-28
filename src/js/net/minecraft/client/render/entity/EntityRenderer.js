@@ -9,6 +9,8 @@ export default class EntityRenderer {
         this.tessellator = new Tessellator();
         this.group = new THREE.Object3D();
         this.hurtTimestamp = 0;
+        this.appliedHurt = false;
+        this.hurtOverlayDirty = true;
     }
 
     rebuild(entity) {
@@ -21,6 +23,7 @@ export default class EntityRenderer {
         let brightness = this.group.buildMeta.brightness;
         this.tessellator.setColor(brightness, brightness, brightness);
         this.model.rebuild(this.tessellator, this.group);
+        this.hurtOverlayDirty = true;
     }
 
     fillMeta(entity, meta) {
@@ -36,7 +39,13 @@ export default class EntityRenderer {
         let currentMeta = {};
         this.fillMeta(entity, currentMeta);
         let previousMeta = this.group.buildMeta;
-        return JSON.stringify(currentMeta) !== JSON.stringify(previousMeta);
+
+        for (let key in currentMeta) {
+            if (currentMeta[key] !== previousMeta[key]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     render(entity, partialTicks) {
@@ -79,19 +88,17 @@ export default class EntityRenderer {
         let stack = entity.renderer.group;
         this.model.render(stack, limbSwing, limbSwingStrength, timeAlive, yaw, pitch, partialTicks);
 
-        if (performance.now() - this.hurtTimestamp < 300) {
+        const hurt = performance.now() - this.hurtTimestamp < 300;
+        if (hurt !== this.appliedHurt || this.hurtOverlayDirty) {
+            this.appliedHurt = hurt;
+            this.hurtOverlayDirty = false;
             this.group.traverse(child => {
-                if (child.isMesh) {
-                    child.material.color.setHex(0xffaaaa);
-                    child.material.vertexColors = false;
-                }
-            });
-        } else {
-            this.group.traverse(child => {
-                if (child.isMesh) {
-                    child.material.color.setHex(0xffffff);
-                    child.material.vertexColors = Boolean(child.geometry?.getAttribute?.('color'));
-                }
+                if (!child.isMesh || !child.material) return;
+                if (child.userData && child.userData.skipHurtOverlay) return;
+                child.material.color.setHex(hurt ? 0xffaaaa : 0xffffff);
+                child.material.vertexColors = hurt
+                    ? false
+                    : Boolean(child.geometry?.getAttribute?.('color'));
             });
         }
     }

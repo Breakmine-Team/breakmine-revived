@@ -113,6 +113,11 @@ export default class ItemRenderer extends EntityRenderer {
         let currentMeta = {};
         this.fillMeta(entity, currentMeta);
         let previousMeta = this.group.buildMeta;
-        return JSON.stringify(currentMeta) !== JSON.stringify(previousMeta);
+        for (let key in currentMeta) {
+            if (currentMeta[key] !== previousMeta[key]) {
+                return true;
+            }
+        }
+        return false;
     }
 }

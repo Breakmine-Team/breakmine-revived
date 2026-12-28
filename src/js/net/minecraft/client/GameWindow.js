@@ -85,14 +85,22 @@ export default class GameWindow {
                     event.button
                 );
             } else {
-                this.minecraft.onMouseClicked(event.button);
+                const token = 'Mouse' + event.button;
+                Keyboard.setState(token, true);
+                this.minecraft.onKeyPressed(token);
 
                 this.mouseButtons[event.button] = true;
 
                 if (this.mouseDownInterval !== null) {
                     clearInterval(this.mouseDownInterval);
                 }
-                this.mouseDownInterval = setInterval(_ => this.minecraft.onMouseClicked(event.button), 250);
+                if (this.minecraft.currentScreen === null) {
+                    this.mouseDownInterval = setInterval(_ => {
+                        if (this.minecraft.currentScreen === null) {
+                            this.minecraft.onKeyPressed(token);
+                        }
+                    }, 250);
+                }
             }
 
             this.requestCursorUpdate();
@@ -128,6 +136,10 @@ export default class GameWindow {
                     event.button
                 );
             }
+
+            const token = 'Mouse' + event.button;
+            Keyboard.setState(token, false);
+            this.minecraft.onKeyReleased?.(token);
 
             this.mouseButtons[event.button] = false;
 

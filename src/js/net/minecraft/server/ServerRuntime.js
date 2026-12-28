@@ -1,7 +1,7 @@
 import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, setWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
 import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
-import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment, emitServerBlockAction } from './handlers.js';
+import { handlePacket, handlePushBlock, handleMoverMuttBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment, emitServerBlockAction } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
 import { tickMobSpawning } from './mobs.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
@@ -853,6 +853,8 @@ export function onConnection(ws, req) {
                 handleStructurePaste(player, payload);
             } else if (payload && payload.type === 'pushBlock') {
                 handlePushBlock(player, payload);
+            } else if (payload && payload.type === 'moverMuttBlock') {
+                handleMoverMuttBlock(player, payload);
             } else if (payload && payload.type === 'modMessage') {
                 if (player.username && typeof payload.modId === 'string' && payload.modId.length <= 64) {
                     handleModMessage(player, payload.modId, payload.payload);
