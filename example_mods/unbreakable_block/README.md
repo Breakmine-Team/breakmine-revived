@@ -9,12 +9,15 @@ Requires Patchwork **v1.2.0** (Breakmine **1.1.6p**) or later.
 | File | Feature |
 | ---- | ------- |
 | `ModData.js` | Mod metadata (NAME / ID / AUTHOR / VERSION / DESCRIPTION / LICENSE) |
-| `ModLoad.js` | Entry point: keybind, HUD overlay text, JSON storage, render hook, code-registered command |
+| `ModLoad.js` | Entry point: keybind, HUD overlay text, JSON storage, render hook, code-registered commands |
 | `blocks/BlockUnbreakableBlock.js` | Custom block (indestructible, own texture + tooltip) |
 | `items/ItemUnbreakableIngot.js` | Custom item |
 | `crafting/BlockUnbreakableBlockCrafting.js` | Shapeless crafting recipe: 4 ingots -> 1 unbreakable block |
 | `commands/CommandUnbreakable.js` | Chat command with arguments (`/unbreakable [give <count>]`) |
 | `tabs/TabUnbreakable.js` | Custom creative inventory tab |
+| `entities/EntityUnbreakableGolem.js` | Custom entity (Patchwork 1.2.0): an `EntityLiving` that slowly spins in place |
+| `entity_renderers/EntityUnbreakableGolemRenderer.js` | Entity renderer, auto-paired with the golem by class name |
+| `gui/GuiUnbreakablePanel.js` | Custom GUI screen (Patchwork 1.2.0): gives ingots, spawns golems, closes itself |
 | `textures/unbreakable_block.png` | 16x16 block/item texture |
 
 ## Install
@@ -29,6 +32,8 @@ with the folder installer in the in-game Mods screen.
 3. Try (and fail) to break one.
 4. Toggle the HUD with **H** and check the console for the render hook message.
 5. Run `/unbreakable` to see how many ingots you are carrying.
+6. Run `/unbreakable_golem` to spawn the custom entity from `entities/`.
+7. Run `/unbreakable_panel` to open the custom GUI screen from `gui/`.
 
 ## Docs
 

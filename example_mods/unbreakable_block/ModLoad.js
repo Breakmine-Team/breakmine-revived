@@ -48,14 +48,54 @@ export default class ModLoad {
             modLoader.unregisterRenderHook('renderSky', handle);
         });
 
-        // -- A command registered from code instead of a commands/ file.
-        // It shows up in /help and in chat autocomplete.
+        // -- Commands registered from code instead of commands/ files.
+        // They show up in /help and in chat autocomplete.
         modLoader.registerCommand(
             'unbreakable_count',
             '',
             'Count unbreakable ingots (from ModLoad.js)',
             (mc, args) => {
                 mc.addMessageToChat('§7Unbreakable blocks mod is active.');
+                return true;
+            }
+        );
+
+        // -- Entity demo: spawn the golem declared in entities/ next to you.
+        // spawnEntity() resolves 'unbreakable_golem' against this mod's
+        // namespace and adds it to the loaded world.
+        modLoader.registerCommand(
+            'unbreakable_golem',
+            '',
+            'Spawn an unbreakable golem next to you',
+            (mc, args) => {
+                const player = mc.player;
+                if (!player) {
+                    mc.addMessageToChat('§cNo player in this world.');
+                    return true;
+                }
+                const golem = modLoader.spawnEntity(
+                    'unbreakable_golem',
+                    player.x + 1.5,
+                    player.y,
+                    player.z,
+                    { health: 40, properties: { friendly: true } }
+                );
+                mc.addMessageToChat(golem
+                    ? '§7An unbreakable golem now stands beside you. Unbreakable.'
+                    : '§cCould not spawn the golem (is a world loaded?).');
+                return true;
+            }
+        );
+
+        // -- GUI demo: open the screen declared in gui/. NOTE: openGui() needs
+        // the FULL namespaced id for mod GUIs; only hooks and patches resolve
+        // short ids against this mod.
+        modLoader.registerCommand(
+            'unbreakable_panel',
+            '',
+            'Open the Unbreakable Blocks panel',
+            (mc, args) => {
+                modLoader.openGui('unbreakable_block:unbreakable_panel');
                 return true;
             }
         );
