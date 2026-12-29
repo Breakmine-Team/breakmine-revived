@@ -4,6 +4,7 @@ import { base64Assets } from "../../../../../resources.js";
 import { clickSound } from "../../../../assetManifest.js";
 
 const CAVE_SOUND_ASSET = "sound/random/cave_entity.mp3";
+const PLAYER_DEATH_ASSET = "sound/random/playerdeath.mp3";
 
 const SOUND_VOLUME_SCALE = {
     'random.pop': 0.35
@@ -641,6 +642,23 @@ export default class SoundManager {
         try {
             const audio = new Audio(this.resolveAsset(CAVE_SOUND_ASSET));
             audio.volume = this.clampVolume(volume * this.getVolume('random.cave'));
+            audio.play().catch(() => {});
+        } catch (e) {
+        }
+    }
+
+    playPlayerDeath(volume = 1.0) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        try {
+            if (this.deathAudio && !this.deathAudio.paused) {
+                this.deathAudio.pause();
+            }
+            const audio = new Audio(this.resolveAsset(PLAYER_DEATH_ASSET));
+            audio.volume = this.clampVolume(volume * this.getVolume('random.death'));
+            this.deathAudio = audio;
             audio.play().catch(() => {});
         } catch (e) {
         }

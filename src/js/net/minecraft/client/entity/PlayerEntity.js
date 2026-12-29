@@ -1367,6 +1367,10 @@ export default class PlayerEntity extends EntityLiving {
                 this.minecraft.endPlayerRagdoll();
             }
 
+            if (typeof this.minecraft.soundManager?.playPlayerDeath === 'function') {
+                this.minecraft.soundManager.playPlayerDeath(1.0);
+            }
+
             if (typeof this.minecraft.spawnPlayerCorpse === 'function') {
                 this.minecraft.spawnPlayerCorpse(this);
             }

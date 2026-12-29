@@ -50,10 +50,6 @@ export default class BlockFire extends Block {
         return 0.0;
     }
 
-    canInteract() {
-        return false;
-    }
-
     isReplaceable() {
         return true;
     }
@@ -70,30 +66,17 @@ export default class BlockFire extends Block {
         this._fireInfo = new Map();
         const wood = [5, 20];
         const woodLog = [5, 5];
-        const leaves = [30, 60];
-        const plant = [60, 100];
-        const wool = [30, 60];
 
         for (const [key, block] of Object.entries(BlockRegistry)) {
             if (!block || typeof block !== 'object' || block.id === undefined) continue;
             const upper = key.toUpperCase();
 
-            if (upper === 'TNT') {
-                this._fireInfo.set(block.id, [15, 100]);
-            } else if (upper === 'BOOKSHELF') {
-                this._fireInfo.set(block.id, [30, 20]);
-            } else if (upper === 'LEAVE' || upper.endsWith('_LEAVES')) {
-                this._fireInfo.set(block.id, leaves);
-            } else if (upper.startsWith('FLOWER_') || upper === 'BUSH' || upper === 'GRASS_PLANT' || upper.endsWith('_CROP')) {
-                this._fireInfo.set(block.id, plant);
-            } else if (upper.endsWith('_WOOL')) {
-                this._fireInfo.set(block.id, wool);
-            } else if (upper.includes('LOG')) {
+            if (upper === 'LOG' || upper === 'LOG_BARK' || upper.endsWith('_LOG') || upper.endsWith('_LOG_BARK')) {
                 this._fireInfo.set(block.id, woodLog);
             } else if (BlockFire.WOOD_KEY.test(upper)
                 || upper === 'WOOD' || upper === 'WOOD_PANEL' || upper === 'WOOD_SLAB'
                 || upper === 'WOOD_VERTICAL_SLAB' || upper === 'FENCE'
-                || upper === 'WOODEN_PRESSURE_PLATE') {
+                || upper === 'OAK_LADDER' || upper === 'WOODEN_PRESSURE_PLATE') {
                 this._fireInfo.set(block.id, wood);
             }
         }

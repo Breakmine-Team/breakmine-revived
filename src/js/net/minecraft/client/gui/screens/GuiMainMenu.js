@@ -2,7 +2,7 @@ import GuiScreen from "../GuiScreen.js";
 import GuiButton from "../widgets/GuiButton.js";
 import GuiOptions from "./GuiOptions.js";
 import * as THREE from "../../../../../../../libraries/three.module.js";
-import {BackSide} from "../../../../../../../libraries/three.module.js";
+import {BackSide, DoubleSide} from "../../../../../../../libraries/three.module.js";
 import MathHelper from "../../../util/MathHelper.js";
 import Minecraft from "../../Minecraft.js";
 import GuiCreateWorld from "./GuiCreateWorld.js";
@@ -29,6 +29,18 @@ export default class GuiMainMenu extends GuiScreen {
         super();
 
         this.panoramaTimer = 0;
+        this.panoramaPaused = false;
+        this.panoramaPausedAt = 0;
+        this.panoramaUiHidden = false;
+        this.panoramaProgress = 0;
+        this.panoramaTargetProgress = 0;
+        this.panoramaMorph = null;
+        this.panoramaLastPartialTicks = 0;
+        this.panoramaVideo = null;
+        this.panoramaVideoTexture = null;
+        this.panoramaBox = null;
+        this.panoramaCube = null;
+        this.panoramaBasePositions = null;
 
         this.splashText = SplashTexts.generateSplash();
 
@@ -355,19 +367,19 @@ export default class GuiMainMenu extends GuiScreen {
         let x = this.width / 2 - logoWidth / 2;
         let y = mobile ? 10 : 30;
 
-        let rotationX = Math.sin((this.panoramaTimer + partialTicks) / 400.0) * 25.0 + 20.0;
-        let rotationY = -(this.panoramaTimer + partialTicks) * 0.1;
-
-        this.camera.aspect = this.width / this.height;
-        this.camera.rotation.x = -MathHelper.toRadians(rotationX + 180);
-        this.camera.rotation.y = -MathHelper.toRadians(rotationY - 180);
-        this.camera.updateProjectionMatrix();
+        this.panoramaLastPartialTicks = partialTicks;
+        const panoramaTime = this.panoramaPaused ? this.panoramaPausedAt : this.panoramaTimer + partialTicks;
+        this.applyPanoramaCamera(panoramaTime);
 
         const renderer = this.minecraft.worldRenderer.webRenderer;
         renderer.setClearColor(0x000000, 1);
         renderer.clear();
         renderer.render(this.scene, this.camera);
         renderer.setClearColor(0x000000, 0);
+
+        if (this.panoramaUiHidden) {
+            return;
+        }
 
         this.drawLogo(stack, x, y, logoWidth, logoHeight);
 
@@ -404,7 +416,28 @@ export default class GuiMainMenu extends GuiScreen {
     }
 
     updateScreen() {
-        this.panoramaTimer++;
+        if (!this.panoramaPaused) {
+            this.panoramaTimer++;
+        }
+
+        if (this.panoramaMorph) {
+            const morph = this.panoramaMorph;
+            morph.elapsed++;
+            const t = Math.min(1, morph.elapsed / morph.duration);
+            const eased = t * t * (3 - 2 * t);
+            this.panoramaProgress = morph.from + (morph.to - morph.from) * eased;
+            this.applyPanoramaMorph(this.panoramaProgress);
+
+            if (t >= 1) {
+                this.panoramaProgress = morph.to;
+                this.panoramaMorph = null;
+                if (morph.to === 0) {
+                    this.panoramaPaused = false;
+                } else {
+                    this.panoramaUiHidden = true;
+                }
+            }
+        }
     }
 
     drawLogo(stack, x, y, width = 274, height = 42) {
@@ -431,13 +464,121 @@ export default class GuiMainMenu extends GuiScreen {
         }
     }
 
+    applyPanoramaCamera(panoramaTime) {
+        let rotationX = Math.sin(panoramaTime / 400.0) * 25.0 + 20.0;
+        let rotationY = -panoramaTime * 0.1;
+
+        this.camera.aspect = this.width / this.height;
+        this.camera.rotation.x = -MathHelper.toRadians(rotationX + 180);
+        this.camera.rotation.y = -MathHelper.toRadians(rotationY - 180);
+        this.camera.updateProjectionMatrix();
+    }
+
     mouseClicked(mouseX, mouseY, mouseButton) {
+        if (this.panoramaUiHidden) {
+            this.onPanoramaBoxClick();
+            return;
+        }
+
         super.mouseClicked(mouseX, mouseY, mouseButton);
+
+        if (this.minecraft.currentScreen === this && this.isMouseOverPanoramaBox(mouseX, mouseY)) {
+            this.onPanoramaBoxClick();
+        }
 
         let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
         if (mouseOver) {
             this.minecraft.displayScreen(new GuiCredits(this));
         }
+    }
+
+    isMouseOverPanoramaBox(mouseX, mouseY) {
+        if (!this.panoramaBox || !this.camera) {
+            return false;
+        }
+
+        this.scene.updateMatrixWorld(true);
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(new THREE.Vector2(
+            (mouseX / this.width) * 2 - 1,
+            1 - (mouseY / this.height) * 2
+        ), this.camera);
+        return raycaster.intersectObject(this.panoramaBox, true).length > 0;
+    }
+
+    onPanoramaBoxClick() {
+        const video = this.panoramaVideo;
+        if (!video || !this.panoramaBox) {
+            return;
+        }
+
+        const target = this.panoramaTargetProgress === 1 ? 0 : 1;
+        this.panoramaTargetProgress = target;
+        this.panoramaUiHidden = false;
+
+        if (target === 1) {
+            this.panoramaPaused = true;
+            this.panoramaPausedAt = this.panoramaTimer + (this.panoramaLastPartialTicks || 0);
+            if (video.ended) {
+                video.currentTime = 0;
+            }
+            video.play().catch(error => console.warn("Failed to play panorama video:", error));
+        } else {
+            video.pause();
+        }
+
+        this.panoramaMorph = {
+            from: this.panoramaProgress,
+            to: target,
+            elapsed: 0,
+            duration: 24
+        };
+    }
+
+    computePanoramaFullscreenPositions() {
+        this.scene.updateMatrixWorld(true);
+        this.camera.updateMatrixWorld(true);
+
+        const depth = 0.05;
+        const overscan = 1.03;
+        const halfHeight = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * depth * overscan;
+        const halfWidth = halfHeight * this.camera.aspect;
+        const corners = [
+            new THREE.Vector3(halfWidth, halfHeight, -depth),
+            new THREE.Vector3(halfWidth, -halfHeight, -depth),
+            new THREE.Vector3(-halfWidth, -halfHeight, -depth),
+            new THREE.Vector3(-halfWidth, halfHeight, -depth)
+        ];
+        const inverseCube = this.panoramaCube.matrixWorld.clone().invert();
+        const positions = [];
+
+        for (const corner of corners) {
+            corner.applyMatrix4(this.camera.matrixWorld).applyMatrix4(inverseCube);
+        }
+        for (let i = 0; i < corners.length; i++) {
+            positions.push(corners[i].x, corners[i].y, corners[i].z);
+        }
+        for (let i = 0; i < corners.length; i++) {
+            positions.push(corners[i].x, corners[i].y, corners[i].z);
+        }
+        return positions;
+    }
+
+    applyPanoramaMorph(progress) {
+        if (!this.panoramaBox || !this.panoramaBasePositions) {
+            return;
+        }
+
+        const geometry = this.panoramaBox.geometry;
+        const position = geometry.attributes.position;
+        const base = this.panoramaBasePositions;
+        const target = this.computePanoramaFullscreenPositions();
+        for (let i = 0; i < position.count * 3; i++) {
+            position.array[i] = base[i] + (target[i] - base[i]) * progress;
+        }
+        position.needsUpdate = true;
+        geometry.computeBoundingSphere();
+        geometry.computeBoundingBox();
     }
 
     initPanoramaRenderer() {
@@ -482,9 +623,55 @@ export default class GuiMainMenu extends GuiScreen {
         cube.scale.set(-1, -1, -1);
         this.scene.add(cube);
 
-        this.camera = new THREE.PerspectiveCamera(120, 1, 0.1, 1);
+        this.camera = new THREE.PerspectiveCamera(120, this.width / this.height || 1, 0.01, 1);
         this.camera.rotation.order = 'ZYX';
+        this.applyPanoramaCamera(this.panoramaPaused ? this.panoramaPausedAt : this.panoramaTimer);
 
+        if (!useAltBg) {
+            if (!this.panoramaVideo) {
+                const video = document.createElement("video");
+                video.src = "src/resources/safe.mp4";
+                video.preload = "auto";
+                video.playsInline = true;
+                this.panoramaVideo = video;
+
+                const videoTexture = new THREE.VideoTexture(video);
+                videoTexture.minFilter = THREE.LinearFilter;
+                videoTexture.magFilter = THREE.LinearFilter;
+                videoTexture.generateMipmaps = false;
+                this.panoramaVideoTexture = videoTexture;
+            }
+
+            this.panoramaCube = cube;
+            this.panoramaBox = this.createPanoramaBox({
+                imageSize: { width: 1080, height: 1080 },
+                points: [
+                    {
+                        "x": 1067,
+                        "y": 422
+                    },
+                    {
+                        "x": 1067,
+                        "y": 508
+                    },
+                    {
+                        "x": 995,
+                        "y": 512
+                    },
+                    {
+                        "x": 995,
+                        "y": 438
+                    }
+                ],
+            }, this.panoramaVideoTexture);
+            cube.add(this.panoramaBox);
+            this.panoramaBasePositions = Array.from(this.panoramaBox.geometry.attributes.position.array);
+            if (this.panoramaProgress > 0) {
+                this.scene.updateMatrixWorld(true);
+                this.camera.updateMatrixWorld(true);
+                this.applyPanoramaMorph(this.panoramaProgress);
+            }
+        }
         this.minecraft.window.wrapper.insertBefore(this.minecraft.window.canvasWorld, this.minecraft.window.canvas);
 
         const renderer = this.minecraft.worldRenderer.webRenderer;
@@ -493,7 +680,78 @@ export default class GuiMainMenu extends GuiScreen {
         renderer.setClearColor(0x000000, 0);
     }
 
+    createPanoramaBox({ imageSize, points }, map, depth = 0.015, inset = 0.001) {
+        const frontX = -0.5 + inset;
+        const front = points.map(point => new THREE.Vector3(
+            frontX,
+            0.5 - (point.y / imageSize.height),
+            (point.x / imageSize.width) - 0.5
+        ));
+        const back = front.map(vertex => new THREE.Vector3(vertex.x + depth, vertex.y, vertex.z));
+
+        const positions = [];
+        for (const vertex of front) positions.push(vertex.x, vertex.y, vertex.z);
+        for (const vertex of back) positions.push(vertex.x, vertex.y, vertex.z);
+
+        const minX = Math.min(...points.map(point => point.x));
+        const maxX = Math.max(...points.map(point => point.x));
+        const minY = Math.min(...points.map(point => point.y));
+        const maxY = Math.max(...points.map(point => point.y));
+        const uvs = [];
+        for (const point of points) {
+            uvs.push((point.x - minX) / (maxX - minX), 1 - (point.y - minY) / (maxY - minY));
+        }
+        for (const point of points) {
+            uvs.push((point.x - minX) / (maxX - minX), 1 - (point.y - minY) / (maxY - minY));
+        }
+
+        const indices = [];
+        const count = points.length;
+
+        for (let i = 1; i < count - 1; i++) {
+            indices.push(0, i, i + 1);
+            indices.push(count, count + i + 1, count + i);
+        }
+
+        for (let i = 0; i < count; i++) {
+            const next = (i + 1) % count;
+            indices.push(i, count + next, next);
+            indices.push(i, count + i, count + next);
+        }
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+
+        return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+            map,
+            side: DoubleSide
+        }));
+    }
+
     onClose() {
+        if (this.panoramaVideo) {
+            this.panoramaVideo.pause();
+            this.panoramaVideo.removeAttribute("src");
+            this.panoramaVideo.load();
+            this.panoramaVideo = null;
+        }
+        if (this.panoramaVideoTexture) {
+            this.panoramaVideoTexture.dispose();
+            this.panoramaVideoTexture = null;
+        }
+        this.panoramaBox = null;
+        this.panoramaCube = null;
+        this.panoramaMorph = null;
+        this.panoramaProgress = 0;
+        this.panoramaTargetProgress = 0;
+        this.panoramaUiHidden = false;
+        this.panoramaPaused = false;
+        this.panoramaPausedAt = 0;
+        this.panoramaBasePositions = null;
+
         if (this.playerPreview) {
             this.playerPreview.dispose();
             this.playerPreview = null;

@@ -352,6 +352,7 @@ export const ambientSounds = [
     "sound/random/cave_entity.mp3",
     "sound/random/close_thunder.ogg",
     "sound/random/distant_thunder.ogg",
+    "sound/random/playerdeath.mp3",
 ];
 
 export const mobSounds = [

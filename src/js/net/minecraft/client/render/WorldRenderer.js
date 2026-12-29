@@ -1117,11 +1117,8 @@ export default class WorldRenderer {
 
         const hurtProgress = Math.max(0, player.hurtTime - partialTicks) / 10;
         if (hurtProgress > 0) {
-            const intensity = hurtProgress * hurtProgress;
-            const phase = hurtProgress * 32;
-            stack.rotation.z = Math.sin(phase) * intensity * 0.05;
-            stack.rotation.x += Math.sin(phase * 0.5) * intensity * 0.02;
-            stack.position.y += Math.sin(phase * 2) * intensity * 0.02;
+            const tilt = Math.sin(hurtProgress * Math.PI);
+            stack.rotation.z = -tilt * 0.12;
         }
 
         if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing
