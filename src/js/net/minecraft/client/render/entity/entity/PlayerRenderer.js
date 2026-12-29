@@ -228,7 +228,7 @@ export default class PlayerRenderer extends EntityRenderer {
                     handNode.material.alphaTest = 0.01;
                     handNode.material.transparent = true;
                     handNode.material.depthWrite = false;
-                    handNode.material.side = THREE.DoubleSide;
+                    handNode.material.side = THREE.FrontSide;
                     handNode.renderOrder = 1;
                 }
             }
