@@ -404,15 +404,8 @@ async function sendSkinFile(res, filename) {
     const skinPath = path.resolve(SKIN_UPLOAD_DIR, filename);
     if (!fs.existsSync(skinPath)) return false;
 
-    const image = sharp(skinPath);
-    const metadata = await image.metadata();
-
-    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
-    if (metadata.width === 64 && metadata.height === 64) {
-        image.extract({ left: 0, top: 0, width: 64, height: 32 }).png().pipe(res);
-    } else {
-        res.sendFile(skinPath);
-    }
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+    res.sendFile(skinPath);
     return true;
 }
 

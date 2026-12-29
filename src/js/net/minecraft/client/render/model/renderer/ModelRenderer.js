@@ -232,10 +232,13 @@ export default class ModelRenderer {
             let overlayMesh = tessellator.draw(this.bone);
             if (overlayMesh) {
                 overlayMesh.userData.overlay = true;
+                overlayMesh.renderOrder = 1;
                 if (overlayMesh.material) {
-                    overlayMesh.material.alphaTest = 0.5;
-                    overlayMesh.material.transparent = false;
-                    overlayMesh.material.depthWrite = true;
+                    // Skin layers need real blending so semi-transparent pixels
+                    // stay semi-transparent. Only fully clear pixels are cut.
+                    overlayMesh.material.alphaTest = 0.01;
+                    overlayMesh.material.transparent = true;
+                    overlayMesh.material.depthWrite = false;
                     overlayMesh.material.needsUpdate = true;
                 }
             }

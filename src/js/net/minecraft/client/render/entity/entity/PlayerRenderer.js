@@ -220,10 +220,16 @@ export default class PlayerRenderer extends EntityRenderer {
             this.handModel = this.model.rightArm.clone();
             this.firstPersonGroup.add(this.handModel.bone);
 
-            let handMesh = this.handModel.bone.children[0];
-            if (handMesh) {
-                handMesh.material = this.tessellator.unlitMaterial.clone();
-                handMesh.material.depthTest = false;
+            for (const handNode of this.handModel.bone.children) {
+                if (!handNode.isMesh) continue;
+                handNode.material = this.tessellator.unlitMaterial.clone();
+                handNode.material.depthTest = false;
+                if (handNode.userData.overlay) {
+                    handNode.material.alphaTest = 0.01;
+                    handNode.material.transparent = true;
+                    handNode.material.depthWrite = false;
+                    handNode.renderOrder = 1;
+                }
             }
 
             attachArmor(this.model, entity.inventory, entity.getEntityBrightness?.() ?? 1, this.armorMeshes, this.worldRenderer.minecraft);

@@ -65,9 +65,10 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
                     if (child.isMesh) {
                         child.material = t.unlitMaterial.clone();
                         if (child.userData.overlay) {
-                            child.material.alphaTest = 0.5;
-                            child.material.transparent = false;
-                            child.material.depthWrite = true;
+                            child.material.alphaTest = 0.01;
+                            child.material.transparent = true;
+                            child.material.depthWrite = false;
+                            child.renderOrder = 1;
                         }
                         this.playerMeshes.push(child);
                     }
@@ -165,9 +166,10 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
             if (child.isMesh) {
                 child.material = t.unlitMaterial.clone();
                 if (child.userData.overlay) {
-                    child.material.alphaTest = 0.5;
-                    child.material.transparent = false;
-                    child.material.depthWrite = true;
+                    child.material.alphaTest = 0.01;
+                    child.material.transparent = true;
+                    child.material.depthWrite = false;
+                    child.renderOrder = 1;
                 }
                 this.playerMeshes.push(child);
             }
