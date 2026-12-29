@@ -47,6 +47,10 @@ class ServerWorld {
         return config.allowLiquidFlow !== false;
     }
 
+    get allowMobGriefing() {
+        return config.allowMobGriefing !== false;
+    }
+
     getBlockAt(x, y, z) {
         return getBlockAt(x, y, z);
     }

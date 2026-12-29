@@ -117,7 +117,7 @@ export default class IngameOverlay extends Gui {
                 this.renderArmor(stack, this.window.width / 2 - 91, healthY - 9, armorPoints);
             }
             if (this.minecraft.player.airSupply < this.minecraft.player.maxAirSupply) {
-                this.renderAirBubbles(stack, this.window.width / 2 + 91, healthY);
+                this.renderAirBubbles(stack, this.window.width / 2 + 91, healthY, this.minecraft.player.airSupply, this.minecraft.player.maxAirSupply);
             }
         }
 
@@ -454,31 +454,15 @@ export default class IngameOverlay extends Gui {
         }
     }
 
-    renderAirBubblesOld(stack, x, y) {
-        const player = this.minecraft.player;
-        const maxAir = Math.max(1, player.maxAirSupply || 300);
-        const air = Math.max(0, player.airSupply || 0);
-        const bubbles = Math.max(0, Math.min(10, Math.ceil(air * 10 / maxAir)));
-        const size = 9;
-
-        for (let i = 0; i < bubbles; i++) {
-            const bx = x + 181 - i * size;
-            const popping = i === 0 && (player.airSupply || 0) < 0;
-            const texture = popping ? this.textureAirBursting : this.textureAir;
-            if (texture) {
-                this.drawSprite(stack, texture, 0, 0, size, size, bx, y, size, size);
-                continue;
-            }
-        }
-    }
-
-    renderAirBubbles(stack, x, y, points) {
+    renderAirBubbles(stack, x, y, airSupply, maxAirSupply) {
         const size = 9;
         const maxIcons = 10;
-        const clamped = Math.min(20, Math.max(0, points));
-        const fullIcons = Math.floor(clamped / 2);
+        if (!maxAirSupply || maxAirSupply <= 0 || airSupply <= 0) {
+            return;
+        }
 
-        for (let i = 0; i < maxIcons; i++) {
+        const bubbles = Math.min(maxIcons, Math.ceil(Math.min(airSupply, maxAirSupply) * maxIcons / maxAirSupply));
+        for (let i = 0; i < bubbles; i++) {
             this.drawSprite(stack, this.textureAir, 0, 0, size, size, x - i * (size - 1) - size, y, size, size);
         }
     }

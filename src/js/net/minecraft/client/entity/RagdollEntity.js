@@ -1288,9 +1288,6 @@ export default class RagdollEntity extends Entity {
     }
 
     insideFaceNormalInto(normal, box, point, velocity) {
-        // Always exit through the nearest face. Choosing the face from the
-        // bone velocity pushed points that barely dipped into a floor out
-        // through a side face, which launched bones several blocks sideways.
         this.nearestFaceNormalInto(normal, box, point);
         if (normal.y < 0.0) {
             normal.set(0.0, 1.0, 0.0);
@@ -1315,9 +1312,6 @@ export default class RagdollEntity extends Entity {
             }
         }
 
-        // On a seam between floor blocks the top face can tie with a side
-        // face. Prefer the top face so resting corners do not get pushed
-        // sideways along the seam.
         if (distances[3] <= distances[nearest] + 1e-4) {
             nearest = 3;
         }

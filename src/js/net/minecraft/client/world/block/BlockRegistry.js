@@ -31,6 +31,9 @@ import BlockRawUranium from "./type/BlockRawUranium.js";
 import BlockCraftingTable from "./type/BlockCraftingTable.js";
 import BlockBookshelf from "./type/BlockBookshelf.js";
 import BlockHellstone from "./type/BlockHellstone.js";
+import BlockHellBricks from "./type/BlockHellBricks.js";
+import BlockHellBrickFence from "./type/BlockHellBrickFence.js";
+import BlockFire from "./type/BlockFire.js";
 import BlockGlowstone from "./type/BlockGlowstone.js";
 import BlockClock from "./type/BlockClock.js";
 import BlockMountableClock from "./type/BlockMountableClock.js";
@@ -96,6 +99,7 @@ import ItemPortableRadio from "./type/ItemPortableRadio.js";
 import ItemDataWire from "./type/ItemDataWire.js";
 import BlockPavementSlope from "./type/BlockPavementSlope.js";
 import BlockScaffolding from "./type/BlockScaffolding.js";
+import BlockMuttScaffolding from "./type/BlockMuttScaffolding.js";
 import ItemRoadBuilder from "./type/ItemRoadBuilder.js";
 import BlockFlower from "./type/BlockFlower.js";
 import BlockGrassPlant from "./type/BlockGrassPlant.js";
@@ -577,6 +581,9 @@ export class BlockRegistry {
         BlockRegistry.CRAFTING_TABLE = new BlockCraftingTable(31, 0);
         BlockRegistry.BOOKSHELF = new BlockBookshelf(353, 0);
         BlockRegistry.HELLSTONE = new BlockHellstone(354, 0);
+        BlockRegistry.HELL_BRICKS = new BlockHellBricks(635, 0);
+        BlockRegistry.HELL_BRICK_FENCE = new BlockHellBrickFence(636, 0, BlockRegistry.HELL_BRICKS.id);
+        BlockRegistry.FIRE = new BlockFire(637, 0);
         BlockRegistry.GLOWSTONE = new BlockGlowstone(355, 0);
         BlockRegistry.CLOCK = new BlockClock(352, 0);
         BlockRegistry.MOUNTABLE_CLOCK = new BlockMountableClock(503, 0);
@@ -604,6 +611,7 @@ export class BlockRegistry {
         BlockRegistry.PRESENT = new BlockPresent(566, 0);
         BlockRegistry.BREAD_BLOCK = new BlockBread(567, 0);
         BlockRegistry.SCAFFOLDING = new BlockScaffolding(326, 0);
+        BlockRegistry.MUTT_SCAFFOLDING = new BlockMuttScaffolding(634, 0);
         BlockRegistry.SNAIL_STATUE = new BlockSnailStatue(327, 0);
 
         BlockRegistry.PAVEMENT_BLACK = new BlockPavement(318, 0, "pavement_black", "Black Pavement");

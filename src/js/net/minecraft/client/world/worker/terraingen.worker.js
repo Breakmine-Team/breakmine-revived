@@ -1,5 +1,15 @@
 
 import { generateColumnData } from "../generator/ColumnGenerator.js";
+import { BlockRegistry } from "../block/BlockRegistry.js";
+import { BiomeRegistry } from "../biome/BiomeRegistry.js";
+
+if (!BlockRegistry.init) {
+    BlockRegistry.create();
+}
+
+if (!BiomeRegistry.init) {
+    BiomeRegistry.create();
+}
 
 const SECTION_COUNT = 16;
 const SECTION_BLOCK_BYTES = 16 * 16 * 16 * 2;

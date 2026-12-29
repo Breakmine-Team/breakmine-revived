@@ -2,7 +2,7 @@ import { Buffer } from '../../../../../libraries/buffer.js';
 import { readLongBE } from './binary.js';
 import { readVarInt, readString, broadcast, ensureReadable, MalformedPacketError } from './protocol.js';
 import { addPlayer, removePlayer, getPlayers, updatePosition, loadPlayerData, findPlayerByUsername, normalizeInventoryState, savePlayerData, isSpectator, isSuperOp } from './players.js';
-import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getDimensionStore, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
 import { removeRopesAt } from './ropes.js';
 import { addItemEntity, removeItemEntity, getItemEntity, getAllItemEntities } from './entities.js';
 import { handleCommand } from './commands.js';
@@ -967,7 +967,65 @@ function handleBlockPlacement(player, buffer, offset) {
                 return;
             }
 
-            lightPortal(player, x, y, z);
+            if (lightPortal(player, x, y, z)) {
+                return;
+            }
+
+            const fireBlock = BlockRegistry.FIRE;
+            if (fireBlock && metadataOverride >= 0 && metadataOverride <= 5) {
+                const offsets = [
+                    [0, -1, 0], [0, 1, 0], [0, 0, -1],
+                    [0, 0, 1], [-1, 0, 0], [1, 0, 0]
+                ];
+                const offset = offsets[metadataOverride];
+                const placeX = x + offset[0];
+                const placeY = y + offset[1];
+                const placeZ = z + offset[2];
+
+                if (placeY > 0 && placeY < 256) {
+                    const existingId = getBlockAt(placeX, placeY, placeZ);
+                    const existingBlock = existingId !== 0 ? Block.getById(existingId) : null;
+                    const replaceable = existingId === 0
+                        || (existingBlock && typeof existingBlock.isReplaceable === 'function'
+                            && existingBlock.isReplaceable(serverWorld, placeX, placeY, placeZ));
+
+                    if (replaceable && (typeof fireBlock.canPlaceAt !== 'function'
+                        || fireBlock.canPlaceAt(serverWorld, placeX, placeY, placeZ, metadataOverride))) {
+                        const placeAction = emitServerBlockAction('place', player, placeX, placeY, placeZ, {
+                            currentBlockId: fireBlock.id,
+                            face: metadataOverride,
+                            clickedPos: { x, y, z },
+                            metadata: 0
+                        });
+
+                        if (!placeAction.canceled) {
+                            addWorldChange(placeX, placeY, placeZ, fireBlock.id, 0);
+
+                            if (typeof fireBlock.onBlockAdded === 'function') {
+                                try {
+                                    fireBlock.onBlockAdded(serverWorld, placeX, placeY, placeZ);
+                                } catch (e) {
+                                    log.error('Server', `onBlockAdded error at ${placeX},${placeY},${placeZ}: ${e.message}`);
+                                }
+                            }
+                            if (typeof fireBlock.onBlockTick === 'function') {
+                                serverWorld.scheduleBlockTick(placeX, placeY, placeZ, fireBlock.tickRate || 30);
+                            }
+                            serverWorld.scheduleNeighborTicks(placeX, placeY, placeZ);
+                            serverWorld.notifyNeighborBlockChange(placeX, placeY, placeZ);
+                            safeSaveWorld();
+
+                            const blockState = (fireBlock.id << 4);
+                            for (const p of getPlayers().values()) {
+                                if (p.ws?.readyState === 1) {
+                                    sendBlockChange(p.ws, placeX, placeY, placeZ, blockState);
+                                }
+                            }
+                            broadcastBlockEffect(player, placeX, placeY, placeZ, fireBlock.id, BLOCK_EFFECT_PLACE);
+                        }
+                    }
+                }
+            }
             return;
         }
 
@@ -1149,13 +1207,6 @@ function handleBlockPlacement(player, buffer, offset) {
         clearBlockRadio(player.dimension ?? 0, placeX, placeY, placeZ);
 
         const placedBlock = Block.getById(blockId);
-        const doorTopId = placedBlock && placedBlock.id === placedBlock.doorBottomId
-            ? placedBlock.doorTopId
-            : null;
-        const doorTop = doorTopId !== null && getBlockAt(placeX, placeY + 1, placeZ) !== doorTopId;
-        if (doorTop) {
-            addWorldChange(placeX, placeY + 1, placeZ, doorTopId, metadata);
-        }
 
         let bedHead = null;
         if (placedBlock && placedBlock.bedFootId !== undefined && blockId === placedBlock.bedFootId) {
@@ -1187,9 +1238,6 @@ function handleBlockPlacement(player, buffer, offset) {
         const finalBlockState = (getBlockAt(placeX, placeY, placeZ) << 4)
             | (getBlockMetadata(placeX, placeY, placeZ) & 0xF);
         const blockStates = [[placeX, placeY, placeZ, finalBlockState]];
-        if (doorTop) {
-            blockStates.push([placeX, placeY + 1, placeZ, (doorTopId << 4) | metadata]);
-        }
         if (bedHead) {
             blockStates.push([bedHead[0], bedHead[1], bedHead[2], (placedBlock.bedHeadId << 4) | metadata]);
         }
@@ -1549,6 +1597,7 @@ function seedGeneratedLiquids(player, playerChunkX, playerChunkZ) {
 
 function checkAndSendChunks(player) {
     const renderDistance = 5;
+    const dimension = player.dimension ?? 0;
     const playerChunkX = Math.floor(player.x / 16);
     const playerChunkZ = Math.floor(player.z / 16);
 
@@ -1564,8 +1613,10 @@ function checkAndSendChunks(player) {
     }
 
     if (announceClientTerrain(player) !== null) {
-        seedGeneratedLiquids(player, playerChunkX, playerChunkZ);
-        const store = getSubChunkStore();
+        if (dimension === 0) {
+            seedGeneratedLiquids(player, playerChunkX, playerChunkZ);
+        }
+        const store = getDimensionStore(dimension);
 
         for (let cx = playerChunkX - renderDistance; cx <= playerChunkX + renderDistance; cx++) {
             for (let cz = playerChunkZ - renderDistance; cz <= playerChunkZ + renderDistance; cz++) {
@@ -1574,7 +1625,7 @@ function checkAndSendChunks(player) {
                     continue;
                 }
 
-                sendSingleChunk(player, cx, cz);
+                sendSingleChunk(player, cx, cz, dimension);
                 sentChunks.add(chunkKey);
             }
         }
@@ -1587,7 +1638,7 @@ function checkAndSendChunks(player) {
         for (let cz = playerChunkZ - renderDistance; cz <= playerChunkZ + renderDistance; cz++) {
             const chunkKey = `${cx},${cz}`;
             if (!sentChunks.has(chunkKey)) {
-                sendSingleChunk(player, cx, cz);
+                sendSingleChunk(player, cx, cz, dimension);
                 sentChunks.add(chunkKey);
             }
         }
@@ -1653,6 +1704,7 @@ function respawnPlayer(player) {
 function handleMoverMuttBlock(player, message) {
     if (!player || typeof player.username !== 'string') return;
     if (typeof player.health === 'number' && player.health <= 0) return;
+    if (config.allowMobGriefing === false) return;
 
     setActiveDimension(player.dimension ?? 0);
 

@@ -4,9 +4,6 @@ import MathHelper from '../../util/MathHelper.js';
 import Block from '../world/block/Block.js';
 import { BlockRegistry } from '../world/block/BlockRegistry.js';
 
-/**
- * Simple implementation of a MuttMutt entity.
- */
 const AMBIENT_SOUND_FILES = ['mutt1.wav', 'mutt2.wav'];
 const RARE_SOUND_FILE = 'ooo.wav';
 const PAIN_SOUND_FILE = 'muttpain.wav';
@@ -46,12 +43,12 @@ export default class MuttMuttEntity extends EntityLiving {
 
         this.path = null;
         this.pathIndex = 0;
+        this.failedPaths = new Map();
         this.progressTimer = 0;
         this.lastProgressX = x;
         this.lastProgressY = y;
         this.lastProgressZ = z;
 
-        // Update bounding box
         let width = this.width / 2;
         this.boundingBox = new BoundingBox(
             x - width,
@@ -231,7 +228,6 @@ export default class MuttMuttEntity extends EntityLiving {
         ) === BlockRegistry.WATER.getId();
     }
 
-    // Pathfind Wander Logic
     updateAI() {
         if (this.isDead) {
             return;
@@ -318,7 +314,33 @@ export default class MuttMuttEntity extends EntityLiving {
         return null;
     }
 
+    markTargetFailed(target) {
+        if (!target || !this.failedPaths) {
+            return;
+        }
+        this.failedPaths.set(
+            target.x + ',' + target.y + ',' + target.z,
+            this.ticksExisted + 200
+        );
+        if (this.failedPaths.size > 64) {
+            for (const [key, until] of this.failedPaths) {
+                if (until <= this.ticksExisted) {
+                    this.failedPaths.delete(key);
+                }
+            }
+        }
+    }
+
     findPath(target) {
+        const targetKey = target.x + ',' + target.y + ',' + target.z;
+        const failedUntil = this.failedPaths ? this.failedPaths.get(targetKey) : undefined;
+        if (failedUntil !== undefined) {
+            if (failedUntil > this.ticksExisted) {
+                return null;
+            }
+            this.failedPaths.delete(targetKey);
+        }
+
         const startX = Math.floor(this.x);
         const startY = Math.floor(this.y + 0.05);
         const startZ = Math.floor(this.z);
@@ -357,7 +379,9 @@ export default class MuttMuttEntity extends EntityLiving {
             expansions++;
 
             if (current.x === target.x && current.y === target.y && current.z === target.z) {
-                return this.buildPath(current);
+                const path = this.buildPath(current);
+                path.target = { x: target.x, y: target.y, z: target.z };
+                return path;
             }
 
             for (const [dx, dz] of directions) {
@@ -403,9 +427,38 @@ export default class MuttMuttEntity extends EntityLiving {
                     }
                 }
             }
+
+            if (this.canClimbScaffoldAt(current.x, current.y, current.z)) {
+                const nx = current.x;
+                const ny = current.y + 1;
+                const nz = current.z;
+                if (this.canStandAt(nx, ny, nz)) {
+                    const g = current.g + 1.0;
+                    const key = keyOf(nx, ny, nz);
+                    const existing = nodes.get(key);
+                    if (existing === undefined || existing.g > g) {
+                        const node = existing !== undefined ? existing : {x: nx, y: ny, z: nz, parent: null};
+                        node.x = nx;
+                        node.y = ny;
+                        node.z = nz;
+                        node.g = g;
+                        node.f = g + Math.abs(nx - target.x) + Math.abs(ny - target.y) + Math.abs(nz - target.z);
+                        node.parent = current;
+                        if (existing === undefined) {
+                            nodes.set(key, node);
+                            open.push(node);
+                        }
+                    }
+                }
+            }
         }
 
         return null;
+    }
+
+    canClimbScaffoldAt(x, y, z) {
+        const block = Block.getById(this.world.getBlockAt(x, y, z));
+        return block !== null && block !== undefined && block.isScaffolding === true;
     }
 
     buildPath(node) {
@@ -449,14 +502,35 @@ export default class MuttMuttEntity extends EntityLiving {
         this.rotationYaw = MathHelper.toDegrees(Math.atan2(-dx, dz));
         this.moveForward = speed;
 
-        const groundY = Math.floor(this.y + 0.05);
-        this.jumping = this.onGround && waypoint.y > groundY;
+        this.updateJumpForWaypoint(waypoint);
 
-        if (this.collision && this.onGround && !this.jumping) {
-            this.jumping = true;
+        if (!this.checkProgress()) {
+            if (this.path && this.path.target) {
+                this.markTargetFailed(this.path.target);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    updateJumpForWaypoint(waypoint) {
+        this.jumping = false;
+        if (!this.onGround) {
+            return;
         }
 
-        return this.checkProgress();
+        const groundY = Math.floor(this.y + 0.05);
+        const stepUp = waypoint.y - groundY;
+        if (stepUp <= 0 || stepUp > 1) {
+            return;
+        }
+
+        const headY = Math.floor(this.y + this.height + 0.1);
+        if (!this.isPassableAt(MathHelper.floor(this.x), headY, MathHelper.floor(this.z))) {
+            return;
+        }
+
+        this.jumping = true;
     }
 
     checkProgress() {
@@ -470,7 +544,8 @@ export default class MuttMuttEntity extends EntityLiving {
         const dy = this.y - this.lastProgressY;
         const dz = this.z - this.lastProgressZ;
 
-        if (dx * dx + dy * dy + dz * dz < 0.09) {
+        const climbed = dy > 0.75;
+        if (dx * dx + dz * dz < 0.09 && !climbed) {
             return false;
         }
 
@@ -487,7 +562,6 @@ export default class MuttMuttEntity extends EntityLiving {
             return false;
         }
 
-        // The mutt is lower than one block, so one passable block is enough.
         return this.isPassableAt(x, y, z);
     }
 

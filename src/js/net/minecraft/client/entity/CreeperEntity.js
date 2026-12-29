@@ -87,9 +87,13 @@ export default class CreeperEntity extends EntityLiving {
 
     explode() {
         console.log("Creeper exploded at: " + this.x + ", " + this.y + ", " + this.z);
-        
-        explodeCraterAt(this.world, Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), 5, 3);
-        
+
+        const griefingAllowed = this.world?.allowMobGriefing !== false
+            && this.world?.minecraft?.serverRules?.allowMobGriefing !== false;
+        if (griefingAllowed) {
+            explodeCraterAt(this.world, Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), 5, 3);
+        }
+
         this.kill();
     }
 

@@ -35,6 +35,7 @@ const defaults = {
     seed: 0,
     allowTNT: true,
     allowLiquidFlow: true,
+    allowMobGriefing: true,
     icon: null 
 };
 
@@ -73,6 +74,9 @@ function applyEnvOverrides(config) {
     }
     if (isEnvEnabled('SERVER_DISABLE_LIQUID_FLOW')) {
         config.allowLiquidFlow = false;
+    }
+    if (isEnvEnabled('SERVER_DISABLE_MOB_GRIEFING')) {
+        config.allowMobGriefing = false;
     }
     return config;
 }

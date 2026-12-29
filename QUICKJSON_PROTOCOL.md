@@ -425,7 +425,7 @@ want the matching feature.
 | --- | --- | --- |
 | server → client | `ping` | `{ id }`; the client replies with `{"type":"pong","id":...}` |
 | client → server | `pong` | Reply to `ping` |
-| server → client | `serverRules` | `{ allowTNT, allowLiquidFlow }` |
+| server → client | `serverRules` | `{ allowTNT, allowLiquidFlow, allowMobGriefing }` |
 | server → client | `serverMods` | `{ mods: [{ id, name, version }] }` |
 | server → client | `playerState` | `{ x, y, z, yaw, pitch, health, gamemode, flying }` |
 | server → client | `respawn` | Same fields as `playerState` |

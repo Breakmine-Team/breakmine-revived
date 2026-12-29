@@ -62,7 +62,7 @@ export default class ChunkProviderClient extends ChunkProvider {
         }
         this.clearTerrain();
 
-        if (descriptor.generator === "normal") {
+        if (descriptor.generator === "normal" || descriptor.generator === "hellish") {
             this.terrain = {
                 descriptor,
                 generator: descriptor.generator,

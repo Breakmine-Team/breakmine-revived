@@ -30,13 +30,13 @@ export function parseTerrainDescriptor(message) {
         MAX_VIEW_DISTANCE
     );
 
-    if (message.generator === "normal") {
+    if (message.generator === "normal" || message.generator === "hellish") {
         const seed = String(message.seed ?? "").trim();
         if (seed.length === 0) {
             return null;
         }
         return {
-            generator: "normal",
+            generator: message.generator,
             seed: seed,
             viewDistance: viewDistance,
             skyLight: message.skyLight !== false

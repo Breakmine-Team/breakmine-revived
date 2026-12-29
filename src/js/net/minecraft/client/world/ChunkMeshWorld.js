@@ -177,6 +177,9 @@ export default function createChunkMeshWorld(section, realWorld) {
 
         let sky = skyLights[i] - (realWorld.skylightSubtracted || 0);
         let baseLight = blockLights[i] > sky ? blockLights[i] : sky;
+        if (realWorld.worldType === "hellish" && baseLight < 8) {
+            baseLight = 8;
+        }
 
         const minecraft = realWorld.minecraft;
         if (minecraft && minecraft.settings && minecraft.settings.dynamicLights && minecraft.player) {

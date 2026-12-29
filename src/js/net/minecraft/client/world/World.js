@@ -61,6 +61,8 @@ export default class World {
 
         this.blockEntities = new Map();
 
+        this.recentPlayerPlacements = new Map();
+
         this.paintTints = new Map();
         this.dimension = 0;
 
@@ -97,14 +99,17 @@ export default class World {
             map: this.cloudTexture,
             transparent: true,
             depthTest: true,
-            depthWrite: false,
-            alphaTest: true,
+            depthWrite: true,
+            alphaTest: 0.5,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
             side: THREE.DoubleSide
         });
 
         this.clouds = new THREE.Mesh(planeGeometry, cloudMaterial);
         this.clouds.rotation.x = -Math.PI / 2;
-        this.clouds.position.y = 192;
+        this.clouds.position.y = 192.01;
         this.group.add(this.clouds);
         this.cloudOffset = 0;
         this.setCloudMode(this.minecraft.settings.clouds ?? 'fast');
@@ -365,9 +370,18 @@ export default class World {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.computeVertexNormals();
-        const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide });
+        const material = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.82,
+            depthWrite: true,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
+            side: THREE.DoubleSide
+        });
         this.fancyClouds = new THREE.Mesh(geometry, material);
-        this.fancyClouds.position.y = 192;
+        this.fancyClouds.position.y = 192.01;
         this.fancyClouds.visible = this.minecraft.settings.clouds === 'fancy' && this.worldType !== "hellish";
         this.group.add(this.fancyClouds);
         this.updateClouds();
@@ -782,7 +796,9 @@ export default class World {
 
         const x1 = chunk.x * ChunkSection.SIZE;
         const z1 = chunk.z * ChunkSection.SIZE;
-        this.updateLight(EnumSkyBlock.SKY, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
+        if (this.worldType !== "hellish") {
+            this.updateLight(EnumSkyBlock.SKY, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
+        }
         this.updateLight(EnumSkyBlock.BLOCK, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
     }
 
@@ -880,9 +896,18 @@ export default class World {
             return;
         }
 
+        if (section.getLightAt(sourceType, x & 15, y & 15, z & 15) === lightLevel) {
+            return;
+        }
+
         section.setLightAt(sourceType, x & 15, y & 15, z & 15, lightLevel);
 
-        this.onBlockChanged(x, y, z);
+        const lx = x & 15;
+        const ly = y & 15;
+        const lz = z & 15;
+        if (lx === 0 || lx === 15 || ly === 0 || ly === 15 || lz === 0 || lz === 15) {
+            this.setModified(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+        }
     }
 
     isSolidBlockAt(x, y, z) {
@@ -898,6 +923,31 @@ export default class World {
     isTranslucentBlockAt(x, y, z) {
         let typeId = this.getBlockAt(x, y, z);
         return typeId === 0 || Block.getById(typeId).isTranslucent();
+    }
+
+    recordPlayerPlacement(x, y, z, typeId) {
+        const key = x + "," + y + "," + z;
+        this.recentPlayerPlacements.set(key, { x, y, z, typeId, ticks: this.ticks });
+        if (this.recentPlayerPlacements.size > 256) {
+            const cutoff = this.ticks - 1200;
+            for (const [entryKey, entry] of this.recentPlayerPlacements) {
+                if (entry.ticks < cutoff || this.recentPlayerPlacements.size <= 256) {
+                    this.recentPlayerPlacements.delete(entryKey);
+                }
+            }
+        }
+    }
+
+    isRecentPlayerPlacement(x, y, z) {
+        const entry = this.recentPlayerPlacements.get(x + "," + y + "," + z);
+        if (!entry) {
+            return false;
+        }
+        if (this.ticks - entry.ticks > 1200 || this.getBlockAt(x, y, z) !== entry.typeId) {
+            this.recentPlayerPlacements.delete(x + "," + y + "," + z);
+            return false;
+        }
+        return true;
     }
 
     setBlockAt(x, y, z, type, data = 0) {
@@ -1874,6 +1924,9 @@ export default class World {
 
         let section = this.getChunkSectionAt(x >> 4, y >> 4, z >> 4);
         let baseLight = section.getTotalLightAt(x & 15, y & 15, z & 15);
+        if (this.worldType === "hellish" && baseLight < 8) {
+            baseLight = 8;
+        }
 
         if (this.minecraft.settings.dynamicLights && this.minecraft.player) {
             const player = this.minecraft.player;

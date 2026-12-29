@@ -60,7 +60,8 @@ function sendServerRules(player) {
     player.ws.send(JSON.stringify({
         type: 'serverRules',
         allowTNT: config.allowTNT !== false,
-        allowLiquidFlow: config.allowLiquidFlow !== false
+        allowLiquidFlow: config.allowLiquidFlow !== false,
+        allowMobGriefing: config.allowMobGriefing !== false
     }));
 }
 
@@ -141,12 +142,12 @@ function getClientTerrain(player) {
     }
 
     const dimension = player?.dimension ?? 0;
-    if (dimension !== 0) {
+    if (dimension !== 0 && dimension !== 1) {
         return null;
     }
 
-    const worldType = getDimensionType(0);
-    if (worldType !== 'flat' && worldType !== 'normal') {
+    const worldType = getDimensionType(dimension);
+    if (worldType !== 'flat' && worldType !== 'normal' && worldType !== 'hellish') {
         return null;
     }
 

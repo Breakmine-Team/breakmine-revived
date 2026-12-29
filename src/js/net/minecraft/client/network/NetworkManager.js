@@ -266,7 +266,8 @@ export default class NetworkManager {
                 if (this.minecraft) {
                     this.minecraft.serverRules = {
                         allowTNT: payload.allowTNT !== false,
-                        allowLiquidFlow: payload.allowLiquidFlow !== false
+                        allowLiquidFlow: payload.allowLiquidFlow !== false,
+                        allowMobGriefing: payload.allowMobGriefing !== false
                     };
                 }
             } else if (payload.type === 'serverMods') {

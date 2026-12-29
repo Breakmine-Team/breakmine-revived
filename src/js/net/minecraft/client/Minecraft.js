@@ -102,7 +102,7 @@ export default class Minecraft {
         this.integratedPauseSent = false;
         this.playerController = null;
         this.ropeAnchor = null;
-        this.serverRules = { allowTNT: true, allowLiquidFlow: true };
+        this.serverRules = { allowTNT: true, allowLiquidFlow: true, allowMobGriefing: true };
         this.fps = 0;
         this.maxFps = 0;
 
@@ -451,7 +451,7 @@ export default class Minecraft {
             this.currentWorldIsCredits = false;
             this.isConnectedToIntegratedServer = false;
             this.currentWorldSeed = null;
-            this.serverRules = { allowTNT: true, allowLiquidFlow: true };
+            this.serverRules = { allowTNT: true, allowLiquidFlow: true, allowMobGriefing: true };
 
             this.worldRenderer.reset();
             this.itemRenderer.reset();
@@ -574,7 +574,7 @@ export default class Minecraft {
         this.setLoadingStatus("Propagating Light");
 
         while (world.lightUpdateQueue.length > 0) {
-            this.propagateLight(world, 12);
+            this.propagateLight(world, 20);
             await new Promise(r => setTimeout(r, 0));
         }
 
@@ -1594,7 +1594,7 @@ export default class Minecraft {
             let requiredChunks = Math.pow(renderDistance * 2 - 1, 2);
             let loadedChunks = this.world.getChunkProvider().getChunks().size;
 
-            let pendingLight = this.propagateLight(this.world, 6);
+            let pendingLight = this.propagateLight(this.world, 20);
             if (pendingLight > 0) {
                 this.loadingScreen.setTitle("Propagating Light");
             }
@@ -2326,6 +2326,7 @@ export default class Minecraft {
                                     if (placeAction.canceled) return;
 
                                     queryWorld.setBlockDataAt(clickedX, clickedY, clickedZ, layerData + 1);
+                                    this.world.recordPlayerPlacement?.(clickedX, clickedY, clickedZ, typeId);
 
                                     if (!this.player.creative) {
                                         this.player.inventory.removeItem(typeId, 1, this.player.inventory.selectedSlotIndex);
@@ -2387,6 +2388,7 @@ export default class Minecraft {
                                 field.applyWrite(x, y, z, typeId, blockData);
                             } else {
                                 this.world.setBlockAt(x, y, z, typeId, blockData);
+                                this.world.recordPlayerPlacement?.(x, y, z, typeId);
                             }
 
                             if (!this.player.creative) {

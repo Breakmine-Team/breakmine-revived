@@ -113,11 +113,11 @@ export const atlasBlockTextures = [
     "rail.png", "rail_corner.png",
     "oak_planks.png", "bedrock.png", "sand.png", "red_sand.png", "gravel.png", "log_oak.png",
     "log_oak_top.png", "leaves_oak_opaque.png", "glass.png", "water_still.png",
-    "torch_on.png", "torch_off.png", "bluestone_torch.png", "bluestone_torch_off.png", "grass_path_top.png", "grass_path_side.png", "coal_ore.png",
+    "torch_on.png", "torch_off.png", "fire_0.png", "fire_1.png", "bluestone_torch.png", "bluestone_torch_off.png", "grass_path_top.png", "grass_path_side.png", "coal_ore.png",
     "iron_ore.png", "diamond_ore.png", "emerald_ore.png", "gold_ore.png",
     "iron_block.png", "gold_block.png", "diamond_block.png", "emerald_block.png",
     "coal_block.png", "crafting_table_top.png", "crafting_table_side.png",
-    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "glowstone.png",     "chest_bottom.png", "chest_side.png",
+    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "nether_bricks.png", "glowstone.png",     "chest_bottom.png", "chest_side.png",
     "chest_front.png", "chest_front_left.png", "chest_front_right.png",
     "chest_side_left.png", "chest_side_right.png",
     "chest_top_x_min.png", "chest_top_x_max.png", "chest_top_z_min.png", "chest_top_z_max.png",
@@ -358,7 +358,12 @@ export const mobSounds = [
     "sound/mob/muttmutt/mutt1.wav",
     "sound/mob/muttmutt/mutt2.wav",
     "sound/mob/muttmutt/ooo.wav",
+    "sound/mob/muttmutt/smiley.wav",
     "sound/mob/muttmutt/muttpain.wav",
+    "sound/mob/muttmutt/taunt1.wav",
+    "sound/mob/muttmutt/taunt2.wav",
+    "sound/mob/muttmutt/taunt3.wav",
+    "sound/mob/muttmutt/taunt4.wav",
 ];
 
 export const clickSound = "sound/random/click.ogg";

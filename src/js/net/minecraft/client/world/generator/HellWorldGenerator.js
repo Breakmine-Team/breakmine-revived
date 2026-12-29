@@ -3,6 +3,7 @@ import Generator from "./Generator.js";
 import { BlockRegistry } from "../block/BlockRegistry.js";
 import NoiseGeneratorOctaves from "./noise/NoiseGeneratorOctaves.js";
 import NoiseGeneratorPerlin from "./noise/NoiseGeneratorPerlin.js";
+import NetherFortressGenerator from "./structure/NetherFortressGenerator.js";
 
 const BEDROCK_Y = 0;
 const AIR_ID = 0;
@@ -43,6 +44,7 @@ export default class HellWorldGenerator extends Generator {
         this.densityGenerator = new NoiseGeneratorPerlin(this.random);
         this.warpGenerator = new NoiseGeneratorPerlin(this.random);
         this.roofGenerator = new NoiseGeneratorOctaves(this.random, 3);
+        this.fortressGenerator = new NetherFortressGenerator(this, seed);
     }
 
     newChunk(world, chunkX, chunkZ, ChunkClass) {
@@ -62,6 +64,7 @@ export default class HellWorldGenerator extends Generator {
     generateInChunk(chunkX, chunkZ, primer) {
         this.generateTerrain(chunkX, chunkZ, primer);
         this.naturalize(chunkX, chunkZ, primer);
+        this.fortressGenerator.generateInChunk(chunkX, chunkZ, primer);
     }
 
     getWarpAt(worldX, worldZ, warpOut) {

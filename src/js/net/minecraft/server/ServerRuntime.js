@@ -807,7 +807,7 @@ export function initServer() {
 
     const currentWorld = config.requestedServer || loadCurrentWorld();
     config.reload(currentWorld);
-    log.info('Server', `TNT ${config.allowTNT !== false ? 'enabled' : 'disabled'}, liquid flow ${config.allowLiquidFlow !== false ? 'enabled' : 'disabled'}`);
+    log.info('Server', `TNT ${config.allowTNT !== false ? 'enabled' : 'disabled'}, liquid flow ${config.allowLiquidFlow !== false ? 'enabled' : 'disabled'}, mob griefing ${config.allowMobGriefing !== false ? 'enabled' : 'disabled'}`);
     initWorld(currentWorld);
     BlockRegistry.create(); 
     loadServerSideMods(); 

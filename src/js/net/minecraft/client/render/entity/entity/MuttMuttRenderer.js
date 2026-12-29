@@ -2,19 +2,14 @@ import MuttMuttModel from '../../model/model/ModelMuttMutt.js';
 import EntityRenderer from '../EntityRenderer.js';
 import * as THREE from '../../../../../../../../libraries/three.module.js';
 
-/**
- * Renderer for the MuttMutt entity.
- */
 export default class MuttMuttRenderer extends EntityRenderer {
     constructor(worldRenderer) {
-        // Initialize with the Mutt Mutt model
         super(new MuttMuttModel());
 
         this.worldRenderer = worldRenderer;
         this.textures = new Map();
         this.currentTexname = null;
 
-        // Load the standard mutt mutt texture once
         this.texture = this.getTexture('');
         if (this.texture) {
             this.model.texture = this.texture;

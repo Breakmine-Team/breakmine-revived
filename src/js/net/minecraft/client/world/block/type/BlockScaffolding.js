@@ -64,6 +64,7 @@ export default class BlockScaffolding extends Block {
         this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
 
         this.multipart = true;
+        this.isScaffolding = true;
     }
 
     getMultipart(world, x, y, z) {

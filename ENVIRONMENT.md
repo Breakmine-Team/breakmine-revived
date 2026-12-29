@@ -34,6 +34,7 @@ All environment variables used by this project, their default value, and what th
 | `SUPER_OPS` | none | Comma-separated player names that are always super operators. |
 | `SERVER_DISABLE_TNT` | off | Set to `1`, `true`, `yes` or `on` to disable TNT. |
 | `SERVER_DISABLE_LIQUID_FLOW` | off | Set to `1`, `true`, `yes` or `on` to disable liquid flow. |
+| `SERVER_DISABLE_MOB_GRIEFING` | off | Set to `1`, `true`, `yes` or `on` to stop mobs from breaking or changing blocks. |
 | `SERVER_ICON` | none | Server icon. Accepts a data URL, an http(s) URL or a file path. |
 | `SERVER_MOD_URLS` | none | Comma- or space-separated mod URLs. The server downloads and installs them at start. |
 | `MULTISERVER_CHILD` | none | Set to `1` by the multiserver parent. It locks the child to one server. Do not set it yourself. |

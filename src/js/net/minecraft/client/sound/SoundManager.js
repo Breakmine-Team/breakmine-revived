@@ -288,7 +288,6 @@ export default class SoundManager {
                 sound = null;
             }
             if (sound) {
-                // File sounds use a softer falloff so they stay audible farther away.
                 sound.setRolloffFactor(2);
                 pool.push(sound);
             }

@@ -507,10 +507,6 @@ export default class Block {
         const key = (cx, cy, cz) => cx + "," + cy + "," + cz;
         cells.set(key(x, y, z), { x, y, z, id: block.id, data });
 
-        if (block.id === block.doorBottomId && block.doorTopId !== undefined) {
-            cells.set(key(x, y + 1, z), { x, y: y + 1, z, id: block.doorTopId, data });
-        }
-
         const shapeWorld = Block.createShapeWorld(world, cells);
         const boxes = [];
         for (const cell of cells.values()) {

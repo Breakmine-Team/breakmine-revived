@@ -1,9 +1,6 @@
 import MuttMuttRenderer from './MuttMuttRenderer.js';
 import Block from '../../../world/block/Block.js';
 
-/**
- * Renders the Mover Mutt Mutt and the block it carries above its head.
- */
 export default class MoverMuttMuttRenderer extends MuttMuttRenderer {
 
     constructor(worldRenderer) {
@@ -20,8 +17,6 @@ export default class MoverMuttMuttRenderer extends MuttMuttRenderer {
     }
 
     rebuild(entity) {
-        // Keep the carried block mesh when the mutt model is rebuilt,
-        // otherwise it disappears for one frame and flickers.
         const carried = this.carriedMesh;
         if (carried !== null && carried.parent === this.group) {
             this.group.remove(carried);
@@ -77,14 +72,10 @@ export default class MoverMuttMuttRenderer extends MuttMuttRenderer {
             return;
         }
 
-        // The entity group is scaled by -7/120 on X and Y and 7/120 on Z.
-        // Counter that scale so the carried block has the full world size of 1 block.
         const groupScale = 7.0 / 120.0;
         const blockScale = 1.0 / groupScale;
         mesh.scale.set(-blockScale, -blockScale, blockScale);
-        // Put the block center 0.5 above the top of the head (model y = 11 px).
         mesh.position.set(0, 2.4286, 0);
-        // Do not tint the carried block with the hurt overlay.
         mesh.userData.skipHurtOverlay = true;
 
         this.carriedMesh = mesh;
