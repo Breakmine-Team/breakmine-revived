@@ -60,7 +60,7 @@ Ballright buddy...
 :p
 No way! That's cool!
 I'm a splash text... oh no, I'm self-aware!
-THE'RE COMING!
+THEY'RE COMING!
 Five nights at Freddy's!
 Can you survive?
 Also try Survivaft!
@@ -73,7 +73,11 @@ Shinedown
 Wee-woo! New update's here!
 PecaCS is super cool!
 Luanti <3
-ZxCuh!`.split('\n');
+ZxCuh!
+Pre-release!
+Beta!
+Alpha!
+Joe Bart!`.split('\n');
 
     static generateSplash() {
         return this.SPLASHES[Math.floor(Math.random() * this.SPLASHES.length)];

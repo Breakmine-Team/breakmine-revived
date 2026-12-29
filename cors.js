@@ -30,6 +30,15 @@ const CAPE_UPLOAD_DIR = path.join(DATA_DIR, 'capes');
 const CAPE_MAP_FILE = path.join(__dirname, 'USER_CAPE_MAP.txt');
 const COMMON_CAPE_PATH = path.join(DATA_DIR, 'common-capes', 'common.png');
 
+// Hardcoded 1.0 cape: every account created before game version 1.0.0 gets
+// it. Version 1.0.0 is not released yet, so update this UTC timestamp when
+// the release date is set.
+const V1_CAPE_SOURCE_PATH = path.join(__dirname, 'src', 'resources', '1.0_cape.png');
+const V1_CAPE_ID = '1.0-cape';
+const V1_CAPE_NAME = '1.0 Cape';
+const V1_CAPE_FILENAME = '1.0_cape.png';
+const V1_CAPE_CUTOFF_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
+
 function loadOrCreateSecrets() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.mkdirSync(SKIN_UPLOAD_DIR, { recursive: true });
@@ -245,6 +254,57 @@ const capeStmts = {
 };
 
 setInterval(() => stmts.cleanExpiredTokens.run(Date.now()), 3600000);
+
+// Copies the hardcoded 1.0 cape into the cape folder and adds its catalog row.
+function ensureV1Cape() {
+    if (!fs.existsSync(V1_CAPE_SOURCE_PATH)) return null;
+
+    const capePath = path.join(CAPE_UPLOAD_DIR, V1_CAPE_FILENAME);
+    if (!fs.existsSync(capePath)) {
+        fs.writeFileSync(capePath, fs.readFileSync(V1_CAPE_SOURCE_PATH));
+    }
+
+    let cape = capeStmts.getCape.get(V1_CAPE_ID);
+    if (!cape) {
+        capeStmts.insertCape.run(V1_CAPE_ID, V1_CAPE_NAME, V1_CAPE_FILENAME, Date.now());
+        cape = capeStmts.getCape.get(V1_CAPE_ID);
+    }
+    return cape;
+}
+
+function isV1CapeEligible(createdAt) {
+    return Number(createdAt) < V1_CAPE_CUTOFF_AT;
+}
+
+function assignV1CapeIfEligible(userId, createdAt) {
+    if (!isV1CapeEligible(createdAt)) return false;
+    const cape = ensureV1Cape();
+    if (!cape) return false;
+    capeStmts.assignCape.run(cape.id, userId, Date.now());
+    return true;
+}
+
+function backfillV1CapeAssignments() {
+    try {
+        const cape = ensureV1Cape();
+        if (!cape) return;
+
+        const eligible = stmts.listUsers.all().filter((user) => isV1CapeEligible(user.created_at));
+        const assignAll = db.transaction((users) => {
+            for (const user of users) {
+                capeStmts.assignCape.run(cape.id, user.id, Date.now());
+            }
+        });
+        assignAll(eligible);
+        if (eligible.length > 0) {
+            Logger.info('Cape', `Granted the 1.0 cape to ${eligible.length} account${eligible.length === 1 ? '' : 's'} created before version 1.0.0`);
+        }
+    } catch (err) {
+        Logger.error('Cape', `Could not grant the 1.0 cape: ${err.message}`);
+    }
+}
+
+backfillV1CapeAssignments();
 
 // OAuth clients and the single-use authorization codes handed to them. Codes
 // are stored hashed: the plain code only ever exists in the redirect that
@@ -544,7 +604,10 @@ app.post('/api/register', async (req, res) => {
         }
 
         const hash = await bcrypt.hash(passwordVal.value, BCRYPT_ROUNDS);
-        stmts.createUser.run(uuidv4(), usernameVal.value, hash, Date.now());
+        const userId = uuidv4();
+        const createdAt = Date.now();
+        stmts.createUser.run(userId, usernameVal.value, hash, createdAt);
+        assignV1CapeIfEligible(userId, createdAt);
 
         Logger.info('Auth', `Registered: ${usernameVal.value}`);
         res.status(201).json({ message: 'User created successfully', username: usernameVal.value });
@@ -727,6 +790,15 @@ app.get('/cape/:username', (req, res) => {
             if (fs.existsSync(customCapePath)) {
                 res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
                 return res.sendFile(customCapePath);
+            }
+        }
+
+        // 1.5. Accounts created before game version 1.0.0 wear the 1.0 cape by
+        // default when they have not chosen another cape.
+        if (user && isV1CapeEligible(user.created_at)) {
+            const v1Cape = ensureV1Cape();
+            if (v1Cape && sendCapeFile(res, v1Cape.filename)) {
+                return;
             }
         }
 
@@ -3065,7 +3137,10 @@ app.post('/developers/login', oauthLoginLimiter, async (req, res) => {
             }
 
             const hash = await bcrypt.hash(passwordVal.value, BCRYPT_ROUNDS);
-            stmts.createUser.run(uuidv4(), usernameVal.value, hash, Date.now());
+            const userId = uuidv4();
+            const createdAt = Date.now();
+            stmts.createUser.run(userId, usernameVal.value, hash, createdAt);
+            assignV1CapeIfEligible(userId, createdAt);
             Logger.info('Developers', `Registered account ${usernameVal.value} from the developer portal`);
         } else {
             const found = stmts.findByUsername.get(usernameVal.value);

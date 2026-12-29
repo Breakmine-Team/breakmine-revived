@@ -23,6 +23,8 @@ import GuiExperiments from "./GuiExperiments.js";
 import GuiMcpeButton from "../widgets/GuiMcpeButton.js";
 import { ICON_EXPERIMENTS, ICON_DOWNLOAD } from "../../render/gui/FontIcons.js";
 
+const PANORAMA_VIDEO_GAIN = 1.5;
+
 export default class GuiMainMenu extends GuiScreen {
 
     constructor() {
@@ -37,6 +39,9 @@ export default class GuiMainMenu extends GuiScreen {
         this.panoramaMorph = null;
         this.panoramaLastPartialTicks = 0;
         this.panoramaVideo = null;
+        this.panoramaVideoGainNode = null;
+        this.panoramaVideoSource = null;
+        this.panoramaAudioContext = null;
         this.panoramaVideoTexture = null;
         this.panoramaBox = null;
         this.panoramaCube = null;
@@ -522,6 +527,10 @@ export default class GuiMainMenu extends GuiScreen {
             if (video.ended) {
                 video.currentTime = 0;
             }
+            this.ensurePanoramaVideoAudio(video);
+            if (this.panoramaAudioContext && this.panoramaAudioContext.state === "suspended") {
+                this.panoramaAudioContext.resume().catch(() => {});
+            }
             video.play().catch(error => console.warn("Failed to play panorama video:", error));
         } else {
             video.pause();
@@ -635,6 +644,8 @@ export default class GuiMainMenu extends GuiScreen {
                 video.playsInline = true;
                 this.panoramaVideo = video;
 
+                this.ensurePanoramaVideoAudio(video);
+
                 const videoTexture = new THREE.VideoTexture(video);
                 videoTexture.minFilter = THREE.LinearFilter;
                 videoTexture.magFilter = THREE.LinearFilter;
@@ -678,6 +689,30 @@ export default class GuiMainMenu extends GuiScreen {
         renderer.setClearColor(0x000000, 1);
         renderer.clear();
         renderer.setClearColor(0x000000, 0);
+    }
+
+    ensurePanoramaVideoAudio(video) {
+        if (this.panoramaVideoSource) {
+            return;
+        }
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) {
+            video.volume = Math.min(1, PANORAMA_VIDEO_GAIN);
+            return;
+        }
+        try {
+            const context = new AudioContextClass();
+            const source = context.createMediaElementSource(video);
+            const gain = context.createGain();
+            gain.gain.value = PANORAMA_VIDEO_GAIN;
+            source.connect(gain);
+            gain.connect(context.destination);
+            this.panoramaAudioContext = context;
+            this.panoramaVideoSource = source;
+            this.panoramaVideoGainNode = gain;
+        } catch (error) {
+            console.warn("Failed to boost panorama video volume:", error);
+        }
     }
 
     createPanoramaBox({ imageSize, points }, map, depth = 0.015, inset = 0.001) {
@@ -737,6 +772,18 @@ export default class GuiMainMenu extends GuiScreen {
             this.panoramaVideo.removeAttribute("src");
             this.panoramaVideo.load();
             this.panoramaVideo = null;
+        }
+        if (this.panoramaVideoSource) {
+            try { this.panoramaVideoSource.disconnect(); } catch (error) {}
+            this.panoramaVideoSource = null;
+        }
+        if (this.panoramaVideoGainNode) {
+            try { this.panoramaVideoGainNode.disconnect(); } catch (error) {}
+            this.panoramaVideoGainNode = null;
+        }
+        if (this.panoramaAudioContext) {
+            this.panoramaAudioContext.close().catch(() => {});
+            this.panoramaAudioContext = null;
         }
         if (this.panoramaVideoTexture) {
             this.panoramaVideoTexture.dispose();
