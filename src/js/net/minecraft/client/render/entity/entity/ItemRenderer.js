@@ -19,7 +19,11 @@ export default class ItemRenderer extends EntityRenderer {
         if (this.mesh) {
             this.group.remove(this.mesh);
             if (this.geometry) {
-                this.geometry.dispose(); 
+                this.geometry.dispose();
+            }
+            if (this.mesh.material) {
+                this.mesh.material.map?.dispose?.();
+                this.mesh.material.dispose?.();
             }
             this.geometry = null;
             this.mesh = null;
@@ -44,11 +48,21 @@ export default class ItemRenderer extends EntityRenderer {
         if (block) {
             this.group.visible = true;
             let brightness = meta.brightness;
-            this.mesh = this.blockRenderer.renderBlockInNullWorld(
-                this.group,
-                block,
-                brightness
-            );
+            if (typeof block.isItem === 'function' && block.isItem()
+                && typeof this.blockRenderer.createGeneratedItemMesh === 'function') {
+                this.mesh = this.blockRenderer.createGeneratedItemMesh(block, brightness);
+                if (this.mesh && this.mesh.material?.color) {
+                    const light = Math.max(0, Math.min(1, Number(brightness) || 0));
+                    this.mesh.material.color.setScalar(light);
+                }
+            }
+            if (!this.mesh) {
+                this.mesh = this.blockRenderer.renderBlockInNullWorld(
+                    this.group,
+                    block,
+                    brightness
+                );
+            }
 
             if (this.mesh) {
                 this.geometry = this.mesh.geometry;

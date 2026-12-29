@@ -29,6 +29,15 @@ export default class ItemDoorPlacer extends ItemGeneric {
             return;
         }
 
+        const aboveId = world.getBlockAt(x, y + 1, z);
+        const aboveBlock = Block.getById(aboveId);
+        const aboveFree = aboveId === 0
+            || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
+                && aboveBlock.isReplaceable(world, x, y + 1, z));
+        if (!aboveFree) {
+            return;
+        }
+
         world.setBlockAt(x, y, z, this.doorBlock.getId());
         if (world && !world.minecraft.player.creative) itemstack.shrink(1);
         world.minecraft.player.swingArm();

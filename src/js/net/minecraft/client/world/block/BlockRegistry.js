@@ -464,6 +464,7 @@ export class BlockRegistry {
         const glassDoorOptions = {
             bottomId: 413,
             topId: 414,
+            itemId: 415,
             texture: 'glass_door',
             description: "Glass Door",
             itemTexture: 'glass_door',

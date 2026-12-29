@@ -1208,6 +1208,21 @@ function handleBlockPlacement(player, buffer, offset) {
 
         const placedBlock = Block.getById(blockId);
 
+        let doorTop = null;
+        if (placedBlock && placedBlock.doorTopId !== undefined
+            && blockId === placedBlock.doorBottomId) {
+            const topY = placeY + 1;
+            const aboveId = getBlockAt(placeX, topY, placeZ);
+            const aboveBlock = Block.getById(aboveId);
+            const aboveFree = aboveId === 0
+                || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
+                    && aboveBlock.isReplaceable(serverWorld, placeX, topY, placeZ));
+            if (aboveFree) {
+                addWorldChange(placeX, topY, placeZ, placedBlock.doorTopId, metadata);
+                doorTop = [placeX, topY, placeZ];
+            }
+        }
+
         let bedHead = null;
         if (placedBlock && placedBlock.bedFootId !== undefined && blockId === placedBlock.bedFootId) {
             const bedOffsets = [[0, 1], [-1, 0], [0, -1], [1, 0]];
@@ -1240,6 +1255,9 @@ function handleBlockPlacement(player, buffer, offset) {
         const blockStates = [[placeX, placeY, placeZ, finalBlockState]];
         if (bedHead) {
             blockStates.push([bedHead[0], bedHead[1], bedHead[2], (placedBlock.bedHeadId << 4) | metadata]);
+        }
+        if (doorTop) {
+            blockStates.push([doorTop[0], doorTop[1], doorTop[2], (placedBlock.doorTopId << 4) | metadata]);
         }
         const recipients = getPlayers();
         for (const [bx, by, bz, state] of blockStates) {

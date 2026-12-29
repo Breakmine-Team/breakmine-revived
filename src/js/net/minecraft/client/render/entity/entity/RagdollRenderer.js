@@ -260,6 +260,7 @@ export default class RagdollRenderer extends EntityRenderer {
         }
 
         this.applyHurtTint();
+        this.updateOverlaySides(entity, partialTicks);
         this.renderNametag(entity, partialTicks);
         this.group.visible = true;
     }
@@ -327,6 +328,24 @@ export default class RagdollRenderer extends EntityRenderer {
         this.nametagGroup.visible = true;
         this.nametagSprite.visible = true;
         this.nametagGroup.lookAt(this.worldRenderer.camera.position);
+    }
+
+    updateOverlaySides(entity, partialTicks) {
+        const camera = this.worldRenderer.camera;
+        if (!camera) return;
+
+        const x = entity.prevX + (entity.x - entity.prevX) * partialTicks;
+        const y = entity.prevY + (entity.y - entity.prevY) * partialTicks + 1.0;
+        const z = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
+        const dx = x - camera.position.x;
+        const dy = y - camera.position.y;
+        const dz = z - camera.position.z;
+        const side = dx * dx + dy * dy + dz * dz <= 49 ? THREE.DoubleSide : THREE.FrontSide;
+
+        this.group.traverse((node) => {
+            if (!node.isMesh || !node.userData.overlay || !node.material) return;
+            if (node.material.side !== side) node.material.side = side;
+        });
     }
 
     applyHurtTint() {

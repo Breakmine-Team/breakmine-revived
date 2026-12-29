@@ -3,6 +3,8 @@ import MoverMuttGroup from './MoverMuttGroup.js';
 import Block from '../world/block/Block.js';
 import { BlockRegistry } from '../world/block/BlockRegistry.js';
 import MathHelper from '../../util/MathHelper.js';
+import ItemEntity from './ItemEntity.js';
+import ClientDropItemPacket from '../network/packet/play/client/ClientDropItemPacket.js';
 
 let blockedPickupIds = null;
 
@@ -52,6 +54,7 @@ function getScanOffsets(radius) {
 export default class MoverMuttMuttEntity extends MuttMuttEntity {
     static name = 'MoverMuttMuttEntity';
     static NETWORK_TYPE = 'MoverMuttMutt';
+    static MAX_HEALTH = 10;
 
     static CARRY_TICKS = 20 * 20;
     static CARRY_DISTANCE = 5;
@@ -66,6 +69,7 @@ export default class MoverMuttMuttEntity extends MuttMuttEntity {
         super(minecraft, world, id, x, y, z);
 
         this.texname = '-hardhat';
+        this.health = MoverMuttMuttEntity.MAX_HEALTH;
 
         this.carriedBlockId = 0;
         this.carriedBlockData = 0;
@@ -95,6 +99,35 @@ export default class MoverMuttMuttEntity extends MuttMuttEntity {
         this.lastSafeX = x;
         this.lastSafeY = y;
         this.lastSafeZ = z;
+    }
+
+    die() {
+        if (!this.remote && this.carriedBlockId !== 0) {
+            const blockId = this.carriedBlockId;
+            this.carriedBlockId = 0;
+            this.carriedBlockData = 0;
+            this.carryTicks = 0;
+
+            const minecraft = this.minecraft;
+            if (minecraft && this.world) {
+                const isSingle = typeof minecraft.isSingleplayer !== 'function' || minecraft.isSingleplayer();
+                if (isSingle && typeof this.world.addEntity === 'function') {
+                    this.world.addEntity(new ItemEntity(
+                        minecraft, this.world, blockId,
+                        this.x, this.y + 0.4, this.z
+                    ));
+                } else if (!isSingle) {
+                    const handler = minecraft.playerController?.getNetworkHandler?.();
+                    if (handler && typeof handler.sendPacket === 'function') {
+                        handler.sendPacket(new ClientDropItemPacket(
+                            blockId,
+                            Math.floor(this.x), Math.floor(this.y + 0.4), Math.floor(this.z)
+                        ));
+                    }
+                }
+            }
+        }
+        super.die();
     }
 
     onLivingUpdate() {

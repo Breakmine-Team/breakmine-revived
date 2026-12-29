@@ -228,6 +228,7 @@ export default class PlayerRenderer extends EntityRenderer {
                     handNode.material.alphaTest = 0.01;
                     handNode.material.transparent = true;
                     handNode.material.depthWrite = false;
+                    handNode.material.side = THREE.DoubleSide;
                     handNode.renderOrder = 1;
                 }
             }
@@ -396,6 +397,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         this.updateHeldItemTexture(entity);
         this.updateCape(entity);
+        this.updateOverlaySides(entity, partialTicks);
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
         capeService?.render?.(this, entity, partialTicks);
@@ -412,6 +414,24 @@ export default class PlayerRenderer extends EntityRenderer {
         } else {
             this.nametagGroup.visible = false;
         }
+    }
+
+    updateOverlaySides(entity, partialTicks) {
+        const camera = this.worldRenderer.camera;
+        if (!camera) return;
+
+        const x = entity.prevX + (entity.x - entity.prevX) * partialTicks;
+        const y = entity.prevY + (entity.y - entity.prevY) * partialTicks + 1.0;
+        const z = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
+        const dx = x - camera.position.x;
+        const dy = y - camera.position.y;
+        const dz = z - camera.position.z;
+        const side = dx * dx + dy * dy + dz * dz <= 49 ? THREE.DoubleSide : THREE.FrontSide;
+
+        this.group.traverse((node) => {
+            if (!node.isMesh || !node.userData.overlay || !node.material) return;
+            if (node.material.side !== side) node.material.side = side;
+        });
     }
 
     renderShadow(entity, partialTicks) {

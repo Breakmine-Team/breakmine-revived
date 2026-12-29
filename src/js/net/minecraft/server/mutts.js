@@ -44,7 +44,9 @@ function sanitizeMutt(id, payload, owner = null) {
         y: y,
         z: z,
         yaw: Number.isFinite(yaw) ? ((yaw % 360) + 360) % 360 : 0,
-        health: Number.isFinite(health) ? Math.max(1, Math.min(MAX_HEALTH, health)) : 10
+        health: Number.isFinite(health)
+            ? Math.max(1, Math.min(muttType === 'MoverMuttMutt' ? 10 : MAX_HEALTH, health))
+            : 10
     };
 
     if (muttType === 'MoverMuttMutt') {

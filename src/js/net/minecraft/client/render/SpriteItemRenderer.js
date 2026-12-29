@@ -6,14 +6,23 @@ export function createSpriteItemGeometry(pixels, width, height) {
     const uv = [];
     const indices = [];
     const normals = [];
+    const colors = [];
     let vertexIndex = 0;
+
+    const getShade = (normal) => {
+        if (normal[2] !== 0) return 1.0;
+        if (normal[1] !== 0) return 0.8;
+        return 0.65;
+    };
 
     const addQuad = (vertices, normal) => {
         const start = vertexIndex;
+        const shade = getShade(normal);
         for (const [x, y, z, u, v] of vertices) {
             positions.push(x, y, z);
             uv.push(u, v);
             normals.push(normal[0], normal[1], normal[2]);
+            colors.push(shade, shade, shade);
             vertexIndex++;
         }
         indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
@@ -88,6 +97,7 @@ export function createSpriteItemGeometry(pixels, width, height) {
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
     return geometry;
 }
@@ -106,5 +116,5 @@ export function createSpriteItemMesh(texture) {
     }
     return new THREE.Mesh(createSpriteItemGeometry(pixels, width, height),
         new THREE.MeshBasicMaterial({ map: texture, alphaTest: .1, transparent: false,
-            depthTest: true, depthWrite: true, side: THREE.FrontSide }));
+            depthTest: true, depthWrite: true, side: THREE.FrontSide, vertexColors: true }));
 }

@@ -384,6 +384,14 @@ export default class World {
         this.fancyClouds.position.y = 192.01;
         this.fancyClouds.visible = this.minecraft.settings.clouds === 'fancy' && this.worldType !== "hellish";
         this.group.add(this.fancyClouds);
+        // Sorting is off, so transparent meshes draw in scene graph order. The
+        // clouds are added async, after entities, which made them draw over
+        // skin layers. Keep both cloud meshes before every entity group.
+        const cloudsIndex = this.group.children.indexOf(this.clouds);
+        if (cloudsIndex !== -1) {
+            this.group.children.splice(this.group.children.indexOf(this.fancyClouds), 1);
+            this.group.children.splice(cloudsIndex, 0, this.fancyClouds);
+        }
         this.updateClouds();
     }
 
