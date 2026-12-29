@@ -7,6 +7,7 @@ import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Tessellator from "../../Tessellator.js";
 import * as AuthLib from "../../../network/AuthLib.js";
 import { attachArmor, clearArmor, getArmorSignature } from "../../model/ArmorModel.js";
+import { getSkinMeta } from "../../SkinLayout.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 const skinLoadVersions = new Map();
@@ -45,7 +46,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         this.skinTextures = new Map();
         this.pendingSkinLoads = new Map();
-        this.slimSkins = new Map();
+        this.skinMeta = new Map();
         this.lastEntity = null;
 
         this.capeMesh = null;
@@ -81,8 +82,8 @@ export default class PlayerRenderer extends EntityRenderer {
             if (renderer.pendingSkinLoads) {
                 renderer.pendingSkinLoads.delete(username);
             }
-            if (renderer.slimSkins) {
-                renderer.slimSkins.delete(String(username).toLowerCase());
+            if (renderer.skinMeta) {
+                renderer.skinMeta.delete(String(username).toLowerCase());
             }
             if (renderer.lastEntity) {
                 renderer.rebuild(renderer.lastEntity);
@@ -92,43 +93,26 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
-    static isSlimSkinImage(image) {
-        if (!image || !image.width || !image.height) return false;
+    getSkinMetaForEntity(entity) {
+        const username = entity && entity.username ? entity.username : null;
+        const key = username ? String(username).toLowerCase() : null;
+        const stored = key ? this.skinMeta.get(key) : null;
+        const modern = stored ? stored.modern === true : false;
+        const scale = stored ? stored.scale : 1;
 
-        const scale = image.width / 64;
-        if (scale < 1 || !Number.isInteger(scale)) return false;
-
-        try {
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-
-            const context = canvas.getContext('2d', { willReadFrequently: true });
-            context.drawImage(image, 0, 0);
-
-            const column = context.getImageData(47 * scale, 16 * scale, scale, 16 * scale).data;
-            for (let i = 3; i < column.length; i += 4) {
-                if (column[i] !== 0) return false;
-            }
-            return true;
-        } catch (error) {
-            return false;
+        let slim;
+        if (entity === this.worldRenderer.minecraft.player) {
+            slim = this.worldRenderer.minecraft.settings.isSlimSkin();
+        } else {
+            const synced = key ? PlayerRenderer.syncedSlimSkins.get(key) : undefined;
+            slim = typeof synced === 'boolean' ? synced : (stored ? stored.slim === true : false);
         }
+
+        return { modern, slim: Boolean(slim), scale };
     }
 
     getSlimSkinState(entity) {
-        if (entity === this.worldRenderer.minecraft.player) {
-            return this.worldRenderer.minecraft.settings.isSlimSkin();
-        }
-
-        const username = entity && entity.username ? entity.username : null;
-        if (!username) return false;
-
-        const key = String(username).toLowerCase();
-        const synced = PlayerRenderer.syncedSlimSkins.get(key);
-        if (typeof synced === 'boolean') return synced;
-
-        return this.slimSkins.get(key) === true;
+        return this.getSkinMetaForEntity(entity).slim;
     }
 
     getTextureForEntity(entity) {
@@ -167,7 +151,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 texture.generateMipmaps = false;
 
                 this.skinTextures.set(username, texture);
-                this.slimSkins.set(String(username).toLowerCase(), PlayerRenderer.isSlimSkinImage(image));
+                this.skinMeta.set(String(username).toLowerCase(), getSkinMeta(image));
                 this.pendingSkinLoads.delete(username);
 
                 this.group.buildMeta = undefined;
@@ -181,13 +165,13 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
 
                 this.pendingSkinLoads.delete(username);
-                this.slimSkins.delete(String(username).toLowerCase());
+                this.skinMeta.delete(String(username).toLowerCase());
                 this.skinTextures.set(username, this.defaultTexture);
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
             this.pendingSkinLoads.delete(username);
-            this.slimSkins.delete(String(username).toLowerCase());
+            this.skinMeta.delete(String(username).toLowerCase());
             this.skinTextures.set(username, this.defaultTexture);
             console.warn(`Failed to load skin for ${username}:`, error);
         }
@@ -199,7 +183,8 @@ export default class PlayerRenderer extends EntityRenderer {
         this.heldItemMesh = null;
         this.heldItemTextureName = null;
 
-        this.model.setSlim(this.getSlimSkinState(entity));
+        const skinMeta = this.getSkinMetaForEntity(entity);
+        this.model.setSkinLayout(skinMeta.modern, skinMeta.slim, skinMeta.scale);
 
         let isSelf = entity === this.worldRenderer.minecraft.player;
         let firstPerson = this.worldRenderer.minecraft.settings.thirdPersonView === 0;

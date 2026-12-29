@@ -6,6 +6,7 @@ import MathHelper from "../../../util/MathHelper.js";
 import * as AuthLib from "../../network/AuthLib.js";
 import { createCapeGeometry } from "../../render/CapeGeometry.js";
 import { attachArmor, clearArmor, getArmorSignature } from "../../render/model/ArmorModel.js";
+import { getSkinMeta } from "../../render/SkinLayout.js";
 
 export default class GuiPlayerPreview {
 
@@ -68,6 +69,9 @@ export default class GuiPlayerPreview {
             if (!texture) return;
             this.previewTexture = texture;
 
+            const meta = getSkinMeta(this.skinImage);
+            this.model.setSkinLayout(meta.modern, this.slim, meta.scale);
+
             this.tessellator = new Tessellator();
             this.tessellator.setColor(1, 1, 1);
             this.tessellator.bindTexture(texture);
@@ -75,6 +79,11 @@ export default class GuiPlayerPreview {
             this.modelGroup.traverse(child => {
                 if (child.isMesh) {
                     child.material = this.tessellator.unlitMaterial.clone();
+                    if (child.userData.overlay) {
+                        child.material.alphaTest = 0.5;
+                        child.material.transparent = false;
+                        child.material.depthWrite = true;
+                    }
                     this.playerMeshes.push(child);
                 }
             });
@@ -191,6 +200,13 @@ export default class GuiPlayerPreview {
 
     applySkinImage(image) {
         if (!this.modelReady || !image || image === this.skinImage) return;
+
+        const meta = getSkinMeta(image);
+        if (meta.modern !== this.model.modern || meta.scale !== this.model.skinScale) {
+            this.skinImage = image;
+            this.init(image);
+            return;
+        }
 
         let texture;
         try {

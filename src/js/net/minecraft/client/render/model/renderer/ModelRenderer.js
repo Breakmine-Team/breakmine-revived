@@ -26,6 +26,7 @@ export default class ModelRenderer {
         this.scaleZ = 1;
 
         this.cubes = [];
+        this.overlayCubes = [];
         this.children = [];
 
         this.bone = new THREE.Object3D();
@@ -65,21 +66,41 @@ export default class ModelRenderer {
     }
 
     addBox(offsetX, offsetY, offsetZ, width, height, depth, inflate = 0, mirror = false) {
+        this._addBoxTo(this.cubes, offsetX, offsetY, offsetZ, width, height, depth, inflate, mirror);
+        return this;
+    }
+
+    addOverlayBox(offsetX, offsetY, offsetZ, width, height, depth, inflate = 0, mirror = false) {
+        this._addBoxTo(this.overlayCubes, offsetX, offsetY, offsetZ, width, height, depth, inflate, mirror);
+        return this;
+    }
+
+    _addBoxTo(target, offsetX, offsetY, offsetZ, width, height, depth, inflate = 0, mirror = false) {
         let polygons = [];
 
-        let x = offsetX + width;
-        let y = offsetY + height;
-        let z = offsetZ + depth;
+        // The inflate value grows the box for overlay layers but the texture
+        // layout still uses the original box size.
+        const grow = Number(inflate) || 0;
+        const gx = offsetX - grow;
+        const gy = offsetY - grow;
+        const gz = offsetZ - grow;
+        const gw = width + grow * 2;
+        const gh = height + grow * 2;
+        const gd = depth + grow * 2;
 
-        let vertexBottom1 = new Vertex(offsetX, offsetY, offsetZ);
-        let vertexBottom2 = new Vertex(x, offsetY, offsetZ);
-        let vertexBottom3 = new Vertex(offsetX, offsetY, z);
-        let vertexBottom4 = new Vertex(x, offsetY, z);
+        let x = gx + gw;
+        let y = gy + gh;
+        let z = gz + gd;
+
+        let vertexBottom1 = new Vertex(gx, gy, gz);
+        let vertexBottom2 = new Vertex(x, gy, gz);
+        let vertexBottom3 = new Vertex(gx, gy, z);
+        let vertexBottom4 = new Vertex(x, gy, z);
 
         let vertexTop1 = new Vertex(x, y, z);
-        let vertexTop2 = new Vertex(offsetX, y, z);
-        let vertexTop3 = new Vertex(x, y, offsetZ);
-        let vertexTop4 = new Vertex(offsetX, y, offsetZ);
+        let vertexTop2 = new Vertex(gx, y, z);
+        let vertexTop3 = new Vertex(x, y, gz);
+        let vertexTop4 = new Vertex(gx, y, gz);
 
         const createPolygon = (vertices, minU, minV, maxU, maxV) => {
             const uStart = mirror ? maxU : minU;
@@ -145,9 +166,7 @@ export default class ModelRenderer {
         polygons[4].shading = 0.8; 
         polygons[5].shading = 0.8; 
 
-        this.cubes.push(polygons);
-
-        return this;
+        target.push(polygons);
     }
 
     addChild(model) {
@@ -200,6 +219,28 @@ export default class ModelRenderer {
         }
         tessellator.draw(this.bone);
 
+        if (this.overlayCubes.length > 0) {
+            tessellator.startDrawing();
+            for (let i = 0; i < this.overlayCubes.length; i++) {
+                let polygons = this.overlayCubes[i];
+
+                for (let face = 0; face < 6; face++) {
+                    let polygon = polygons[face];
+                    polygon.render(tessellator);
+                }
+            }
+            let overlayMesh = tessellator.draw(this.bone);
+            if (overlayMesh) {
+                overlayMesh.userData.overlay = true;
+                if (overlayMesh.material) {
+                    overlayMesh.material.alphaTest = 0.5;
+                    overlayMesh.material.transparent = false;
+                    overlayMesh.material.depthWrite = true;
+                    overlayMesh.material.needsUpdate = true;
+                }
+            }
+        }
+
         for (let i = 0; i < this.children.length; i++) {
             let child = this.children[i];
             child.rebuild(tessellator, this.bone);
@@ -236,6 +277,7 @@ export default class ModelRenderer {
         modelRenderer.textureOffsetX = this.textureOffsetX;
         modelRenderer.textureOffsetY = this.textureOffsetY;
         modelRenderer.cubes = this.cubes;
+        modelRenderer.overlayCubes = this.overlayCubes;
         modelRenderer.copyTransformOf(this);
 
         for (let i = 0; i < this.children.length; i++) {

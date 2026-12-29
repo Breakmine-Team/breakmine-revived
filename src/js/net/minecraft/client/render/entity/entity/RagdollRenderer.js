@@ -2,51 +2,98 @@ import EntityRenderer from "../EntityRenderer.js";
 import ModelRenderer from "../../model/renderer/ModelRenderer.js";
 import * as AuthLib from "../../../network/AuthLib.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
+import { getSkinMeta } from "../../SkinLayout.js";
 
 const MODEL_SCALE = 7.0 / 120.0;
+const HEAD_OVERLAY_INFLATE = 0.5;
+const LAYER_INFLATE = 0.25;
 
 const MODEL_ORIENTATION = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
 
 const PART_DEFINITIONS = [
     {
         name: "head",
-        create: () => new ModelRenderer("head", 64, 32)
-            .setTextureOffset(0, 0)
-            .addBox(-4.0, -8.0, -4.0, 8, 8, 8)
+        create: () => new ModelRenderer("head", 64, 32),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            part.setTextureOffset(0, 0).addBox(-4.0, -8.0, -4.0, 8, 8, 8);
+            if (meta.modern) {
+                part.setTextureOffset(32 * s, 0)
+                    .addOverlayBox(-4.0, -8.0, -4.0, 8, 8, 8, HEAD_OVERLAY_INFLATE);
+            }
+        }
     },
     {
         name: "body",
-        create: () => new ModelRenderer("body", 64, 32)
-            .setTextureOffset(16, 16)
-            .addBox(-4.0, 0.0, -2.0, 8, 12, 4)
+        create: () => new ModelRenderer("body", 64, 32),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            part.setTextureOffset(16 * s, 16 * s).addBox(-4.0, 0.0, -2.0, 8, 12, 4);
+            if (meta.modern) {
+                part.setTextureOffset(16 * s, 32 * s)
+                    .addOverlayBox(-4.0, 0.0, -2.0, 8, 12, 4, LAYER_INFLATE);
+            }
+        }
     },
     {
         name: "rightArm",
         create: () => new ModelRenderer("right_arm", 64, 32)
-            .setTextureOffset(40, 16)
-            .setRotationPoint(-5.0, 2.0, 0.0)
-            .addBox(-3.0, -2.0, -2.0, 4, 12, 4)
+            .setRotationPoint(-5.0, 2.0, 0.0),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            const armWidth = meta.slim ? 3 : 4;
+            const offsetX = -1.0 - armWidth / 2.0;
+            part.setTextureOffset(40 * s, 16 * s).addBox(offsetX, -2.0, -2.0, armWidth, 12, 4);
+            if (meta.modern) {
+                part.setTextureOffset(40 * s, 32 * s)
+                    .addOverlayBox(offsetX, -2.0, -2.0, armWidth, 12, 4, LAYER_INFLATE);
+            }
+        }
     },
     {
         name: "leftArm",
         create: () => new ModelRenderer("left_arm", 64, 32)
-            .setTextureOffset(40, 16)
-            .setRotationPoint(5.0, 2.0, 0.0)
-            .addBox(-1.0, -2.0, -2.0, 4, 12, 4, 0, true)
+            .setRotationPoint(5.0, 2.0, 0.0),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            const armWidth = meta.slim ? 3 : 4;
+            const offsetX = 1.0 - armWidth / 2.0;
+            if (meta.modern) {
+                part.setTextureOffset(32 * s, 48 * s).addBox(offsetX, -2.0, -2.0, armWidth, 12, 4);
+                part.setTextureOffset(48 * s, 48 * s)
+                    .addOverlayBox(offsetX, -2.0, -2.0, armWidth, 12, 4, LAYER_INFLATE);
+            } else {
+                part.setTextureOffset(40 * s, 16 * s).addBox(offsetX, -2.0, -2.0, armWidth, 12, 4, 0, true);
+            }
+        }
     },
     {
         name: "rightLeg",
         create: () => new ModelRenderer("right_leg", 64, 32)
-            .setTextureOffset(0, 16)
-            .setRotationPoint(-2.0, 12.0, 0.0)
-            .addBox(-2.0, 0.0, -2.0, 4, 12, 4)
+            .setRotationPoint(-2.0, 12.0, 0.0),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            part.setTextureOffset(0, 16 * s).addBox(-2.0, 0.0, -2.0, 4, 12, 4);
+            if (meta.modern) {
+                part.setTextureOffset(0, 32 * s)
+                    .addOverlayBox(-2.0, 0.0, -2.0, 4, 12, 4, LAYER_INFLATE);
+            }
+        }
     },
     {
         name: "leftLeg",
         create: () => new ModelRenderer("left_leg", 64, 32)
-            .setTextureOffset(0, 16)
-            .setRotationPoint(2.0, 12.0, 0.0)
-            .addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true)
+            .setRotationPoint(2.0, 12.0, 0.0),
+        configure: (part, meta) => {
+            const s = meta.scale;
+            if (meta.modern) {
+                part.setTextureOffset(16 * s, 48 * s).addBox(-2.0, 0.0, -2.0, 4, 12, 4);
+                part.setTextureOffset(0, 48 * s)
+                    .addOverlayBox(-2.0, 0.0, -2.0, 4, 12, 4, LAYER_INFLATE);
+            } else {
+                part.setTextureOffset(0, 16 * s).addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true);
+            }
+        }
     }
 ];
 
@@ -62,6 +109,7 @@ export default class RagdollRenderer extends EntityRenderer {
         this.texture.minFilter = THREE.NearestFilter;
 
         this.skinTextures = new Map();
+        this.skinMeta = new Map();
         this.pendingSkinLoads = new Map();
         this.lastEntity = null;
         this.boundTexture = null;
@@ -91,7 +139,7 @@ export default class RagdollRenderer extends EntityRenderer {
             this.group.add(container);
 
             this.containers[definition.name] = container;
-            this.parts[definition.name] = {model: model, renderer: definition.create()};
+            this.parts[definition.name] = {model: model, renderer: definition.create(), definition};
         }
     }
 
@@ -123,6 +171,7 @@ export default class RagdollRenderer extends EntityRenderer {
                 texture.generateMipmaps = false;
 
                 this.skinTextures.set(username, texture);
+                this.skinMeta.set(username, getSkinMeta(image));
                 this.pendingSkinLoads.delete(username);
 
                 this.tessellator.bindTexture(texture);
@@ -134,11 +183,13 @@ export default class RagdollRenderer extends EntityRenderer {
             };
             image.onerror = () => {
                 this.pendingSkinLoads.delete(username);
+                this.skinMeta.delete(username);
                 this.skinTextures.set(username, this.texture);
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
             this.pendingSkinLoads.delete(username);
+            this.skinMeta.delete(username);
             this.skinTextures.set(username, this.texture);
             console.warn(`Failed to load skin for corpse ${username}:`, error);
         }
@@ -167,9 +218,19 @@ export default class RagdollRenderer extends EntityRenderer {
         const brightness = meta.brightness;
         this.tessellator.setColor(brightness, brightness, brightness);
 
+        const username = entity && entity.displayName ? entity.displayName : null;
+        const skinMeta = (username && this.skinMeta.get(username)) || { modern: false, slim: false, scale: 1 };
+        const textureWidth = 64 * skinMeta.scale;
+        const textureHeight = (skinMeta.modern ? 64 : 32) * skinMeta.scale;
+
         for (const name of Object.keys(this.parts)) {
             const part = this.parts[name];
-            part.renderer.rebuild(this.tessellator, part.model);
+            const renderer = part.renderer;
+            renderer.setTextureSize(textureWidth, textureHeight);
+            renderer.cubes = [];
+            renderer.overlayCubes = [];
+            part.definition.configure?.(renderer, skinMeta);
+            renderer.rebuild(this.tessellator, part.model);
         }
 
         this.hurtActive = false;

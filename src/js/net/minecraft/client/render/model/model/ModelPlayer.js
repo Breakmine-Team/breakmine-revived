@@ -2,6 +2,9 @@ import ModelRenderer from "../renderer/ModelRenderer.js";
 import MathHelper from "../../../../util/MathHelper.js";
 import ModelBase from "../ModelBase.js";
 
+const HEAD_OVERLAY_INFLATE = 0.5;
+const LAYER_INFLATE = 0.25;
+
 export default class ModelPlayer extends ModelBase {
 
     static SEATED_LIFT = 0.55;
@@ -16,56 +19,130 @@ export default class ModelPlayer extends ModelBase {
         this.isBlocking = false;
         this.isSleeping = false;
 
-        let width = 64;
-        let height = 32;
+        this.width = 64;
+        this.height = 32;
 
         this.slim = null;
+        this.modern = null;
+        this.skinScale = 1;
 
-        this.head = new ModelRenderer("head", width, height)
+        this.head = new ModelRenderer("head", 64, 32);
+        this.body = new ModelRenderer("body", 64, 32);
+
+        this.leftArm = new ModelRenderer("left_arm", 64, 32)
+            .setRotationPoint(-5.0, 2.0, 0.0);
+
+        this.rightArm = new ModelRenderer("right_arm", 64, 32)
+            .setRotationPoint(-3.0, 2.0, -2.0);
+
+        this.rightLeg = new ModelRenderer("right_leg", 64, 32)
+            .setRotationPoint(-2.0, 12.0, 0.0);
+
+        this.leftLeg = new ModelRenderer("left_leg", 64, 32)
+            .setRotationPoint(2.0, 12.0, 0.0);
+
+        this.setSkinLayout(false, slim, 1);
+    }
+
+    // modern: true for the 64x64 layout (separate left/right limbs and skin
+    // layers), false for the legacy 64x32 layout. scale is the whole-number
+    // resolution multiplier for HD skins (128x64, 128x128, 256x256, ...).
+    setSkinLayout(modern = false, slim = false, scale = 1) {
+        modern = Boolean(modern);
+        slim = Boolean(slim);
+        scale = Math.max(1, Math.trunc(Number(scale)) || 1);
+
+        if (modern === this.modern && slim === this.slim && scale === this.skinScale) {
+            return this;
+        }
+
+        this.modern = modern;
+        this.slim = slim;
+        this.skinScale = scale;
+
+        const textureWidth = 64 * scale;
+        const textureHeight = (modern ? 64 : 32) * scale;
+        this.width = textureWidth;
+        this.height = textureHeight;
+
+        const armWidth = slim ? 3 : 4;
+        const parts = [this.head, this.body, this.leftArm, this.rightArm, this.leftLeg, this.rightLeg];
+        for (const part of parts) {
+            part.setTextureSize(textureWidth, textureHeight);
+            part.cubes = [];
+            part.overlayCubes = [];
+        }
+
+        // Legacy 64x32 layout.
+        this.head
             .setTextureOffset(0, 0)
             .addBox(-4.0, -8.0, -4.0, 8, 8, 8);
 
-        this.body = new ModelRenderer("body", width, height)
-            .setTextureOffset(16, 16)
+        this.body
+            .setTextureOffset(16 * scale, 16 * scale)
             .addBox(-4.0, 0.0, -2.0, 8, 12, 4);
 
-        this.leftArm = new ModelRenderer("left_arm", width, height)
-            .setRotationPoint(-5.0, 2.0, 0.0);
+        this.rightArm
+            .setTextureOffset(40 * scale, 16 * scale)
+            .addBox(1.0 - armWidth, -2.0, -2.0, armWidth, 12, 4);
 
-        this.rightArm = new ModelRenderer("right_arm", width, height)
-            .setRotationPoint(-3.0, 2.0, -2.0);
-
-        this.setSlim(slim);
-
-        this.rightLeg = new ModelRenderer("right_leg", width, height)
-            .setTextureOffset(0, 16)
-            .setRotationPoint(-2.0, 12.0, 0.0)
+        this.rightLeg
+            .setTextureOffset(0, 16 * scale)
             .addBox(-2.0, 0.0, -2.0, 4, 12, 4);
 
-        this.leftLeg = new ModelRenderer("left_leg", width, height)
-            .setTextureOffset(0, 16)
-            .setRotationPoint(2.0, 12.0, 0.0)
-            .addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true);
+        if (!modern) {
+            // Left limbs mirror the right limb on a shared texture region.
+            this.leftArm
+                .setTextureOffset(40 * scale, 16 * scale)
+                .addBox(-1.0, -2.0, -2.0, armWidth, 12, 4, 0, true);
+
+            this.leftLeg
+                .setTextureOffset(0, 16 * scale)
+                .addBox(-2.0, 0.0, -2.0, 4, 12, 4, 0, true);
+
+            return this;
+        }
+
+        // Modern 64x64 layout: left limbs have their own texture regions and
+        // every part has a second, slightly larger overlay layer for skin
+        // layers (hat, jacket, sleeves, pants).
+        this.leftArm
+            .setTextureOffset(32 * scale, 48 * scale)
+            .addBox(-1.0, -2.0, -2.0, armWidth, 12, 4);
+
+        this.leftLeg
+            .setTextureOffset(16 * scale, 48 * scale)
+            .addBox(-2.0, 0.0, -2.0, 4, 12, 4);
+
+        this.head
+            .setTextureOffset(32 * scale, 0)
+            .addOverlayBox(-4.0, -8.0, -4.0, 8, 8, 8, HEAD_OVERLAY_INFLATE);
+
+        this.body
+            .setTextureOffset(16 * scale, 32 * scale)
+            .addOverlayBox(-4.0, 0.0, -2.0, 8, 12, 4, LAYER_INFLATE);
+
+        this.rightArm
+            .setTextureOffset(40 * scale, 32 * scale)
+            .addOverlayBox(1.0 - armWidth, -2.0, -2.0, armWidth, 12, 4, LAYER_INFLATE);
+
+        this.leftArm
+            .setTextureOffset(48 * scale, 48 * scale)
+            .addOverlayBox(-1.0, -2.0, -2.0, armWidth, 12, 4, LAYER_INFLATE);
+
+        this.rightLeg
+            .setTextureOffset(0, 32 * scale)
+            .addOverlayBox(-2.0, 0.0, -2.0, 4, 12, 4, LAYER_INFLATE);
+
+        this.leftLeg
+            .setTextureOffset(0, 48 * scale)
+            .addOverlayBox(-2.0, 0.0, -2.0, 4, 12, 4, LAYER_INFLATE);
+
+        return this;
     }
 
     setSlim(slim) {
-        slim = Boolean(slim);
-        if (slim === this.slim) return this;
-        this.slim = slim;
-
-        const armWidth = slim ? 3 : 4;
-
-        this.leftArm.cubes = [];
-        this.leftArm
-            .setTextureOffset(40, 16)
-            .addBox(-1.0, -2.0, -2.0, armWidth, 12, 4, 0, true);
-
-        this.rightArm.cubes = [];
-        this.rightArm
-            .setTextureOffset(40, 16)
-            .addBox(1.0 - armWidth, -2.0, -2.0, armWidth, 12, 4);
-
-        return this;
+        return this.setSkinLayout(this.modern === true, slim, this.skinScale);
     }
 
     rebuild(tessellator, group) {
