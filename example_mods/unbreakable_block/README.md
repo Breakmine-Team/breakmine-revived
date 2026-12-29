@@ -2,7 +2,7 @@
 
 A small but complete example mod for [Patchwork](https://github.com/Breakmine-Team/patchwork-docs), the Breakmine mod loader.
 
-Requires Patchwork **v1.1.0** or later.
+Requires Patchwork **v1.2.0** (Breakmine **1.1.6p**) or later.
 
 ## What it demonstrates
 
@@ -36,4 +36,6 @@ Full documentation: https://github.com/Breakmine-Team/patchwork-docs
 - [Setting Up Your First Mod](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/Example%20Mod/setup.md)
 - [Packaging & Distribution](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/Example%20Mod/packaging.md)
 - [ModAPI Reference](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/API/mod_api.md)
+- [Entities](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/API/entity_api.md)
+- [GUIs](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/API/gui_api.md)
 - [Patching](https://github.com/Breakmine-Team/patchwork-docs/blob/main/docs/API/patching_api.md)

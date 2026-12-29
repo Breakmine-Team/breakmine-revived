@@ -32,7 +32,7 @@ export default class ModLoad {
 
         modLoader.registerOverlayText((ctx) => {
             if (!hudVisible) return;
-            const lines = 'Unbreakable Blocks v1.1.0\nPress H to hide';
+            const lines = 'Unbreakable Blocks v1.2.0\nPress H to hide';
             ctx.text(lines, 4, 4, {
                 color: 0xAAAAAA,
                 shadow: true,
