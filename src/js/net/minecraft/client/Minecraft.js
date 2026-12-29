@@ -1937,7 +1937,8 @@ export default class Minecraft {
         if (bindingAction !== null) {
             if (!this._lastBindingActionTimes) this._lastBindingActionTimes = {};
             const now = Date.now();
-            if (now - (this._lastBindingActionTimes[bindingAction] || 0) >= 200) {
+            const minInterval = this.player && this.player.creative ? 0 : 200;
+            if (now - (this._lastBindingActionTimes[bindingAction] || 0) >= minInterval) {
                 this._lastBindingActionTimes[bindingAction] = now;
                 this.onMouseClicked(bindingAction);
             }

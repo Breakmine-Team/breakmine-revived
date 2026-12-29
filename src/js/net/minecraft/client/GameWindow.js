@@ -24,6 +24,7 @@ export default class GameWindow {
         this.mouseButtons = [false, false, false];
 
         this.mouseDownInterval = null;
+        this.mouseDownIntervals = {};
         this.focusState = FocusStateType.EXITED;
         this.lastIngameSwitchTime = 0;
 
@@ -93,10 +94,15 @@ export default class GameWindow {
 
                 if (this.mouseDownInterval !== null) {
                     clearInterval(this.mouseDownInterval);
+                    this.mouseDownInterval = null;
+                }
+                if (this.mouseDownIntervals[event.button] != null) {
+                    clearInterval(this.mouseDownIntervals[event.button]);
+                    delete this.mouseDownIntervals[event.button];
                 }
                 if (this.minecraft.currentScreen === null) {
-                    this.mouseDownInterval = setInterval(_ => {
-                        if (this.minecraft.currentScreen === null) {
+                    this.mouseDownIntervals[event.button] = setInterval(_ => {
+                        if (this.minecraft.currentScreen === null && this.mouseButtons[event.button]) {
                             this.minecraft.onKeyPressed(token);
                         }
                     }, 250);
@@ -145,6 +151,11 @@ export default class GameWindow {
 
             if (this.mouseDownInterval !== null) {
                 clearInterval(this.mouseDownInterval);
+                this.mouseDownInterval = null;
+            }
+            if (this.mouseDownIntervals[event.button] != null) {
+                clearInterval(this.mouseDownIntervals[event.button]);
+                delete this.mouseDownIntervals[event.button];
             }
         });
         this.registerListener(document, 'pointerlockchange', event => {
