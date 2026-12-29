@@ -114,7 +114,8 @@ export function createSpriteItemMesh(texture) {
         context.drawImage(image, 0, 0);
         pixels = context.getImageData(0, 0, width, height).data;
     }
-    return new THREE.Mesh(createSpriteItemGeometry(pixels, width, height),
-        new THREE.MeshBasicMaterial({ map: texture, alphaTest: .1, transparent: false,
-            depthTest: true, depthWrite: true, side: THREE.FrontSide, vertexColors: true }));
+    const material = new THREE.MeshBasicMaterial({ map: texture, alphaTest: .1, transparent: false,
+        depthTest: true, depthWrite: true, side: THREE.FrontSide, vertexColors: true });
+    material.userData.ownsMap = true;
+    return new THREE.Mesh(createSpriteItemGeometry(pixels, width, height), material);
 }

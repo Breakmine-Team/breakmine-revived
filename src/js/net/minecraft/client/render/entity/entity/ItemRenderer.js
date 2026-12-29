@@ -22,7 +22,9 @@ export default class ItemRenderer extends EntityRenderer {
                 this.geometry.dispose();
             }
             if (this.mesh.material) {
-                this.mesh.material.map?.dispose?.();
+                if (this.mesh.material.userData?.ownsMap === true) {
+                    this.mesh.material.map?.dispose?.();
+                }
                 this.mesh.material.dispose?.();
             }
             this.geometry = null;
@@ -51,9 +53,12 @@ export default class ItemRenderer extends EntityRenderer {
             if (typeof block.isItem === 'function' && block.isItem()
                 && typeof this.blockRenderer.createGeneratedItemMesh === 'function') {
                 this.mesh = this.blockRenderer.createGeneratedItemMesh(block, brightness);
-                if (this.mesh && this.mesh.material?.color) {
-                    const light = Math.max(0, Math.min(1, Number(brightness) || 0));
-                    this.mesh.material.color.setScalar(light);
+                if (this.mesh) {
+                    this.group.add(this.mesh);
+                    if (this.mesh.material?.color) {
+                        const light = Math.max(0, Math.min(1, Number(brightness) || 0));
+                        this.mesh.material.color.setScalar(light);
+                    }
                 }
             }
             if (!this.mesh) {
