@@ -126,6 +126,7 @@ import BlockPurplestoneDust from "./type/BlockPurplestoneDust.js";
 import BlockPressurePlate from "./type/BlockPressurePlate.js";
 import BlockDataWire from "./type/BlockDataWire.js";
 import BlockCircuitBoard from "./type/BlockCircuitBoard.js";
+import BlockInputPeripheral from "./type/BlockInputPeripheral.js";
 import BlockBluestoneDataConverter from "./type/BlockBluestoneDataConverter.js";
 import BlockPixel from "./type/BlockPixel.js";
 import BlockBluestoneLamp from "./type/BlockBluestoneLamp.js";
@@ -626,6 +627,7 @@ export class BlockRegistry {
         BlockRegistry.RADIO = new BlockRadio(530, 0);
         BlockRegistry.TV = new BlockTv(638, 0);
         BlockRegistry.SPEAKER = new BlockSpeaker(551, 0);
+        BlockRegistry.INPUT_PERIPHERAL = new BlockInputPeripheral(639, 0);
         BlockRegistry.ITEM_PORTABLE_RADIO = new ItemPortableRadio(531, "portable_radio", "Portable Radio");
 
         BlockRegistry.CLAY = new BlockClay(138, 0, "clay", "Clay");

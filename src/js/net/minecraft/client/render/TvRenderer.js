@@ -2,6 +2,7 @@ import * as THREE from "../../../../../../libraries/three.module.js";
 import Hls from "../../../../../../libraries/hls.mjs";
 import { BlockRegistry } from "../world/block/BlockRegistry.js";
 import BlockTv from "../world/block/type/BlockTv.js";
+import { collectReachableDevices, readBlockState } from "../world/SignalNetwork.js";
 
 // The screen is a canvas texture drawn on the front of the TV block(s). The
 // canvas resolution changes with the player's distance: close TVs get a sharp
@@ -88,6 +89,114 @@ function parseColor(value) {
         return value;
     }
     return "#ffffff";
+}
+
+function colorToRGBA(value) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        const n = Math.max(0, Math.floor(value));
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+    }
+    if (typeof value === "string") {
+        const text = value.trim();
+        let match = /^#([0-9a-f]{3})$/i.exec(text);
+        if (match) {
+            const h = match[1];
+            return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16), 255];
+        }
+        match = /^#([0-9a-f]{6})$/i.exec(text);
+        if (match) {
+            const h = match[1];
+            return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 255];
+        }
+        match = /^rgba?\(([^)]+)\)$/i.exec(text);
+        if (match) {
+            const parts = match[1].split(",").map((part) => Number(part.trim()));
+            if (parts.length >= 3 && parts.every((part) => Number.isFinite(part))) {
+                const alpha = parts.length >= 4 ? Math.max(0, Math.min(1, parts[3])) : 1;
+                return [
+                    Math.max(0, Math.min(255, Math.round(parts[0]))),
+                    Math.max(0, Math.min(255, Math.round(parts[1]))),
+                    Math.max(0, Math.min(255, Math.round(parts[2]))),
+                    Math.round(alpha * 255)
+                ];
+            }
+        }
+    }
+    return [255, 255, 255, 255];
+}
+
+function readBufferData(data) {
+    if (Array.isArray(data) || ArrayBuffer.isView(data)) {
+        return { pixels: data, width: 0, height: 0, x: 0, y: 0 };
+    }
+    if (data && typeof data === "object") {
+        const pixels = data.pixels ?? data.data ?? data.buffer;
+        if (Array.isArray(pixels) || ArrayBuffer.isView(pixels)) {
+            return {
+                pixels,
+                width: Number(data.width) || 0,
+                height: Number(data.height) || 0,
+                x: Number(data.x) || 0,
+                y: Number(data.y) || 0
+            };
+        }
+    }
+    return null;
+}
+
+function readVec3(value, fallback) {
+    if (Array.isArray(value) && value.length >= 3) {
+        const out = [Number(value[0]), Number(value[1]), Number(value[2])];
+        if (out.every((part) => Number.isFinite(part))) return out;
+    } else if (value && typeof value === "object") {
+        const out = [Number(value.x), Number(value.y), Number(value.z)];
+        if (out.every((part) => Number.isFinite(part))) return out;
+    }
+    return fallback.slice();
+}
+
+function readVertices(value) {
+    if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return null;
+    const out = [];
+    if (value.length > 0 && (Array.isArray(value[0]) || ArrayBuffer.isView(value[0]))) {
+        for (const point of value) {
+            if (!point || point.length < 3) continue;
+            out.push(Number(point[0]) || 0, Number(point[1]) || 0, Number(point[2]) || 0);
+        }
+    } else {
+        for (let i = 0; i + 2 < value.length; i += 3) {
+            const x = Number(value[i]);
+            const y = Number(value[i + 1]);
+            const z = Number(value[i + 2]);
+            if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+                out.push(x, y, z);
+            }
+        }
+    }
+    return out.length >= 9 ? out : null;
+}
+
+function readIndices(value) {
+    if (!Array.isArray(value) && !ArrayBuffer.isView(value)) return null;
+    const out = [];
+    for (const item of value) {
+        const index = Number(item);
+        if (Number.isInteger(index) && index >= 0) out.push(index);
+    }
+    return out.length >= 3 ? out : null;
+}
+
+function defaultGlState() {
+    return {
+        clear: "#101018",
+        fov: 60,
+        camera: [0, 2, 5],
+        target: [0, 0, 0],
+        up: [0, 1, 0],
+        ambient: "#404040",
+        light: { position: [3, 5, 4], color: "#ffffff", intensity: 0.9 },
+        objects: []
+    };
 }
 
 export default class TvRenderer {
@@ -268,11 +377,13 @@ export default class TvRenderer {
         tiles.sort((a, b) => (a.y - b.y) || (a.x - b.x) || (a.z - b.z));
 
         let url = "";
+        let speakerId = "";
         for (const tile of tiles) {
-            const tileUrl = BlockTv.getUrl(world, tile.x, tile.y, tile.z);
-            if (tileUrl) {
-                url = tileUrl;
-                break;
+            if (!url) {
+                url = BlockTv.getUrl(world, tile.x, tile.y, tile.z);
+            }
+            if (!speakerId) {
+                speakerId = BlockTv.getSpeakerId(world, tile.x, tile.y, tile.z);
             }
         }
 
@@ -288,7 +399,8 @@ export default class TvRenderer {
             minY,
             maxY,
             fixed,
-            url
+            url,
+            speakerId
         };
     }
 
@@ -337,6 +449,8 @@ export default class TvRenderer {
             root,
             meshes: [],
             url: "",
+            speakerId: "",
+            speakerPositions: [],
             stream: null,
             showingVideo: false,
             nearestDistance: Infinity,
@@ -344,7 +458,11 @@ export default class TvRenderer {
             programCanvas: null,
             programCtx: null,
             programCols: 0,
-            programRows: 0
+            programRows: 0,
+            bufferCanvas: null,
+            bufferCtx: null,
+            glActive: false,
+            glState: null
         };
 
         this.applyGroupLayout(group);
@@ -364,6 +482,10 @@ export default class TvRenderer {
         group.minY = spec.minY;
         group.maxY = spec.maxY;
         group.fixed = spec.fixed;
+        if (group.speakerId !== spec.speakerId) {
+            group.speakerId = spec.speakerId;
+            group.speakerPositions = [];
+        }
         this.applyGroupLayout(group);
     }
 
@@ -385,6 +507,9 @@ export default class TvRenderer {
             group.programCtx = null;
             if (wasActive) {
                 this.ensureProgramCanvas(group);
+                if (group.glActive && group.glState) {
+                    this.renderGroupGl(group);
+                }
                 this.paintProgramCanvas(group);
             }
         }
@@ -461,7 +586,7 @@ export default class TvRenderer {
         mesh.scale.set(1, 1, 1);
     }
 
-    refreshGroups(world) {
+    refreshGroups(world, checkSpeaker = false) {
         const specs = [];
         const assigned = new Set();
 
@@ -502,6 +627,13 @@ export default class TvRenderer {
 
             if (group.url !== spec.url) {
                 this.startStream(group, spec.url);
+            }
+            if (group.speakerId !== spec.speakerId) {
+                group.speakerId = spec.speakerId;
+                group.speakerPositions = [];
+            }
+            if (checkSpeaker) {
+                this.refreshGroupSpeakers(world, group);
             }
         }
 
@@ -569,12 +701,16 @@ export default class TvRenderer {
         const type = message.type;
         if (type === "tv:video" || type === "tv:off") {
             group.programActive = false;
+            group.glActive = false;
             if (!group.stream) {
                 this.drawNoSignal(group);
             }
             return true;
         }
         if (!type.startsWith("tv:")) return false;
+        if (!type.startsWith("tv:gl:")) {
+            group.glActive = false;
+        }
 
         const data = message.data && typeof message.data === "object" ? message.data : {};
         const canvas = this.ensureProgramCanvas(group);
@@ -586,10 +722,25 @@ export default class TvRenderer {
         const gridY = Number(data.y) || 0;
 
         switch (type) {
+            case "tv:gl:begin":
+            case "tv:gl:box":
+            case "tv:gl:mesh":
+            case "tv:gl:end": {
+                if (!this.handleGlMessage(group, type, data)) return false;
+                group.glActive = true;
+                group.programActive = true;
+                this.renderGroupGl(group);
+                this.paintProgramCanvas(group);
+                return true;
+            }
             case "tv:clear":
             case "tv:fill": {
-                ctx.fillStyle = color;
+                ctx.fillStyle = type === "tv:clear" && data.color === undefined ? "#000000" : color;
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
+                break;
+            }
+            case "tv:buffer": {
+                if (!this.drawPixelBuffer(group, data)) return false;
                 break;
             }
             case "tv:pixel": {
@@ -633,6 +784,237 @@ export default class TvRenderer {
         return true;
     }
 
+    // Draw many pixels in one message. Accepts a flat row-major color array
+    // (default width 64) or { pixels, width, height, x, y }. Pixels can be
+    // numbers (0xRRGGBB) or CSS color strings. Also accepts [x, y, color] lists.
+    drawPixelBuffer(group, data) {
+        const parsed = readBufferData(data);
+        if (!parsed || !group.programCanvas) return false;
+        const pixels = parsed.pixels;
+        const ctx = group.programCtx;
+        const canvas = group.programCanvas;
+        const cellW = canvas.width / PROGRAM_GRID;
+        const cellH = canvas.height / PROGRAM_GRID;
+
+        if (pixels.length > 0 && (Array.isArray(pixels[0]) || ArrayBuffer.isView(pixels[0]))) {
+            for (const entry of pixels) {
+                if (!entry || entry.length < 3) continue;
+                const x = Number(entry[0]) || 0;
+                const y = Number(entry[1]) || 0;
+                const rgba = colorToRGBA(entry[2]);
+                ctx.fillStyle = `rgba(${rgba[0]},${rgba[1]},${rgba[2]},${rgba[3] / 255})`;
+                ctx.fillRect(Math.floor(x * cellW), Math.floor(y * cellH), Math.max(1, Math.ceil(cellW)), Math.max(1, Math.ceil(cellH)));
+            }
+            return true;
+        }
+
+        const width = Math.max(1, Math.floor(parsed.width || 64));
+        const height = Math.max(1, Math.floor(parsed.height || Math.ceil(pixels.length / width)));
+        if (!group.bufferCanvas) {
+            group.bufferCanvas = document.createElement("canvas");
+            group.bufferCtx = group.bufferCanvas.getContext("2d");
+        }
+        const off = group.bufferCanvas;
+        if (off.width !== width || off.height !== height) {
+            off.width = width;
+            off.height = height;
+        }
+        const octx = group.bufferCtx;
+        const image = octx.createImageData(width, height);
+        const bytes = image.data;
+        const count = Math.min(pixels.length, width * height);
+        for (let i = 0; i < count; i++) {
+            const rgba = colorToRGBA(pixels[i]);
+            const offset = i * 4;
+            bytes[offset] = rgba[0];
+            bytes[offset + 1] = rgba[1];
+            bytes[offset + 2] = rgba[2];
+            bytes[offset + 3] = rgba[3];
+        }
+        octx.putImageData(image, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, parsed.x * cellW, parsed.y * cellH, width * cellW, height * cellH);
+        return true;
+    }
+
+    // WebGL 3D scenes for the TV. Commands are sent as tv:gl:* messages.
+    handleGlMessage(group, type, data) {
+        if (type === "tv:gl:begin") {
+            const fov = Number(data.fov);
+            const lightData = data.light && typeof data.light === "object" ? data.light : {};
+            const lightPosition = readVec3(
+                data.lightPosition !== undefined
+                    ? data.lightPosition
+                    : (data.light !== undefined ? data.light : lightData.position),
+                [3, 5, 4]
+            );
+            group.glState = {
+                clear: parseColor(data.clear !== undefined ? data.clear : 0x101018),
+                fov: Number.isFinite(fov) ? Math.max(10, Math.min(120, fov)) : 60,
+                camera: readVec3(data.camera, [0, 2, 5]),
+                target: readVec3(data.target, [0, 0, 0]),
+                up: readVec3(data.up, [0, 1, 0]),
+                ambient: parseColor(data.ambient !== undefined ? data.ambient : 0x404040),
+                light: {
+                    position: lightPosition,
+                    color: parseColor(lightData.color !== undefined ? lightData.color : (data.lightColor !== undefined ? data.lightColor : 0xffffff)),
+                    intensity: Number.isFinite(Number(data.lightIntensity ?? lightData.intensity))
+                        ? Number(data.lightIntensity ?? lightData.intensity)
+                        : 0.9
+                },
+                objects: []
+            };
+            return true;
+        }
+
+        if (!group.glState) {
+            group.glState = defaultGlState();
+        }
+
+        if (type === "tv:gl:end") {
+            return true;
+        }
+
+        if (type === "tv:gl:box") {
+            group.glState.objects.push({
+                kind: "box",
+                x: Number(data.x) || 0,
+                y: Number(data.y) || 0,
+                z: Number(data.z) || 0,
+                w: Math.max(0.001, Number(data.w ?? data.width) || 1),
+                h: Math.max(0.001, Number(data.h ?? data.height) || 1),
+                d: Math.max(0.001, Number(data.d ?? data.depth) || 1),
+                rx: Number(data.rx) || 0,
+                ry: Number(data.ry) || 0,
+                rz: Number(data.rz) || 0,
+                color: parseColor(data.color !== undefined ? data.color : 0xffffff),
+                unlit: !!data.unlit
+            });
+            return true;
+        }
+
+        if (type === "tv:gl:mesh") {
+            const vertices = readVertices(data.vertices);
+            if (!vertices) return false;
+            const scaleValue = data.scale;
+            let scale = [1, 1, 1];
+            if (typeof scaleValue === "number" && Number.isFinite(scaleValue)) {
+                scale = [scaleValue, scaleValue, scaleValue];
+            } else if (scaleValue !== undefined) {
+                scale = readVec3(scaleValue, [1, 1, 1]);
+            }
+            const position = data.position !== undefined
+                ? readVec3(data.position, [0, 0, 0])
+                : [Number(data.x) || 0, Number(data.y) || 0, Number(data.z) || 0];
+            const rotation = data.rotation !== undefined
+                ? readVec3(data.rotation, [0, 0, 0])
+                : [Number(data.rx) || 0, Number(data.ry) || 0, Number(data.rz) || 0];
+            group.glState.objects.push({
+                kind: "mesh",
+                vertices,
+                indices: readIndices(data.indices),
+                position,
+                rotation,
+                scale,
+                color: parseColor(data.color !== undefined ? data.color : 0xffffff),
+                unlit: !!data.unlit
+            });
+            return true;
+        }
+
+        return false;
+    }
+
+    ensureGlRenderer() {
+        if (this.glRenderer) return this.glRenderer;
+        if (typeof document === "undefined") return null;
+        try {
+            const canvas = document.createElement("canvas");
+            canvas.width = 256;
+            canvas.height = 256;
+            const renderer = new THREE.WebGLRenderer({
+                canvas,
+                antialias: true,
+                alpha: true,
+                preserveDrawingBuffer: true
+            });
+            renderer.setPixelRatio(1);
+            renderer.setClearColor(0x101018, 1);
+            this.glCanvas = canvas;
+            this.glRenderer = renderer;
+        } catch (err) {
+            console.warn("[TV] WebGL is not available:", err);
+            this.glRenderer = null;
+        }
+        return this.glRenderer;
+    }
+
+    renderGroupGl(group) {
+        const canvas = group.programCanvas;
+        const state = group.glState;
+        const renderer = this.ensureGlRenderer();
+        if (!canvas || !state || !renderer) return false;
+
+        const width = Math.max(8, canvas.width);
+        const height = Math.max(8, canvas.height);
+        if (this.glCanvas.width !== width || this.glCanvas.height !== height) {
+            renderer.setSize(width, height, false);
+        }
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(parseColor(state.clear));
+
+        const camera = new THREE.PerspectiveCamera(state.fov, width / height, 0.05, 1000);
+        camera.position.set(state.camera[0], state.camera[1], state.camera[2]);
+        camera.up.set(state.up[0], state.up[1], state.up[2]);
+        camera.lookAt(state.target[0], state.target[1], state.target[2]);
+
+        scene.add(new THREE.AmbientLight(new THREE.Color(state.ambient), 1));
+        const directional = new THREE.DirectionalLight(new THREE.Color(state.light.color), state.light.intensity);
+        directional.position.set(state.light.position[0], state.light.position[1], state.light.position[2]);
+        scene.add(directional);
+
+        const disposable = [];
+        for (const object of state.objects) {
+            let geometry;
+            if (object.kind === "box") {
+                geometry = new THREE.BoxGeometry(object.w, object.h, object.d);
+            } else {
+                geometry = new THREE.BufferGeometry();
+                geometry.setAttribute("position", new THREE.Float32BufferAttribute(object.vertices, 3));
+                if (object.indices) geometry.setIndex(object.indices);
+                geometry.computeVertexNormals();
+            }
+            const material = object.unlit
+                ? new THREE.MeshBasicMaterial({ color: new THREE.Color(object.color) })
+                : new THREE.MeshLambertMaterial({ color: new THREE.Color(object.color) });
+            const mesh = new THREE.Mesh(geometry, material);
+            if (object.kind === "box") {
+                mesh.position.set(object.x, object.y, object.z);
+                mesh.rotation.set(object.rx, object.ry, object.rz);
+            } else {
+                mesh.position.set(object.position[0], object.position[1], object.position[2]);
+                mesh.rotation.set(object.rotation[0], object.rotation[1], object.rotation[2]);
+                mesh.scale.set(object.scale[0], object.scale[1], object.scale[2]);
+            }
+            scene.add(mesh);
+            disposable.push(geometry, material);
+        }
+
+        renderer.render(scene, camera);
+
+        const ctx = group.programCtx;
+        if (ctx) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(this.glCanvas, 0, 0, width, height);
+        }
+        for (const item of disposable) {
+            try { item.dispose(); } catch (err) {
+            }
+        }
+        return true;
+    }
+
     resizeGroup(group, baseSize) {
         let width = Math.max(1, Math.round(baseSize * group.cols));
         let height = Math.max(1, Math.round(baseSize * group.rows));
@@ -646,7 +1028,14 @@ export default class TvRenderer {
         }
         group.canvas.width = width;
         group.canvas.height = height;
+        // three.js r141 allocates WebGL2 texture storage once with the first
+        // canvas size. Disposing the texture makes the renderer allocate it
+        // again at the new size, so video frames keep uploading for big TVs.
+        group.texture.dispose();
         if (group.programActive && group.programCanvas) {
+            if (group.glActive && group.glState) {
+                this.renderGroupGl(group);
+            }
             this.paintProgramCanvas(group);
         } else {
             this.drawNoSignal(group);
@@ -659,11 +1048,11 @@ export default class TvRenderer {
         const height = group.canvas.height;
         const shortSide = Math.min(width, height);
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = "#06080c";
+        ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, width, height);
 
-        ctx.fillStyle = "#2b3444";
-        ctx.font = `bold ${Math.max(8, Math.round(shortSide * 0.14))}px monospace`;
+        ctx.fillStyle = "#fff";
+        ctx.font = `bold ${Math.max(8, Math.round(shortSide * 0.14))}px sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("NO SIGNAL", width / 2, height / 2);
@@ -874,6 +1263,48 @@ export default class TvRenderer {
         }
     }
 
+    // Find speaker blocks with the group's speaker ID that connect to any TV
+    // tile through data wires.
+    refreshGroupSpeakers(world, group) {
+        if (!group.speakerId) {
+            group.speakerPositions = [];
+            return;
+        }
+        const seen = new Set();
+        const positions = [];
+        for (const tile of group.tiles) {
+            const devices = collectReachableDevices(world, tile);
+            for (const device of devices.values()) {
+                if (!device.block || !device.block.isSpeaker) continue;
+                const key = `${device.x},${device.y},${device.z}`;
+                if (seen.has(key)) continue;
+                const state = readBlockState(world, device.x, device.y, device.z);
+                if (state.id.trim() !== group.speakerId) continue;
+                seen.add(key);
+                positions.push({ x: device.x, y: device.y, z: device.z });
+            }
+        }
+        group.speakerPositions = positions;
+    }
+
+    groupAudioVolume(group, playerX, playerY, playerZ) {
+        if (group.speakerId) {
+            let loudest = 0;
+            for (const pos of group.speakerPositions || []) {
+                const dx = playerX - (pos.x + 0.5);
+                const dy = playerY - (pos.y + 0.5);
+                const dz = playerZ - (pos.z + 0.5);
+                const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                const falloff = distance >= AUDIO_RANGE ? 0 : 1 - distance / AUDIO_RANGE;
+                loudest = Math.max(loudest, falloff * falloff);
+            }
+            return loudest;
+        }
+        const nearest = group.nearestDistance;
+        const falloff = nearest >= AUDIO_RANGE ? 0 : 1 - nearest / AUDIO_RANGE;
+        return falloff * falloff;
+    }
+
     applyStreamAudio(stream) {
         const video = stream.video;
         if (!video) {
@@ -885,7 +1316,7 @@ export default class TvRenderer {
         if (volume <= 0) {
             // Player is out of hearing range: stop the sound and the playback.
             video.muted = true;
-            if (!video.paused) {
+            if (!video.paused && !stream.speakerConfigured) {
                 try {
                     video.pause();
                 } catch (e) {
@@ -995,6 +1426,7 @@ export default class TvRenderer {
         group.url = url;
         group.showingVideo = false;
         group.programActive = false;
+        group.glActive = false;
 
         if (!url) {
             this.drawNoSignal(group);
@@ -1057,7 +1489,7 @@ export default class TvRenderer {
         if (checkUrl) {
             this.lastUrlCheck = now;
             this.validateTiles(world);
-            this.refreshGroups(world);
+            this.refreshGroups(world, true);
         } else if (this.groupsDirty) {
             this.refreshGroups(world);
         }
@@ -1094,14 +1526,16 @@ export default class TvRenderer {
 
         if (playerX !== null) {
             for (const stream of this.streams.values()) {
-                let nearest = Infinity;
+                let loudest = 0;
+                let speakerConfigured = false;
                 for (const group of stream.groups) {
-                    if (group.nearestDistance < nearest) {
-                        nearest = group.nearestDistance;
+                    if (group.speakerId) {
+                        speakerConfigured = true;
                     }
+                    loudest = Math.max(loudest, this.groupAudioVolume(group, playerX, playerY, playerZ));
                 }
-                const falloff = nearest >= AUDIO_RANGE ? 0 : 1 - nearest / AUDIO_RANGE;
-                stream.targetVolume = falloff * falloff;
+                stream.targetVolume = loudest;
+                stream.speakerConfigured = speakerConfigured;
                 this.applyStreamAudio(stream);
             }
         }

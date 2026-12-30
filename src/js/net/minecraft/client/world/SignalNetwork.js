@@ -77,7 +77,8 @@ export function readBlockState(world, x, y, z) {
     return {
         text: entry && typeof entry.text === "string" ? entry.text : "",
         id: entry && typeof entry.id === "string" ? entry.id : "",
-        code: entry && typeof entry.code === "string" ? entry.code : ""
+        code: entry && typeof entry.code === "string" ? entry.code : "",
+        speaker: entry && typeof entry.speaker === "string" ? entry.speaker : ""
     };
 }
 
@@ -101,6 +102,7 @@ function networkStateOf(entry) {
     if (typeof entry.text === "string") state.text = entry.text;
     if (typeof entry.id === "string") state.id = entry.id;
     if (typeof entry.code === "string") state.code = entry.code;
+    if (typeof entry.speaker === "string") state.speaker = entry.speaker;
     return state;
 }
 
@@ -171,7 +173,7 @@ function deviceAddress(device, state) {
     return "";
 }
 
-function collectReachableDevices(world, origin) {
+export function collectReachableDevices(world, origin) {
     const devices = new Map();
     const visited = new Set();
     const queue = [];
@@ -266,11 +268,19 @@ function compileComputer(runtime, state, world) {
         } catch (e) {
         }
     };
-    const api = { id: address, x: runtime.x, y: runtime.y, z: runtime.z, send };
+    // Small helper for 3D WebGL scenes on a TV.
+    const tv3d = (target) => ({
+        begin: (data) => send(target, "tv:gl:begin", data || {}),
+        box: (data) => send(target, "tv:gl:box", data || {}),
+        mesh: (data) => send(target, "tv:gl:mesh", data || {}),
+        end: () => send(target, "tv:gl:end", {}),
+        off: () => send(target, "tv:off")
+    });
+    const api = { id: address, x: runtime.x, y: runtime.y, z: runtime.z, send, tv3d };
 
     try {
-        const runner = new Function("send", "onSignal", "onTick", "log", "api", `"use strict";\n${state.code || ""}`);
-        runner(send, onSignal, onTick, log, api);
+        const runner = new Function("send", "onSignal", "onTick", "log", "api", "tv3d", `"use strict";\n${state.code || ""}`);
+        runner(send, onSignal, onTick, log, api, tv3d);
     } catch (err) {
         runtime.error = err;
         console.warn("[JavaScript Computer] code error:", err);

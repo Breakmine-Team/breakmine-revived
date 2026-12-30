@@ -1,6 +1,10 @@
 import Block from "../Block.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import GuiSpeaker from "../../../gui/screens/GuiSpeaker.js";
+import { readBlockState, saveBlockState } from "../../SignalNetwork.js";
+
+const MAX_ID_LENGTH = 64;
 
 const BEEP_THROTTLE_MS = 250;
 const lastBeep = new Map();
@@ -35,11 +39,39 @@ export default class BlockSpeaker extends Block {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Speaker";
-        this.shiftDescription = "Beeps while powered";
+        this.shiftDescription = "Beeps while powered. Data wires connect to it and TVs can play audio through it";
         this.hardness = 0.8;
         this.sound = Block.sounds.stone;
         this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.isBluestoneConsumer = true;
+        this.isSpeaker = true;
+        this.isSignalDevice = true;
+    }
+
+    static getId(world, x, y, z) {
+        return readBlockState(world, x, y, z).id.trim().slice(0, MAX_ID_LENGTH);
+    }
+
+    static setId(world, x, y, z, id) {
+        if (!world) return;
+        const value = typeof id === "string" ? id.trim().slice(0, MAX_ID_LENGTH) : "";
+        saveBlockState(world, x, y, z, { id: value });
+    }
+
+    onSignal() {
+        // Speakers receive messages on the bus. Audio is routed by the TV.
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+        const minecraft = world ? world.minecraft : null;
+        if (minecraft && minecraft.player && typeof minecraft.displayScreen === "function") {
+            minecraft.displayScreen(new GuiSpeaker(minecraft.player, { x, y, z }));
+            return true;
+        }
+        return false;
     }
 
     getPowerLevel(world, x, y, z) {

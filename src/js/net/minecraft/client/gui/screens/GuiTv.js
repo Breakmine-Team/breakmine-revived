@@ -21,6 +21,7 @@ export default class GuiTv extends GuiScreen {
         const state = BlockTv.getState(world, x, y, z);
         const current = state.text || "";
         const currentId = state.id || "";
+        const currentSpeaker = state.speaker || "";
 
         const fieldWidth = Math.min(320, Math.max(120, this.width - 40));
         const fieldX = this.width / 2 - fieldWidth / 2;
@@ -32,14 +33,20 @@ export default class GuiTv extends GuiScreen {
         this.urlField.isFocused = true;
         this.buttonList.push(this.urlField);
 
-        this.idField = new GuiTextField(fieldX, this.height / 2 + 10, fieldWidth, 18);
+        this.idField = new GuiTextField(fieldX, this.height / 2 - 2, fieldWidth, 18);
         this.idField.minecraft = this.minecraft;
         this.idField.maxLength = 64;
         this.idField.setText(currentId);
         this.buttonList.push(this.idField);
 
+        this.speakerField = new GuiTextField(fieldX, this.height / 2 + 22, fieldWidth, 18);
+        this.speakerField.minecraft = this.minecraft;
+        this.speakerField.maxLength = 64;
+        this.speakerField.setText(currentSpeaker);
+        this.buttonList.push(this.speakerField);
+
         const buttonX = this.width / 2 - 100;
-        const buttonY = this.height / 2 + 42;
+        const buttonY = this.height / 2 + 52;
         this.buttonList.push(new GuiButton(this.minecraft, "Save", buttonX, buttonY, 200, 20, () => {
             this.saveTv();
         }));
@@ -59,15 +66,17 @@ export default class GuiTv extends GuiScreen {
         }
 
         const id = this.idField.getText().trim().slice(0, 64);
+        const speaker = this.speakerField.getText().trim().slice(0, 64);
         const { x, y, z } = this.blockPosition;
-        BlockTv.setData(this.player.world, x, y, z, url, id);
+        BlockTv.setData(this.player.world, x, y, z, url, id, speaker);
         this.minecraft.displayScreen(null);
     }
 
     clearUrl() {
         const id = this.idField.getText().trim().slice(0, 64);
+        const speaker = this.speakerField.getText().trim().slice(0, 64);
         const { x, y, z } = this.blockPosition;
-        BlockTv.setData(this.player.world, x, y, z, "", id);
+        BlockTv.setData(this.player.world, x, y, z, "", id, speaker);
         this.minecraft.displayScreen(null);
     }
 
@@ -75,13 +84,16 @@ export default class GuiTv extends GuiScreen {
         this.drawDefaultBackground(stack);
 
         const centerX = this.width / 2;
-        this.drawCenteredString(stack, "TV", centerX, this.height / 2 - 78);
-        this.drawCenteredString(stack, "Stream URL (m3u8) and device ID", centerX, this.height / 2 - 64);
-        this.drawString(stack, "URL", this.width / 2 - Math.min(320, Math.max(120, this.width - 40)) / 2, this.height / 2 - 38);
-        this.drawString(stack, "ID", this.width / 2 - Math.min(320, Math.max(120, this.width - 40)) / 2, this.height / 2 - 4);
+        const fieldX = this.width / 2 - Math.min(320, Math.max(120, this.width - 40)) / 2;
+
+        this.drawCenteredString(stack, "TV", centerX, this.height / 2 - 88);
+        this.drawCenteredString(stack, "Stream URL (m3u8), device ID and speaker ID", centerX, this.height / 2 - 74);
+        this.drawString(stack, "URL", fieldX, this.height / 2 - 38);
+        this.drawString(stack, "ID", fieldX, this.height / 2 - 16);
+        this.drawString(stack, "Speaker ID (data wire, optional)", fieldX, this.height / 2 + 8);
 
         if (this.message) {
-            this.drawCenteredString(stack, this.message, centerX, this.height / 2 + 114);
+            this.drawCenteredString(stack, this.message, centerX, this.height / 2 + 128);
         }
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);

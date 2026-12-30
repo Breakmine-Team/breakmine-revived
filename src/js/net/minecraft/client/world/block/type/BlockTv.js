@@ -47,6 +47,10 @@ export default class BlockTv extends Block {
         return readBlockState(world, x, y, z).id.trim().slice(0, MAX_ID_LENGTH);
     }
 
+    static getSpeakerId(world, x, y, z) {
+        return readBlockState(world, x, y, z).speaker.trim().slice(0, MAX_ID_LENGTH);
+    }
+
     // Tiles next to each other with the same facing make one big screen.
     static connectedTiles(world, x, y, z) {
         const startBlock = Block.getById(world.getBlockAt(x, y, z));
@@ -84,25 +88,26 @@ export default class BlockTv extends Block {
         return result;
     }
 
-    // Write the URL and ID to every tile in the connected TV group.
-    static setData(world, x, y, z, url, id) {
+    // Write the URL, ID and speaker ID to every tile in the connected TV group.
+    static setData(world, x, y, z, url, id, speaker) {
         if (!world) {
             return;
         }
         const tiles = BlockTv.connectedTiles(world, x, y, z);
         const value = typeof url === "string" ? url.trim().slice(0, MAX_URL_LENGTH) : "";
         const idValue = typeof id === "string" ? id.trim().slice(0, MAX_ID_LENGTH) : "";
-        saveBlockStates(world, tiles, { text: value, id: idValue });
+        const speakerValue = typeof speaker === "string" ? speaker.trim().slice(0, MAX_ID_LENGTH) : "";
+        saveBlockStates(world, tiles, { text: value, id: idValue, speaker: speakerValue });
     }
 
     static setUrl(world, x, y, z, url) {
         const state = readBlockState(world, x, y, z);
-        BlockTv.setData(world, x, y, z, url, state.id);
+        BlockTv.setData(world, x, y, z, url, state.id, state.speaker);
     }
 
     static setId(world, x, y, z, id) {
         const state = readBlockState(world, x, y, z);
-        BlockTv.setData(world, x, y, z, state.text, id);
+        BlockTv.setData(world, x, y, z, state.text, id, state.speaker);
     }
 
     // When a new TV joins a group, copy the group data (URL and ID) to it.
@@ -114,7 +119,7 @@ export default class BlockTv extends Block {
         let source = null;
         for (const tile of tiles) {
             const state = readBlockState(world, tile.x, tile.y, tile.z);
-            if (state.text || state.id) {
+            if (state.text || state.id || state.speaker) {
                 source = state;
                 break;
             }
@@ -124,13 +129,13 @@ export default class BlockTv extends Block {
         let needsCopy = false;
         for (const tile of tiles) {
             const state = readBlockState(world, tile.x, tile.y, tile.z);
-            if (state.text !== source.text || state.id !== source.id) {
+            if (state.text !== source.text || state.id !== source.id || state.speaker !== source.speaker) {
                 needsCopy = true;
                 break;
             }
         }
         if (needsCopy) {
-            saveBlockStates(world, tiles, { text: source.text, id: source.id });
+            saveBlockStates(world, tiles, { text: source.text, id: source.id, speaker: source.speaker });
         }
     }
 

@@ -1028,6 +1028,7 @@ export function onConnection(ws, req) {
                     if (typeof payload.state.text === 'string') state.text = payload.state.text.slice(0, 4000);
                     if (typeof payload.state.id === 'string') state.id = payload.state.id.slice(0, 64);
                     if (typeof payload.state.code === 'string') state.code = payload.state.code.slice(0, 100000);
+                    if (typeof payload.state.speaker === 'string') state.speaker = payload.state.speaker.slice(0, 64);
                     setBlockInventory(blockKey, state);
                     saveWorld();
                     const message = JSON.stringify({ type: 'signal:state', key: blockKey, state });
