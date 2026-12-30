@@ -66,6 +66,34 @@ function inlineMysteryClipPlugin() {
 }
 
 /**
+ * The title-screen panorama video is fetched from src/resources/safe.mp4 in the
+ * normal build, but a single-file page ships on its own with no resources
+ * folder. Embed the clip as base64 and let GuiMainMenu read it from
+ * window.__panoramaVideo when it exists.
+ */
+function inlinePanoramaVideoPlugin() {
+    return {
+        name: "inline-panorama-video",
+        transformIndexHtml(html) {
+            const videoPath = path.resolve(__dirname, "src/resources/safe.mp4");
+            if (!fs.existsSync(videoPath)) return html;
+
+            const base64 = fs.readFileSync(videoPath).toString("base64");
+            return {
+                html,
+                tags: [
+                    {
+                        tag: "script",
+                        injectTo: "head-prepend",
+                        children: `window.__panoramaVideo = "${base64}";`,
+                    },
+                ],
+            };
+        },
+    };
+}
+
+/**
  * A single-file page is opened from disk or served on its own, so the icon
  * links that point at src/resources (or at breakmine.com) have nothing to load.
  * Embed the .ico as a data URI instead, and rewrite every <link rel="icon"> /
@@ -383,6 +411,7 @@ export default defineConfig({
         }),
         inlineFaviconPlugin(),
         inlineMysteryClipPlugin(),
+        inlinePanoramaVideoPlugin(),
         inlineWorkerPlugin({ shrinkImages: shrinkImagesInText }),
         shrinkInlinedImagesPlugin(),
     ],

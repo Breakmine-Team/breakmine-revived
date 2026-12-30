@@ -15,6 +15,7 @@ import FirstPersonItemRenderer from "./FirstPersonItemRenderer.js";
 import TranslucentMeshBatcher from "./TranslucentMeshBatcher.js";
 import GuiFunctions from "../gui/screens/GuiFunctions.js";
 import SignTextRenderer from "./SignTextRenderer.js";
+import TvRenderer from "./TvRenderer.js";
 import WeatherRenderer from "./WeatherRenderer.js";
 import BlockAnimationRenderer from "./BlockAnimationRenderer.js";
 import RopeRenderer from "./RopeRenderer.js";
@@ -275,6 +276,7 @@ export default class WorldRenderer {
         this.entityRenderManager = new EntityRenderManager(this);
 
         this.signTextRenderer = new SignTextRenderer(this);
+        this.tvRenderer = new TvRenderer(this);
 
         this.weatherRenderer = new WeatherRenderer(minecraft);
         this.scene.add(this.weatherRenderer.mesh);
@@ -515,6 +517,9 @@ export default class WorldRenderer {
         this.renderChunks(cameraChunkX, cameraChunkZ);
         if (this.signTextRenderer && this.minecraft.world) {
             this.signTextRenderer.updateChunkVisibility(this.minecraft.world);
+        }
+        if (this.tvRenderer) {
+            this.tvRenderer.update();
         }
         this.updateOffGridVisibility();
         this.ropeRenderer.update(this.minecraft.world);
@@ -2700,6 +2705,9 @@ export default class WorldRenderer {
     reset() {
         if (this.signTextRenderer) {
             this.signTextRenderer.clear();
+        }
+        if (this.tvRenderer) {
+            this.tvRenderer.clear();
         }
 
         if (this.minecraft.world !== null) {

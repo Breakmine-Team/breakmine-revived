@@ -4,6 +4,7 @@ import ProtocolState from "./ProtocolState.js";
 import {require} from "./util/Require.js";
 import MissingPackets from "../../util/MissingPackets.js";
 import InventoryBasic from "../inventory/inventory/InventoryBasic.js";
+import { applyBlockState } from "../world/SignalNetwork.js";
 import IsomorphicWebSocket from "../../util/IsomorphicWebSocket.js";
 import CreeperEntity from "../entity/CreeperEntity.js";
 import PigEntity from "../entity/PigEntity.js";
@@ -379,6 +380,8 @@ export default class NetworkManager {
                     inventory.applyNetworkState(entry.state || entry.inventory);
                     world.blockInventories.set(entry.key, inventory);
                 }
+            } else if (payload.type === 'signal:state' && this.minecraft?.world) {
+                applyBlockState(this.minecraft.world, payload.key, payload.state);
             } else if (payload.type === 'blockInventory' && this.minecraft?.world) {
                 const world = this.minecraft.world;
                 if (!world.blockInventories) {

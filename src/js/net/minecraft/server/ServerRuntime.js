@@ -1021,6 +1021,22 @@ export function onConnection(ws, req) {
                     savePlayerData(player);
                     protocol.broadcast(sendPlayerListEntry([player], 1), getPlayers());
                 }
+            } else if (payload && payload.type === 'signal:state') {
+                const blockKey = typeof payload.key === 'string' ? payload.key : null;
+                if (blockKey && blockKey.length <= 64 && payload.state && typeof payload.state === 'object') {
+                    const state = {};
+                    if (typeof payload.state.text === 'string') state.text = payload.state.text.slice(0, 4000);
+                    if (typeof payload.state.id === 'string') state.id = payload.state.id.slice(0, 64);
+                    if (typeof payload.state.code === 'string') state.code = payload.state.code.slice(0, 100000);
+                    setBlockInventory(blockKey, state);
+                    saveWorld();
+                    const message = JSON.stringify({ type: 'signal:state', key: blockKey, state });
+                    for (const peer of getPlayers().values()) {
+                        if (peer.ws && peer.ws.readyState === 1) {
+                            peer.ws.send(message);
+                        }
+                    }
+                }
             } else if (payload && payload.type === 'blockInventory') {
                 const blockKey = payload.key || `chest:${payload.position?.x}:${payload.position?.y}:${payload.position?.z}`;
                 if (blockKey && payload.inventory) {

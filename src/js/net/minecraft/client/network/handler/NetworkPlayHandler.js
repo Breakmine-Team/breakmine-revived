@@ -544,7 +544,16 @@ export default class NetworkPlayHandler extends PacketHandler {
 
         if (world && world.blockInventories) {
             const key = `${position.getX()},${position.getY()},${position.getZ()}`;
-            world.blockInventories.set(key, { text: text });
+            let entry = world.blockInventories.get(key);
+            if (!entry || typeof entry !== 'object') {
+                entry = {
+                    toNetworkState() {
+                        return { size: 0, items: [] };
+                    }
+                };
+            }
+            entry.text = text;
+            world.blockInventories.set(key, entry);
 
             const renderer = this.minecraft.worldRenderer?.signTextRenderer;
             if (renderer) {

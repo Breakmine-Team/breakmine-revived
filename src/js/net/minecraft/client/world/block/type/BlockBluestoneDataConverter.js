@@ -1,6 +1,8 @@
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import GuiConverter from "../../../gui/screens/GuiConverter.js";
+import { readBlockState } from "../../SignalNetwork.js";
 import Block from "../Block.js";
 
 const MAX_POWER = 15;
@@ -8,17 +10,25 @@ const TICK_DELAY = 1;
 
 const PLATE_HEIGHT = 0.1875;
 
+// Signal levels set by messages addressed to this converter's ID.
+const signalLevels = new Map();
+
+function positionKey(x, y, z) {
+    return `${x},${y},${z}`;
+}
+
 export default class BlockBluestoneDataConverter extends Block {
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Bluestone-Data Converter";
-        this.shiftDescription = "Data in, bluestone out";
+        this.shiftDescription = "Right-click to set the bus ID";
         this.hardness = 0.3;
         this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.noFaceCull = true;
 
         this.isBluestoneDataConverter = true;
+        this.isSignalDevice = true;
     }
 
     getAmbientOcclusion() { return false; }
@@ -133,13 +143,41 @@ export default class BlockBluestoneDataConverter extends Block {
     updateState(world, x, y, z) {
         if (world.getBlockAt(x, y, z) !== this.id) return;
 
-        const shouldPower = this.hasData(world, x, y, z);
+        const state = readBlockState(world, x, y, z);
+        // A converter with an ID is controlled by bus messages. Without an ID
+        // it keeps the old behavior: powered when a data wire is connected.
+        const signalLevel = signalLevels.get(positionKey(x, y, z)) || 0;
+        const shouldPower = signalLevel > 0 || (!state.id && this.hasData(world, x, y, z));
         const currentData = world.getBlockDataAt(x, y, z);
         const currentPowerState = (currentData & 1) === 1;
 
         if (shouldPower !== currentPowerState) {
             world.setBlockDataAt(x, y, z, (currentData & ~1) | (shouldPower ? 1 : 0));
             world.onBlockChanged(x, y, z);
+            this._scheduleOutputNeighbors(world, x, y, z);
+        }
+    }
+
+    onSignal(world, x, y, z, message) {
+        if (!world || !message) return;
+        const type = typeof message.type === "string" ? message.type.toLowerCase() : "";
+        if (type !== "power" && type !== "bluestone" && type !== "converter:power") return;
+
+        let level = message.data;
+        if (level && typeof level === "object") {
+            level = level.power ?? level.value ?? level.level ?? 0;
+        }
+        level = Number(level);
+        if (!Number.isFinite(level)) level = 0;
+        level = Math.max(0, Math.min(MAX_POWER, level));
+
+        const key = positionKey(x, y, z);
+        if (level > 0) signalLevels.set(key, level);
+        else signalLevels.delete(key);
+
+        this.updateState(world, x, y, z);
+        if (level > 0) {
+            // Force the bluestone output on even when the block state bit was already set.
             this._scheduleOutputNeighbors(world, x, y, z);
         }
     }
@@ -158,6 +196,7 @@ export default class BlockBluestoneDataConverter extends Block {
     }
 
     onBlockRemoved(world, x, y, z) {
+        signalLevels.delete(positionKey(x, y, z));
         this._markNeighborWiresChanged(world, x, y, z);
     }
 
@@ -168,5 +207,18 @@ export default class BlockBluestoneDataConverter extends Block {
 
     onBlockTick(world, x, y, z) {
         this.updateState(world, x, y, z);
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+
+        const minecraft = world ? world.minecraft : null;
+        if (minecraft && minecraft.player && typeof minecraft.displayScreen === "function") {
+            minecraft.displayScreen(new GuiConverter(minecraft.player, { x, y, z }));
+            return true;
+        }
+        return false;
     }
 }

@@ -639,7 +639,11 @@ export default class GuiMainMenu extends GuiScreen {
         if (!useAltBg) {
             if (!this.panoramaVideo) {
                 const video = document.createElement("video");
-                video.src = "src/resources/safe.mp4";
+                // Single-file builds embed the clip as base64 (see vite.singlehtml.config.js).
+                const embeddedVideo = typeof window !== "undefined" ? window.__panoramaVideo : null;
+                video.src = embeddedVideo
+                    ? `data:video/mp4;base64,${embeddedVideo}`
+                    : "src/resources/safe.mp4";
                 video.preload = "auto";
                 video.playsInline = true;
                 this.panoramaVideo = video;

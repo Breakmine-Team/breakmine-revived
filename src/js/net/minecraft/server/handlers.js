@@ -2,7 +2,7 @@ import { Buffer } from '../../../../../libraries/buffer.js';
 import { readLongBE } from './binary.js';
 import { readVarInt, readString, broadcast, ensureReadable, MalformedPacketError } from './protocol.js';
 import { addPlayer, removePlayer, getPlayers, updatePosition, loadPlayerData, findPlayerByUsername, normalizeInventoryState, savePlayerData, isSpectator, isSuperOp } from './players.js';
-import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getDimensionStore, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getBlockInventory, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getDimensionStore, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
 import { removeRopesAt } from './ropes.js';
 import { addItemEntity, removeItemEntity, getItemEntity, getAllItemEntities } from './entities.js';
 import { handleCommand } from './commands.js';
@@ -909,12 +909,24 @@ function handleUpdateSignText(player, buffer, offset) {
     const [x, y, z] = readPosition(buffer, offset);
     const [rawText, textBytes] = readString(buffer, offset + 8);
 
-    const text = sanitizeText(rawText).substring(0, 200);
+    // TV blocks store a stream URL in the same slot. URLs are much longer
+    // than sign lines and must not pass through the word filter, which would
+    // corrupt random tokens.
+    const block = Block.getById(getBlockAt(x, y, z));
+    const isTv = !!block && block.id === BlockRegistry.TV?.id;
+    const text = (isTv ? rawText : sanitizeText(rawText)).substring(0, isTv ? 4000 : 200);
 
-    log.info('Server', `Sign text update: ${x},${y},${z} = "${text}"`);
+    log.info('Server', `${isTv ? 'TV URL' : 'Sign text'} update: ${x},${y},${z} = "${text}"`);
 
     const blockKey = `${x},${y},${z}`;
-    setBlockInventory(blockKey, { text: text });
+    const existing = getBlockInventory(blockKey);
+    if (existing && typeof existing === 'object' && existing.items === undefined) {
+        // Keep other block data (TV ID, computer code, converter ID).
+        existing.text = text;
+        setBlockInventory(blockKey, existing);
+    } else {
+        setBlockInventory(blockKey, { text: text });
+    }
     safeSaveWorld();
 
     const players = getPlayers();

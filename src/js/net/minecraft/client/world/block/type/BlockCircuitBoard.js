@@ -1,5 +1,6 @@
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import GuiJavascriptComputer from "../../../gui/screens/GuiJavascriptComputer.js";
 import Block from "../Block.js";
 
 const PLATE_HEIGHT = 0.1875;
@@ -8,13 +9,15 @@ export default class BlockCircuitBoard extends Block {
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
-        this.description = "Circuit Board";
-        this.shiftDescription = "Data wires connect to it";
+        this.description = "JavaScript Computer";
+        this.shiftDescription = "Right-click to write JavaScript. Data wires connect to it";
         this.hardness = 0.3;
         this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.noFaceCull = true;
 
         this.isCircuitBoard = true;
+        this.isJavaScriptComputer = true;
+        this.isSignalDevice = true;
     }
 
     getAmbientOcclusion() { return false; }
@@ -55,5 +58,18 @@ export default class BlockCircuitBoard extends Block {
 
     onBlockRemoved(world, x, y, z) {
         this._markNeighborWiresChanged(world, x, y, z);
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+
+        const minecraft = world ? world.minecraft : null;
+        if (minecraft && minecraft.player && typeof minecraft.displayScreen === "function") {
+            minecraft.displayScreen(new GuiJavascriptComputer(minecraft.player, { x, y, z }));
+            return true;
+        }
+        return false;
     }
 }

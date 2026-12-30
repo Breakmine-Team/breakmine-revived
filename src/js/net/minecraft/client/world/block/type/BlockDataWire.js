@@ -8,7 +8,7 @@ export default class BlockDataWire extends BlockBluestoneDust {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Data Wire";
-        this.shiftDescription = "Carries no signal yet";
+        this.shiftDescription = "Addressable bus for messages between devices";
         this.hardness = 0.4;
         this.texturePrefix = 'dataWire';
 
@@ -41,7 +41,7 @@ export default class BlockDataWire extends BlockBluestoneDust {
     canConnect(world, x, y, z, targetFace) {
         const block = Block.getById(world.getBlockAt(x, y, z));
         if (!block) return false;
-        if (block.isDataWire || block.isCircuitBoard) return true;
+        if (block.isDataWire || block.isCircuitBoard || block.isSignalDevice) return true;
 
         if (typeof block.dataWireConnectingFaces === 'function') {
             const faces = block.dataWireConnectingFaces(world, x, y, z);

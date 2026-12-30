@@ -5,6 +5,7 @@ import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
 import PaintPalette from "./block/PaintPalette.js";
 import BearingDrive from "./block/BearingDrive.js";
+import { tickSignalNetwork } from "./SignalNetwork.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import Vector3 from "../../util/Vector3.js";
 import Vector4 from "../../util/Vector4.js";
@@ -175,6 +176,8 @@ export default class World {
         }
 
         BearingDrive.tickWorld(this);
+
+        tickSignalNetwork(this);
 
         this.tickBlockEntities();
 

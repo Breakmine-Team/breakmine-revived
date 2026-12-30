@@ -94,6 +94,7 @@ import BlockPole from "./type/BlockPole.js";
 import BlockPavement from "./type/BlockPavement.js";
 import BlockConcreteBarrier from "./type/BlockConcreteBarrier.js";
 import BlockRadio from "./type/BlockRadio.js";
+import BlockTv from "./type/BlockTv.js";
 import BlockSpeaker from "./type/BlockSpeaker.js";
 import ItemPortableRadio from "./type/ItemPortableRadio.js";
 import ItemDataWire from "./type/ItemDataWire.js";
@@ -623,6 +624,7 @@ export class BlockRegistry {
 
         BlockRegistry.CONCRETE_BARRIER = new BlockConcreteBarrier(528, 0);
         BlockRegistry.RADIO = new BlockRadio(530, 0);
+        BlockRegistry.TV = new BlockTv(638, 0);
         BlockRegistry.SPEAKER = new BlockSpeaker(551, 0);
         BlockRegistry.ITEM_PORTABLE_RADIO = new ItemPortableRadio(531, "portable_radio", "Portable Radio");
 

@@ -588,6 +588,9 @@ export default class Minecraft {
         if (this.worldRenderer.signTextRenderer) {
             this.worldRenderer.signTextRenderer.updateAllSigns(world);
         }
+        if (this.worldRenderer.tvRenderer) {
+            this.worldRenderer.tvRenderer.scan(world);
+        }
 
         if (this.loadingScreen !== null) {
             this.loadingScreen = null;

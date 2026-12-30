@@ -231,6 +231,7 @@ export const atlasBlockTextures = [
     "blank_white.png",
     "end_stone.png", "chorus_plant.png", "chorus_flower.png",
     "radio_top.png", "radio_top_anim.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png",
+    "tv_top.png", "tv_side.png", "tv_back.png", "tv_front.png",
     "speaker_side_on.png", "speaker_side_off.png",
     "freezer.png",
     "present_bottom.png", "present_side.png", "present_top.png",
