@@ -1199,7 +1199,8 @@ function handleBlockPlacement(player, buffer, offset) {
                 serverWorld,
                 placeX, placeY, placeZ,
                 direction,
-                player.yaw ?? player.rotationYaw ?? 0
+                player.yaw ?? player.rotationYaw ?? 0,
+                player
             ) || 0;
         }
 

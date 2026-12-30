@@ -227,6 +227,7 @@ export default class RagdollRenderer extends EntityRenderer {
             const part = this.parts[name];
             const renderer = part.renderer;
             renderer.setTextureSize(textureWidth, textureHeight);
+            renderer.setTextureScale(skinMeta.scale);
             renderer.cubes = [];
             renderer.overlayCubes = [];
             part.definition.configure?.(renderer, skinMeta);

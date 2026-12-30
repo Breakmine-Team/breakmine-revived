@@ -331,7 +331,16 @@ export default class PlayerRenderer extends EntityRenderer {
         const rawBrightness = entity?.getEntityBrightness?.();
         const brightness = Number.isFinite(rawBrightness) ? Math.max(0, Math.min(1, rawBrightness)) : 1;
         const vertexCount = geometry.getAttribute('position').count;
-        const colors = new Float32Array(vertexCount * 3).fill(brightness);
+        const baseColors = geometry.getAttribute('color');
+        const colors = new Float32Array(vertexCount * 3);
+        for (let i = 0; i < vertexCount; i++) {
+            const r = baseColors ? baseColors.getX(i) : 1;
+            const g = baseColors ? baseColors.getY(i) : 1;
+            const b = baseColors ? baseColors.getZ(i) : 1;
+            colors[i * 3] = r * brightness;
+            colors[i * 3 + 1] = g * brightness;
+            colors[i * 3 + 2] = b * brightness;
+        }
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
         const material = new THREE.MeshBasicMaterial({
@@ -344,7 +353,7 @@ export default class PlayerRenderer extends EntityRenderer {
         });
 
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(0, 0, 2.1);
+        mesh.position.set(0, 0, 2.05);
         mesh.castShadow = false;
         mesh.receiveShadow = false;
 

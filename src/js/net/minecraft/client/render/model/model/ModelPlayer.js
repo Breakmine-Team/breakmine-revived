@@ -69,6 +69,7 @@ export default class ModelPlayer extends ModelBase {
         const parts = [this.head, this.body, this.leftArm, this.rightArm, this.leftLeg, this.rightLeg];
         for (const part of parts) {
             part.setTextureSize(textureWidth, textureHeight);
+            part.setTextureScale(scale);
             part.cubes = [];
             part.overlayCubes = [];
         }

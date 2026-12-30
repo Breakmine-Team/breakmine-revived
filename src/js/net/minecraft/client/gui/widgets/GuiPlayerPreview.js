@@ -285,13 +285,14 @@ export default class GuiPlayerPreview {
         const geometry = createCapeGeometry(image.width, image.height);
         const material = new THREE.MeshBasicMaterial({
             map: texture,
+            vertexColors: true,
             transparent: true,
             alphaTest: 0.5,
             side: THREE.DoubleSide
         });
 
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(0, 0, 2.1);
+        mesh.position.set(0, 0, 2.05);
         mesh.castShadow = false;
         mesh.receiveShadow = false;
 

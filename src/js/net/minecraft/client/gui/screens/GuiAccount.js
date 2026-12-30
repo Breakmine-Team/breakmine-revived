@@ -456,11 +456,14 @@ export default class GuiAccount extends GuiScreen {
     initFriendsPanel() {
         const layout = this.layout;
         const gap = 4;
+        const inset = 5;
+        const innerX = layout.leftX + inset;
+        const innerWidth = layout.leftWidth - inset * 2;
         const fieldHeight = 20;
         const fieldY = layout.leftBottom - 48;
         const actionY = layout.leftBottom - 24;
-        const addWidth = Math.min(68, Math.max(44, Math.floor(layout.leftWidth * 0.3)));
-        const fieldWidth = Math.max(40, layout.leftWidth - addWidth - gap);
+        const addWidth = Math.min(68, Math.max(44, Math.floor(innerWidth * 0.3)));
+        const fieldWidth = Math.max(40, innerWidth - addWidth - gap);
 
         this.friendBusy = false;
         this.selectedFriend = -1;
@@ -471,20 +474,20 @@ export default class GuiAccount extends GuiScreen {
         this.friendSlotContainer.viewRight = layout.leftX + layout.leftWidth;
         this.friendSlotContainer.top = layout.panelTop + 52;
         this.friendSlotContainer.bottom = Math.max(layout.panelTop + 72, fieldY - 6);
-        this.friendSlotContainer.slotX = layout.leftX + 4;
-        this.friendSlotContainer.slotWidth = layout.leftWidth - 16;
+        this.friendSlotContainer.slotX = innerX;
+        this.friendSlotContainer.slotWidth = innerWidth - 8;
         this.friendSlotContainer.scrollBarX = layout.leftX + layout.leftWidth - 8;
         this.friendSlotContainer.scrollStep = 6;
         this.friendSlotContainer.drawBackgroundTexture = false;
         this.friendSlotContainer.alwaysShowScrollBar = true;
 
-        this.fieldFriend = new GuiTextField(layout.leftX, fieldY, fieldWidth, fieldHeight);
+        this.fieldFriend = new GuiTextField(innerX, fieldY, fieldWidth, fieldHeight);
         this.fieldFriend.maxLength = 20;
 
         this.addFriendButton = new GuiButton(
             this.minecraft,
             "Add",
-            layout.leftX + layout.leftWidth - addWidth,
+            innerX + innerWidth - addWidth,
             fieldY,
             addWidth,
             fieldHeight,
@@ -494,9 +497,9 @@ export default class GuiAccount extends GuiScreen {
         this.removeFriendButton = new GuiButton(
             this.minecraft,
             "Remove friend",
-            layout.leftX,
+            innerX,
             actionY,
-            layout.leftWidth,
+            innerWidth,
             fieldHeight,
             () => this.handleRemoveFriend()
         );

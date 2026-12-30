@@ -13,6 +13,10 @@ export default class ModelRenderer {
         this.textureOffsetX = 0;
         this.textureOffsetY = 0;
 
+        // Resolution multiplier for HD skins. Texture offsets are already
+        // multiplied by this, so the box UV sizes must be too.
+        this.textureScale = 1;
+
         this.rotateAngleX = 0;
         this.rotateAngleY = 0;
         this.rotateAngleZ = 0;
@@ -41,6 +45,11 @@ export default class ModelRenderer {
     setTextureSize(width, height) {
         this.textureWidth = width;
         this.textureHeight = height;
+        return this;
+    }
+
+    setTextureScale(scale) {
+        this.textureScale = Math.max(1, Math.trunc(Number(scale)) || 1);
         return this;
     }
 
@@ -108,55 +117,60 @@ export default class ModelRenderer {
             return new Polygon(vertices, uStart, minV, uEnd, maxV, this.textureWidth, this.textureHeight);
         };
 
-        const plusXMinU = mirror ? this.textureOffsetX : this.textureOffsetX + depth + width;
-        const minusXMinU = mirror ? this.textureOffsetX + depth + width : this.textureOffsetX;
+        const scale = this.textureScale;
+        const depthU = depth * scale;
+        const widthU = width * scale;
+        const heightU = height * scale;
+
+        const plusXMinU = mirror ? this.textureOffsetX : this.textureOffsetX + depthU + widthU;
+        const minusXMinU = mirror ? this.textureOffsetX + depthU + widthU : this.textureOffsetX;
 
         polygons[0] = createPolygon(
             [vertexBottom4, vertexBottom2, vertexTop3, vertexTop1],
             plusXMinU,
-            this.textureOffsetY + depth,
-            plusXMinU + depth,
-            this.textureOffsetY + depth + height
+            this.textureOffsetY + depthU,
+            plusXMinU + depthU,
+            this.textureOffsetY + depthU + heightU
         );
 
         polygons[1] = createPolygon(
             [vertexBottom1, vertexBottom3, vertexTop2, vertexTop4],
             minusXMinU,
-            this.textureOffsetY + depth,
-            minusXMinU + depth,
-            this.textureOffsetY + depth + height
+            this.textureOffsetY + depthU,
+            minusXMinU + depthU,
+            this.textureOffsetY + depthU + heightU
         );
 
         polygons[2] = createPolygon(
             [vertexBottom4, vertexBottom3, vertexBottom1, vertexBottom2],
-            this.textureOffsetX + depth,
+            this.textureOffsetX + depthU,
             this.textureOffsetY,
-            this.textureOffsetX + depth + width,
-            this.textureOffsetY + depth
+            this.textureOffsetX + depthU + widthU,
+            this.textureOffsetY + depthU
         );
 
         polygons[3] = createPolygon(
             [vertexTop3, vertexTop4, vertexTop2, vertexTop1],
-            this.textureOffsetX + depth + width,
+            this.textureOffsetX + depthU + widthU,
             this.textureOffsetY,
-            this.textureOffsetX + depth + width + width,
-            this.textureOffsetY + depth
+            this.textureOffsetX + depthU + widthU + widthU,
+            this.textureOffsetY + depthU
         );
 
         polygons[4] = createPolygon(
             [vertexBottom2, vertexBottom1, vertexTop4, vertexTop3],
-            this.textureOffsetX + depth,
-            this.textureOffsetY + depth,
-            this.textureOffsetX + depth + width,
-            this.textureOffsetY + depth + height
+            this.textureOffsetX + depthU,
+            this.textureOffsetY + depthU,
+            this.textureOffsetX + depthU + widthU,
+            this.textureOffsetY + depthU + heightU
         );
 
         polygons[5] = createPolygon(
             [vertexBottom3, vertexBottom4, vertexTop1, vertexTop2],
-            this.textureOffsetX + depth + width + depth,
-            this.textureOffsetY + depth,
-            this.textureOffsetX + depth + width + depth + width,
-            this.textureOffsetY + depth + height
+            this.textureOffsetX + depthU + widthU + depthU,
+            this.textureOffsetY + depthU,
+            this.textureOffsetX + depthU + widthU + depthU + widthU,
+            this.textureOffsetY + depthU + heightU
         );
 
         polygons[0].shading = 0.6; 
@@ -279,6 +293,7 @@ export default class ModelRenderer {
         modelRenderer.bone = this.bone.clone();
         modelRenderer.textureOffsetX = this.textureOffsetX;
         modelRenderer.textureOffsetY = this.textureOffsetY;
+        modelRenderer.textureScale = this.textureScale;
         modelRenderer.cubes = this.cubes;
         modelRenderer.overlayCubes = this.overlayCubes;
         modelRenderer.copyTransformOf(this);

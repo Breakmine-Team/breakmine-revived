@@ -87,6 +87,7 @@ export default class ModLoader {
         this._modRegistrations = new Map(); 
         this._activeModId = null;       
         this._modApis = new Map();      
+        this._modExports = new Map();   
         this.customTabs = [];           
         this.keybinds = new Map();      
         this._pressedKeybinds = new Map(); 
@@ -120,6 +121,79 @@ export default class ModLoader {
 
     getService(serviceId) {
         return this.services.get(String(serviceId)) || null;
+    }
+
+    _normalizeModDependencies(value) {
+        const list = Array.isArray(value)
+            ? value
+            : (typeof value === 'string' ? value.split(/[,\s]+/) : []);
+        const result = [];
+        for (const item of list) {
+            const id = typeof item === 'string'
+                ? item.trim()
+                : (item && typeof item === 'object' ? String(item.id || item.ID || item.modId || '').trim() : '');
+            if (!id) continue;
+            if (!result.includes(id)) result.push(id);
+        }
+        return result;
+    }
+
+    _getModExportNamespace(modId) {
+        if (!modId) {
+            throw new Error('No mod is active for mod exports.');
+        }
+        if (!this._modExports.has(modId)) {
+            this._modExports.set(modId, {});
+        }
+        return this._modExports.get(modId);
+    }
+
+    exportModApi(modId, nameOrApi, value) {
+        if (!modId) {
+            throw new Error('No mod is active for ModAPI.export().');
+        }
+        const namespace = this._getModExportNamespace(modId);
+
+        if (nameOrApi && typeof nameOrApi === 'object') {
+            Object.assign(namespace, nameOrApi);
+            return namespace;
+        }
+
+        const name = String(nameOrApi ?? '').trim();
+        if (!name) {
+            throw new Error('An export name is required.');
+        }
+        namespace[name] = value;
+        return value;
+    }
+
+    getModExports(modId) {
+        const id = String(modId ?? '').trim();
+        if (!id) return null;
+        return this._modExports.get(id) || null;
+    }
+
+    requireModExports(modId, fromModId = null) {
+        const id = String(modId ?? '').trim();
+        if (!id) {
+            throw new Error('A mod id is required for ModAPI.requireApi().');
+        }
+
+        const exportsObj = this._modExports.get(id);
+        if (exportsObj) return exportsObj;
+
+        const fromLabel = fromModId ? `Mod '${fromModId}'` : 'A mod';
+        if (!this.mods.has(id)) {
+            const declared = fromModId
+                ? (this.mods.get(fromModId)?.dependencies || [])
+                : [];
+            const hint = declared.includes(id)
+                ? `Install and enable '${id}'.`
+                : `Add '${id}' to DEPENDENCIES in ModData.json so it loads first.`;
+            throw new Error(`${fromLabel} needs the API of '${id}', but that mod is not loaded. ${hint}`);
+        }
+
+        throw new Error(`${fromLabel} needs the API of '${id}', but '${id}' does not export anything. Use ModAPI.export() in that mod.`);
     }
 
     getGuiButtons(screenId, screen) {
@@ -785,6 +859,7 @@ export default class ModLoader {
     releaseModRegistrations(modId) {
         const record = this._modRegistrations.get(modId);
         this._modRegistrations.delete(modId);
+        this._modExports.delete(modId);
         const revertedPatches = ModulePatcher.revert(modId);
         const revertedMixins = this.blockMixins.release(modId) + this.itemMixins.release(modId);
         if (!record) return revertedPatches + revertedMixins;
@@ -868,6 +943,23 @@ export default class ModLoader {
             getLookedAtBlock: (reach = 5) => globalThis.Mixin?.callFunction('game:getLookedAtBlock', reach),
             registerService: (serviceId, service) => loader.registerService(serviceId, service, modId),
             getService: (serviceId) => loader.getService(serviceId),
+            export: (name, value) => loader.exportModApi(modId, name, value),
+            expose: (name, value) => loader.exportModApi(modId, name, value),
+            exportApi: (apiObject) => loader.exportModApi(modId, apiObject),
+            getApi: (otherModId) => loader.getModExports(otherModId),
+            requireApi: (otherModId) => loader.requireModExports(otherModId, modId),
+            getDependencies: () => [...(loader.mods.get(modId)?.dependencies || [])],
+            getModInfo: (otherModId = modId) => {
+                const entry = loader.mods.get(otherModId);
+                if (!entry) return null;
+                return {
+                    id: entry.id,
+                    name: entry.name,
+                    author: entry.author,
+                    version: entry.version,
+                    dependencies: [...(entry.dependencies || [])]
+                };
+            },
             registerGui: (id, screen, options = {}) => loader.registerModGui(modId, id, screen, options),
             unregisterGui: (id) => loader.unregisterModGui(modId, id),
             getGui: (id) => loader.getGuiEntry(id),
@@ -1615,7 +1707,8 @@ export default class ModLoader {
             AUTHOR: String(modData.AUTHOR || 'Unknown'),
             VERSION: String(modData.VERSION || '0.0.0'),
             DESCRIPTION: String(modData.DESCRIPTION || ''),
-            LICENSE: String(modData.LICENSE || '')
+            LICENSE: String(modData.LICENSE || ''),
+            DEPENDENCIES: this._normalizeModDependencies(modData.DEPENDENCIES ?? modData.Dependencies ?? modData.dependencies)
         };
 
         await this.filesystem.saveFile(
@@ -1739,7 +1832,8 @@ export default class ModLoader {
                 ID: modId,
                 NAME: mod.name || modId,
                 AUTHOR: mod.author || 'Server',
-                VERSION: mod.version || '0.0.0'
+                VERSION: mod.version || '0.0.0',
+                DEPENDENCIES: this._normalizeModDependencies(mod.dependencies)
             }));
 
             for (const file of Array.isArray(mod.files) ? mod.files : []) {
@@ -1887,6 +1981,7 @@ export default class ModLoader {
         this._temporaryDisabledModIds.delete(modId);
         if (entry) this._temporaryDisabledModIds.delete(entry.id);
         this._modApis.delete(modId);
+        this._modExports.delete(modId);
         this.mods.delete(modId);
 
         for (const key of this._modModuleCache.keys()) {
@@ -1943,6 +2038,7 @@ export default class ModLoader {
         const previousActiveMod = this._activeModId;
         this._activeModId = modId;
         try {
+            await this._ensureModDependencies(modId, fs);
             this.releaseModRegistrations(modId);
             entry.commandNames = [];
 
@@ -2145,17 +2241,58 @@ export default class ModLoader {
         return mods;
     }
 
-    async _loadMod(modId, fs = this.filesystem) {
-        const previousActiveMod = this._activeModId;
-        this._activeModId = modId;
+    async _readModDependencies(modId, fs = this.filesystem) {
         try {
-            this.releaseModRegistrations(modId);
-            const entry = await this._loadModInner(modId, fs);
-            return entry;
+            const raw = await fs.loadFile(`mods/${modId}/ModData.json`);
+            if (!raw) return [];
+            const data = JSON.parse(raw);
+            return this._normalizeModDependencies(data?.DEPENDENCIES ?? data?.Dependencies ?? data?.dependencies);
         } catch (err) {
-            this._unregisterModContent(modId);
-            throw err;
+            return [];
+        }
+    }
+
+    async _ensureModDependencies(modId, fs = this.filesystem, chain = new Set()) {
+        const dependencies = await this._readModDependencies(modId, fs);
+        for (const depId of dependencies) {
+            if (depId === modId) continue;
+            if (this.mods.has(depId)) continue;
+            if (chain.has(depId)) {
+                throw new Error(`Mod dependency loop: ${[...chain, modId, depId].join(' -> ')}`);
+            }
+            const depFs = await this._fsForMod(depId);
+            const raw = await depFs.loadFile(`mods/${depId}/ModData.json`);
+            if (!raw) {
+                throw new Error(`Mod '${modId}' depends on '${depId}', but '${depId}' is not installed.`);
+            }
+            if (!this.enabledMods.has(depId)) {
+                throw new Error(`Mod '${modId}' depends on '${depId}', but '${depId}' is disabled. Enable '${depId}' first.`);
+            }
+            console.log(`[Patchwork] Loading dependency '${depId}' for mod '${modId}'`);
+            await this._loadMod(depId, depFs, chain);
+        }
+    }
+
+    async _loadMod(modId, fs = this.filesystem, loadingChain = null) {
+        const chain = loadingChain || new Set();
+        if (chain.has(modId)) {
+            throw new Error(`Mod dependency loop: ${[...chain, modId].join(' -> ')}`);
+        }
+        chain.add(modId);
+        const previousActiveMod = this._activeModId;
+        try {
+            await this._ensureModDependencies(modId, fs, chain);
+            this._activeModId = modId;
+            try {
+                this.releaseModRegistrations(modId);
+                const entry = await this._loadModInner(modId, fs);
+                return entry;
+            } catch (err) {
+                this._unregisterModContent(modId);
+                throw err;
+            }
         } finally {
+            chain.delete(modId);
             this._activeModId = previousActiveMod;
         }
     }
@@ -2172,6 +2309,7 @@ export default class ModLoader {
             version: modData.VERSION || '0.0.0',
             description: modData.DESCRIPTION || '',
             license: modData.LICENSE || '',
+            dependencies: this._normalizeModDependencies(modData.DEPENDENCIES ?? modData.Dependencies ?? modData.dependencies),
             blockIds: [],
             blockClasses: new Map(),
             itemIds: [],
@@ -3221,7 +3359,8 @@ export default class ModLoader {
 
         const wrapped = `return (function() { ${cleaned} return { NAME, ID, AUTHOR, VERSION,`
             + ` DESCRIPTION: typeof DESCRIPTION === 'undefined' ? '' : DESCRIPTION,`
-            + ` LICENSE: typeof LICENSE === 'undefined' ? '' : LICENSE }; })()`;
+            + ` LICENSE: typeof LICENSE === 'undefined' ? '' : LICENSE,`
+            + ` DEPENDENCIES: typeof DEPENDENCIES === 'undefined' ? [] : DEPENDENCIES }; })()`;
         try {
             return new Function(wrapped)();
         } catch (err) {
@@ -3392,6 +3531,7 @@ export default class ModLoader {
 
         for (const modId of modIds) {
             if (!this.enabledMods.has(modId)) continue;
+            if (this.mods.has(modId)) continue;
             try {
                 await this._loadMod(modId, await this._fsForMod(modId));
             } catch (err) {
@@ -3422,6 +3562,7 @@ export default class ModLoader {
                     version: meta.VERSION || '0.0.0',
                     description: typeof meta.DESCRIPTION === 'string' ? meta.DESCRIPTION : '',
                     license: typeof meta.LICENSE === 'string' ? meta.LICENSE : '',
+                    dependencies: this._normalizeModDependencies(meta.DEPENDENCIES ?? meta.Dependencies ?? meta.dependencies),
                     icon: await this.loadModIcon(actualId, fs),
                     enabled: (this.enabledMods.has(actualId) || this.enabledMods.has(modId))
                         && !this._temporaryDisabledModIds.has(modId)

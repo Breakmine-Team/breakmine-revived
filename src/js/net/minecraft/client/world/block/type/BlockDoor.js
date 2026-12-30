@@ -10,7 +10,7 @@ export default class BlockDoor extends Block {
     static DOOR_BOTTOM = 160;
     static DOOR_TOP = 161;
 
-    static makePart(texture) {
+    static makePart(texture, hiddenFace = null) {
         return {
             getTextureForFace() {
                 return texture;
@@ -24,10 +24,25 @@ export default class BlockDoor extends Block {
             occludesNeighborFaces() {
                 return false;
             },
-            shouldRenderPartFace() {
-                return true;
+            shouldRenderPartFace(face) {
+                return face !== hiddenFace;
             }
         };
+    }
+
+    static getBaseCode(yaw = 0) {
+        const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
+        return [2, 5, 3, 4][dirIndex];
+    }
+
+    static getPlacementCode(x, z, yaw, playerX, playerZ) {
+        const base = BlockDoor.getBaseCode(yaw);
+        if (!Number.isFinite(playerX) || !Number.isFinite(playerZ)) {
+            return base;
+        }
+        const alongX = base === 2 || base === 3;
+        const flipHinge = alongX ? playerX > x + 0.5 : playerZ > z + 0.5;
+        return flipHinge ? (base ^ 4) : base;
     }
 
     constructor(id, textureSlotId, options = {}) {
@@ -46,8 +61,8 @@ export default class BlockDoor extends Block {
         this.preferredToolType = options.tool ?? 'axe';
         this.itemId = options.itemId ?? 162;
 
-        this.doorBottomPart = BlockDoor.makePart(`${this.doorTexture}_bottom`);
-        this.doorTopPart = BlockDoor.makePart(`${this.doorTexture}_top`);
+        this.doorBottomPart = BlockDoor.makePart(`${this.doorTexture}_bottom`, EnumBlockFace.TOP);
+        this.doorTopPart = BlockDoor.makePart(`${this.doorTexture}_top`, EnumBlockFace.BOTTOM);
     }
 
     isLegacyTop() {
@@ -85,29 +100,16 @@ export default class BlockDoor extends Block {
     getDoorShape(data) {
         const t = BlockDoor.DOOR_THICKNESS;
         const open = (data & 8) !== 0;
+        const code = data & 7;
 
-        let facing = data & 7;
-        if (facing !== 3 && facing !== 4 && facing !== 5) facing = 2;
+        const x0 = {minX: 0, minZ: 0, maxX: 1, maxZ: t};
+        const x1 = {minX: 0, minZ: 1 - t, maxX: 1, maxZ: 1};
+        const z0 = {minX: 0, minZ: 0, maxX: t, maxZ: 1};
+        const z1 = {minX: 1 - t, minZ: 0, maxX: 1, maxZ: 1};
 
-        switch (facing) {
-            case 2:
-                return open
-                    ? {minX: 0, minZ: 0, maxX: t, maxZ: 1}
-                    : {minX: 0, minZ: 0, maxX: 1, maxZ: t};
-            case 3:
-                return open
-                    ? {minX: 1 - t, minZ: 0, maxX: 1, maxZ: 1}
-                    : {minX: 0, minZ: 1 - t, maxX: 1, maxZ: 1};
-            case 4:
-                return open
-                    ? {minX: 0, minZ: 1 - t, maxX: 1, maxZ: 1}
-                    : {minX: 0, minZ: 0, maxX: t, maxZ: 1};
-            case 5:
-                return open
-                    ? {minX: 0, minZ: 0, maxX: 1, maxZ: t}
-                    : {minX: 1 - t, minZ: 0, maxX: 1, maxZ: 1};
-        }
-        return {minX: 0, minZ: 0, maxX: 1, maxZ: 1};
+        const closed = [z0, z1, x0, x1, z0, z1, x0, x1];
+        const opened = [x0, x1, z0, z1, x1, x0, z1, z0];
+        return open ? opened[code] : closed[code];
     }
 
     makeDoorBox(shape, minY, maxY) {
@@ -179,9 +181,10 @@ export default class BlockDoor extends Block {
         return [this.itemId, 1];
     }
 
-    getPlacementMetadata(world, x, y, z, face, yaw = 0) {
-        const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
-        return [2, 5, 3, 4][dirIndex];
+    getPlacementMetadata(world, x, y, z, face, yaw = 0, player = null) {
+        const playerX = player ? player.x : null;
+        const playerZ = player ? player.z : null;
+        return BlockDoor.getPlacementCode(x, z, yaw, playerX, playerZ);
     }
 
     onBlockPlaced(world, x, y, z, face) {
@@ -189,17 +192,15 @@ export default class BlockDoor extends Block {
             return;
         }
 
-        let facing = world.getBlockDataAt(x, y, z) & 7;
-        if (facing < 2 || facing > 5) {
-            facing = 2;
-        }
         const player = world.minecraft?.player;
-        if (player) {
-            const dirIndex = Math.floor((player.rotationYaw * 4 / 360) + 0.5) & 3;
-            facing = [2, 5, 3, 4][dirIndex];
+        let code = player
+            ? BlockDoor.getPlacementCode(x, z, player.rotationYaw, player.x, player.z)
+            : (world.getBlockDataAt(x, y, z) & 7);
+        if (!player && code === 0 && world.getBlockDataAt(x, y, z) === 0) {
+            code = 2;
         }
 
-        world.setBlockDataAt(x, y, z, facing);
+        world.setBlockDataAt(x, y, z, code);
 
         const aboveY = y + 1;
         const aboveId = world.getBlockAt(x, aboveY, z);
@@ -208,7 +209,7 @@ export default class BlockDoor extends Block {
             || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
                 && aboveBlock.isReplaceable(world, x, aboveY, z));
         if (aboveId !== this.doorTopId && aboveFree) {
-            world.setBlockAt(x, aboveY, z, this.doorTopId, facing);
+            world.setBlockAt(x, aboveY, z, this.doorTopId, code);
         }
 
         world.onBlockChanged(x, y, z);
@@ -285,7 +286,7 @@ export default class BlockDoor extends Block {
                 || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
                     && aboveBlock.isReplaceable(world, x, aboveY, z));
             if (aboveId !== this.doorTopId && aboveFree) {
-                const data = (world.getBlockDataAt(x, y, z) || 0) & 7;
+                const data = (world.getBlockDataAt(x, y, z) || 0) & 15;
                 world.setBlockAt(x, aboveY, z, this.doorTopId, data);
             }
         }
