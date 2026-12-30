@@ -9,10 +9,9 @@ export default class BlockCircuitBoard extends Block {
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
-        this.description = "JavaScript Computer";
-        this.shiftDescription = "Right-click to write JavaScript. Data wires connect to it";
+        this.description = "JavaScript Computer (EXPERIMENTAL)";
         this.hardness = 0.3;
-        this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
+        this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.noFaceCull = true;
 
         this.isCircuitBoard = true;

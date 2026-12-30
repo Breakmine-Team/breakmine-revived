@@ -115,6 +115,12 @@ function onKeyDown(event) {
         releaseInputCapture();
         return;
     }
+    if (active && active.manual && event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        releaseInputCapture();
+        return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     emit("input:keydown", Object.assign({
@@ -230,7 +236,7 @@ export function isInputCaptured() {
     return active !== null;
 }
 
-export function captureInput({ world, x, y, z, id, target, pointerLock = true }) {
+export function captureInput({ world, x, y, z, id, target, pointerLock = true, manual = false }) {
     if (!world || typeof window === "undefined") return false;
     const minecraft = world.minecraft;
     if (minecraft && minecraft.currentScreen) return false;
@@ -243,7 +249,8 @@ export function captureInput({ world, x, y, z, id, target, pointerLock = true })
         z,
         id: id || `input@${x},${y},${z}`,
         target: target || "*",
-        pointerLock: pointerLock !== false
+        pointerLock: pointerLock !== false,
+        manual: manual === true
     };
     pendingMove = null;
     lastMoveSent = 0;
@@ -270,5 +277,11 @@ export function releaseInputCapture(filter = null) {
         window.removeEventListener(type, handler, options);
     }
     active = null;
+    if (typeof document !== "undefined" && document.pointerLockElement && typeof document.exitPointerLock === "function") {
+        try {
+            document.exitPointerLock();
+        } catch (err) {
+        }
+    }
     return true;
 }

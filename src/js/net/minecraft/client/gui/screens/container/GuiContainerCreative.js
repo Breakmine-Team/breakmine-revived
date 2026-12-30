@@ -49,7 +49,7 @@ export default class GuiContainerCreative extends GuiContainer {
         this._lastScrollTime = 0;
         this._scrollCooldownMs = 100;
 
-        this.topRowTabs = 6;
+        this.topRowTabs = 5;
         this.tabsPerPage = 7;
         this.selectedTabIndex = 1;
         this.allTabs = [];

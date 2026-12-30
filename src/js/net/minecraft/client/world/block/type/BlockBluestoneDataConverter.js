@@ -22,7 +22,6 @@ export default class BlockBluestoneDataConverter extends Block {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Bluestone-Data Converter";
-        this.shiftDescription = "Right-click to set the bus ID";
         this.hardness = 0.3;
         this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.noFaceCull = true;

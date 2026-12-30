@@ -8,7 +8,6 @@ export default class BlockDataWire extends BlockBluestoneDust {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Data Wire";
-        this.shiftDescription = "Addressable bus for messages between devices";
         this.hardness = 0.4;
         this.texturePrefix = 'dataWire';
 

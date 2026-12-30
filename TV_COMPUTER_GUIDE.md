@@ -209,7 +209,9 @@ This block lets a program take control of the keyboard and mouse.
 
 ### Take control
 
-Send this message to the peripheral ID:
+You can also start capture by hand: hold Shift and right-click the peripheral block. Events then go to all computers on the wire. Press `Escape` to stop.
+
+A program can start capture with this message to the peripheral ID:
 
 ```js
 send("input1", "input:capture", { pointerLock: true });
@@ -228,6 +230,7 @@ send("input1", "input:release");
 The capture also stops when:
 - the peripheral block is removed,
 - the player opens a game screen or menu,
+- the player presses `Escape` after a manual Shift+right-click capture,
 - the world changes.
 
 ### Input events

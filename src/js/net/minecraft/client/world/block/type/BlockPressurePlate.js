@@ -32,7 +32,6 @@ export default class BlockPressurePlate extends Block {
         super(id, textureSlotId);
         this.textureName = textureName;
         this.description = displayName;
-        this.shiftDescription = "Powers while stood on";
         this.hardness = options.hardness ?? 0.5;
         this.tool = options.tool ?? null;
         this.noFaceCull = true;

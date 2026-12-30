@@ -17,10 +17,9 @@ export default class BlockTv extends Block {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "TV";
-        this.shiftDescription = "Right-click to set the stream URL and device ID";
         this.hardness = 0.8;
         this.sound = Block.sounds.stone;
-        this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
+        this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
         this.rotationType = Block.ROTATION_HORIZONTAL;
         this.isTv = true;
         this.isSignalDevice = true;

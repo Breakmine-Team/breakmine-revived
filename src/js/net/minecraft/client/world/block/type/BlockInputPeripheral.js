@@ -10,11 +10,10 @@ export default class BlockInputPeripheral extends Block {
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
-        this.description = "Keyboard + Mouse Peripheral";
-        this.shiftDescription = "Data wires connect to it. Programs capture keyboard and mouse input through it";
+        this.description = "Keyboard + Mouse Peripheral (EXPERIMENTAL)";
         this.hardness = 0.6;
         this.sound = Block.sounds.stone;
-        this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;
+        this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.isKeyboardMouse = true;
         this.isSignalDevice = true;
     }
@@ -66,6 +65,21 @@ export default class BlockInputPeripheral extends Block {
         } else if (message.type === "input:release") {
             releaseInputCapture({ x, y, z });
         }
+    }
+
+    // Shift+right-click starts capture without a program message. Events go to all computers on the wire.
+    onSneakUse(world, x, y, z) {
+        const id = BlockInputPeripheral.getId(world, x, y, z) || `input@${x},${y},${z}`;
+        return captureInput({
+            world,
+            x,
+            y,
+            z,
+            id,
+            target: "*",
+            pointerLock: true,
+            manual: true
+        });
     }
 
     onMouseButton(world, x, y, z, button) {

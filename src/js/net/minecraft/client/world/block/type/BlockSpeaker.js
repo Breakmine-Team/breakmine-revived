@@ -39,7 +39,6 @@ export default class BlockSpeaker extends Block {
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
         this.description = "Speaker";
-        this.shiftDescription = "Beeps while powered. Data wires connect to it and TVs can play audio through it";
         this.hardness = 0.8;
         this.sound = Block.sounds.stone;
         this.inventoryTab = EnumCreativeInventoryTab.BLUESTONE;

@@ -26,27 +26,27 @@ export default class GuiTv extends GuiScreen {
         const fieldWidth = Math.min(320, Math.max(120, this.width - 40));
         const fieldX = this.width / 2 - fieldWidth / 2;
 
-        this.urlField = new GuiTextField(fieldX, this.height / 2 - 24, fieldWidth, 18);
+        this.urlField = new GuiTextField(fieldX, this.height / 2 - 52, fieldWidth, 18);
         this.urlField.minecraft = this.minecraft;
         this.urlField.maxLength = 4000;
         this.urlField.setText(current);
         this.urlField.isFocused = true;
         this.buttonList.push(this.urlField);
 
-        this.idField = new GuiTextField(fieldX, this.height / 2 - 2, fieldWidth, 18);
+        this.idField = new GuiTextField(fieldX, this.height / 2 - 18, fieldWidth, 18);
         this.idField.minecraft = this.minecraft;
         this.idField.maxLength = 64;
         this.idField.setText(currentId);
         this.buttonList.push(this.idField);
 
-        this.speakerField = new GuiTextField(fieldX, this.height / 2 + 22, fieldWidth, 18);
+        this.speakerField = new GuiTextField(fieldX, this.height / 2 + 16, fieldWidth, 18);
         this.speakerField.minecraft = this.minecraft;
         this.speakerField.maxLength = 64;
         this.speakerField.setText(currentSpeaker);
         this.buttonList.push(this.speakerField);
 
         const buttonX = this.width / 2 - 100;
-        const buttonY = this.height / 2 + 52;
+        const buttonY = this.height / 2 + 48;
         this.buttonList.push(new GuiButton(this.minecraft, "Save", buttonX, buttonY, 200, 20, () => {
             this.saveTv();
         }));
@@ -86,14 +86,14 @@ export default class GuiTv extends GuiScreen {
         const centerX = this.width / 2;
         const fieldX = this.width / 2 - Math.min(320, Math.max(120, this.width - 40)) / 2;
 
-        this.drawCenteredString(stack, "TV", centerX, this.height / 2 - 88);
-        this.drawCenteredString(stack, "Stream URL (m3u8), device ID and speaker ID", centerX, this.height / 2 - 74);
-        this.drawString(stack, "URL", fieldX, this.height / 2 - 38);
-        this.drawString(stack, "ID", fieldX, this.height / 2 - 16);
-        this.drawString(stack, "Speaker ID (data wire, optional)", fieldX, this.height / 2 + 8);
+        this.drawCenteredString(stack, "TV", centerX, this.height / 2 - 112);
+        this.drawCenteredString(stack, "Stream URL (m3u8), device ID and speaker ID", centerX, this.height / 2 - 98);
+        this.drawString(stack, "URL", fieldX, this.height / 2 - 64);
+        this.drawString(stack, "ID", fieldX, this.height / 2 - 30);
+        this.drawString(stack, "Speaker ID (data wire, optional)", fieldX, this.height / 2 + 4);
 
         if (this.message) {
-            this.drawCenteredString(stack, this.message, centerX, this.height / 2 + 128);
+            this.drawCenteredString(stack, this.message, centerX, this.height / 2 + 130);
         }
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);

@@ -2252,6 +2252,11 @@ export default class Minecraft {
                     let queryWorld = field ? field.createLocalWorld() : this.world;
 
                     let blockCheck = Block.getById(queryWorld.getBlockAt(hitResult.x, hitResult.y, hitResult.z));
+                    if (blockCheck && blockCheck.isKeyboardMouse && this.player.isSneaking()
+                        && typeof blockCheck.onSneakUse === 'function'
+                        && blockCheck.onSneakUse(queryWorld, hitResult.x, hitResult.y, hitResult.z)) {
+                        return;
+                    }
                     if (!this.player.isSneaking() && this.isInteractiveBlock(blockCheck)) {
                         let interactAction = this.emitBlockAction('interact', hitResult.x, hitResult.y, hitResult.z, {
                             world: queryWorld,
