@@ -53,7 +53,6 @@ export default class BlockFruit extends Block {
         return [item.getId(), count];
     }
 
-    
     onBlockRemoved(world, x, y, z) {
         const stem = this.stemKey ? BlockRegistry[this.stemKey] : null;
         if (!stem) {

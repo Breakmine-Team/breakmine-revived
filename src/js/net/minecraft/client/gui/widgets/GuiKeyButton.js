@@ -54,6 +54,14 @@ export default class GuiKeyButton extends GuiButton {
         "ColorBlue": "Blue"
     };
 
+    static MOUSE_NAMES = {
+        "Mouse0": "Left Mouse",
+        "Mouse1": "Middle Mouse",
+        "Mouse2": "Right Mouse",
+        "Mouse3": "Mouse 4",
+        "Mouse4": "Mouse 5"
+    };
+
     static getDisplayName(key) {
         if (!key) {
             return "Not Bound";
@@ -62,6 +70,15 @@ export default class GuiKeyButton extends GuiButton {
         const named = GuiKeyButton.KEY_NAMES[key];
         if (named) {
             return named;
+        }
+
+        const mouseNamed = GuiKeyButton.MOUSE_NAMES[key];
+        if (mouseNamed) {
+            return mouseNamed;
+        }
+
+        if (/^Mouse[0-9]+$/.test(key)) {
+            return "Mouse " + (Number(key.slice(5)) + 1);
         }
 
         let match = /^Key([A-Z])$/.exec(key);
@@ -134,12 +151,26 @@ export default class GuiKeyButton extends GuiButton {
             return;
         }
 
+        if (this.listening) {
+            this.mouseTyped(mouseButton);
+            return;
+        }
+
         if (mouseButton === 2) {
             this.resetToDefault();
             return;
         }
 
         this.startListening();
+    }
+
+    mouseTyped(mouseButton) {
+        if (!this.listening) {
+            return;
+        }
+
+        this.listening = false;
+        this.setKey("Mouse" + mouseButton);
     }
 
     keyTyped(key) {

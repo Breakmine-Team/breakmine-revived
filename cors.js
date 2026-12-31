@@ -17,8 +17,11 @@ const sharp = require('sharp');
 const Logger = require('./src/js/net/minecraft/server/logger.js').default;
 
 // All runtime state lives here: auth.db, secrets.json, uploaded skins and capes.
-// Docker mounts a volume over DATA_DIR so accounts and sessions survive rebuilds.
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+// SAVE_DIR sets the folder: an absolute path, or a relative path or folder name
+// resolved from the project root. DATA_DIR is accepted as the old name.
+// Docker mounts a volume over this folder so accounts and sessions survive rebuilds.
+const SAVE_DIR_ENV = process.env.SAVE_DIR || process.env.DATA_DIR || 'data';
+const DATA_DIR = path.resolve(__dirname, SAVE_DIR_ENV);
 const SECRETS_FILE = path.join(DATA_DIR, 'secrets.json');
 const SKIN_UPLOAD_DIR = path.join(DATA_DIR, 'skins');
 const CAPE_UPLOAD_DIR = path.join(DATA_DIR, 'capes');
@@ -26,6 +29,15 @@ const CAPE_UPLOAD_DIR = path.join(DATA_DIR, 'capes');
 // Allowlist map and common default cape paths
 const CAPE_MAP_FILE = path.join(__dirname, 'USER_CAPE_MAP.txt');
 const COMMON_CAPE_PATH = path.join(DATA_DIR, 'common-capes', 'common.png');
+
+// Hardcoded 1.0 cape: every account created before game version 1.0.0 gets
+// it. Version 1.0.0 is not released yet, so update this UTC timestamp when
+// the release date is set.
+const V1_CAPE_SOURCE_PATH = path.join(__dirname, 'src', 'resources', '1.0_cape.png');
+const V1_CAPE_ID = '1.0-cape';
+const V1_CAPE_NAME = '1.0 Cape';
+const V1_CAPE_FILENAME = '1.0_cape.png';
+const V1_CAPE_CUTOFF_AT = Date.UTC(2027, 0, 1, 0, 0, 0);
 
 function loadOrCreateSecrets() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -117,7 +129,9 @@ function getCapeAllowlist() {
     return map;
 }
 
-const db = new Database(path.join(DATA_DIR, 'auth.db'));
+const DB_NAME_RAW = String(process.env.DB_NAME || 'auth.db').trim() || 'auth.db';
+const DB_NAME = DB_NAME_RAW.endsWith('.db') ? DB_NAME_RAW : `${DB_NAME_RAW}.db`;
+const db = new Database(path.join(DATA_DIR, DB_NAME));
 db.pragma('journal_mode = WAL');
 db.pragma('busy_timeout = 5000');
 
@@ -146,6 +160,11 @@ db.exec(`
 if (!db.prepare('PRAGMA table_info(users)').all().some((col) => col.name === 'cape_path')) {
     db.exec('ALTER TABLE users ADD COLUMN cape_path TEXT');
     Logger.info('Auth', 'Added cape_path column to users');
+}
+
+if (!db.prepare('PRAGMA table_info(users)').all().some((col) => col.name === 'slim')) {
+    db.exec('ALTER TABLE users ADD COLUMN slim INTEGER NOT NULL DEFAULT 0');
+    Logger.info('Auth', 'Added slim column to users');
 }
 
 // Admin-managed cape catalog. A cape is uploaded once and then assigned to
@@ -178,22 +197,29 @@ db.exec(`
         cape_id TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         redeemed_by TEXT,
-        redeemed_at INTEGER
+        redeemed_at INTEGER,
+        infinite INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_cape_codes_cape ON cape_codes(cape_id);
 `);
 
+if (!db.prepare('PRAGMA table_info(cape_codes)').all().some((col) => col.name === 'infinite')) {
+    db.exec('ALTER TABLE cape_codes ADD COLUMN infinite INTEGER NOT NULL DEFAULT 0');
+    Logger.info('Cape', 'Added infinite column to cape_codes');
+}
+
 const stmts = {
     createUser: db.prepare('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)'),
     findByUsername: db.prepare('SELECT * FROM users WHERE username = ?'),
-    findById: db.prepare('SELECT id, username, created_at, last_login, skin_path, cape_path FROM users WHERE id = ?'),
+    findById: db.prepare('SELECT id, username, created_at, last_login, skin_path, cape_path, slim FROM users WHERE id = ?'),
     updateLastLogin: db.prepare('UPDATE users SET last_login = ? WHERE id = ?'),
     updateSkinPath: db.prepare('UPDATE users SET skin_path = ? WHERE id = ?'),
     updateCapePath: db.prepare('UPDATE users SET cape_path = ? WHERE id = ?'),
+    updateSlim: db.prepare('UPDATE users SET slim = ? WHERE id = ?'),
     updatePasswordHash: db.prepare('UPDATE users SET password_hash = ? WHERE id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
-    listUsers: db.prepare('SELECT id, username, created_at, last_login, skin_path FROM users ORDER BY username COLLATE NOCASE'),
+    listUsers: db.prepare('SELECT id, username, created_at, last_login, skin_path, slim FROM users ORDER BY username COLLATE NOCASE'),
     revokeToken: db.prepare('INSERT OR IGNORE INTO revoked_tokens (token_jti, revoked_at, expires_at) VALUES (?, ?, ?)'),
     isTokenRevoked: db.prepare('SELECT 1 FROM revoked_tokens WHERE token_jti = ? AND expires_at > ?'),
     cleanExpiredTokens: db.prepare('DELETE FROM revoked_tokens WHERE expires_at <= ?'),
@@ -218,15 +244,67 @@ const capeStmts = {
     clearChoice: db.prepare('DELETE FROM cape_choices WHERE user_id = ?'),
     deleteUserAssignments: db.prepare('DELETE FROM cape_assignments WHERE user_id = ?'),
     clearChoiceForCape: db.prepare('DELETE FROM cape_choices WHERE user_id = ? AND cape_id = ?'),
-    insertCapeCode: db.prepare('INSERT INTO cape_codes (code, cape_id, created_at) VALUES (?, ?, ?)'),
-    getCapeCode: db.prepare('SELECT code, cape_id, created_at, redeemed_by, redeemed_at FROM cape_codes WHERE code = ?'),
+    insertCapeCode: db.prepare('INSERT INTO cape_codes (code, cape_id, created_at, infinite) VALUES (?, ?, ?, ?)'),
+    getCapeCode: db.prepare('SELECT code, cape_id, created_at, redeemed_by, redeemed_at, infinite FROM cape_codes WHERE code = ?'),
     redeemCapeCode: db.prepare('UPDATE cape_codes SET redeemed_by = ?, redeemed_at = ? WHERE code = ? AND redeemed_by IS NULL'),
     deleteCapeCodes: db.prepare('DELETE FROM cape_codes WHERE cape_id = ?'),
-    capeCodeCounts: db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN redeemed_by IS NULL THEN 1 ELSE 0 END), 0) AS unused FROM cape_codes WHERE cape_id = ?'),
-    listCapeCodes: db.prepare('SELECT code, redeemed_by, redeemed_at FROM cape_codes WHERE cape_id = ? ORDER BY created_at DESC LIMIT 200'),
+    deleteCapeCode: db.prepare('DELETE FROM cape_codes WHERE code = ? AND cape_id = ?'),
+    capeCodeCounts: db.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN redeemed_by IS NULL OR infinite = 1 THEN 1 ELSE 0 END), 0) AS unused FROM cape_codes WHERE cape_id = ?'),
+    listCapeCodes: db.prepare('SELECT code, redeemed_by, redeemed_at, infinite FROM cape_codes WHERE cape_id = ? ORDER BY created_at DESC LIMIT 200'),
 };
 
 setInterval(() => stmts.cleanExpiredTokens.run(Date.now()), 3600000);
+
+// Copies the hardcoded 1.0 cape into the cape folder and adds its catalog row.
+function ensureV1Cape() {
+    if (!fs.existsSync(V1_CAPE_SOURCE_PATH)) return null;
+
+    const capePath = path.join(CAPE_UPLOAD_DIR, V1_CAPE_FILENAME);
+    if (!fs.existsSync(capePath)) {
+        fs.writeFileSync(capePath, fs.readFileSync(V1_CAPE_SOURCE_PATH));
+    }
+
+    let cape = capeStmts.getCape.get(V1_CAPE_ID);
+    if (!cape) {
+        capeStmts.insertCape.run(V1_CAPE_ID, V1_CAPE_NAME, V1_CAPE_FILENAME, Date.now());
+        cape = capeStmts.getCape.get(V1_CAPE_ID);
+    }
+    return cape;
+}
+
+function isV1CapeEligible(createdAt) {
+    return Number(createdAt) < V1_CAPE_CUTOFF_AT;
+}
+
+function assignV1CapeIfEligible(userId, createdAt) {
+    if (!isV1CapeEligible(createdAt)) return false;
+    const cape = ensureV1Cape();
+    if (!cape) return false;
+    capeStmts.assignCape.run(cape.id, userId, Date.now());
+    return true;
+}
+
+function backfillV1CapeAssignments() {
+    try {
+        const cape = ensureV1Cape();
+        if (!cape) return;
+
+        const eligible = stmts.listUsers.all().filter((user) => isV1CapeEligible(user.created_at));
+        const assignAll = db.transaction((users) => {
+            for (const user of users) {
+                capeStmts.assignCape.run(cape.id, user.id, Date.now());
+            }
+        });
+        assignAll(eligible);
+        if (eligible.length > 0) {
+            Logger.info('Cape', `Granted the 1.0 cape to ${eligible.length} account${eligible.length === 1 ? '' : 's'} created before version 1.0.0`);
+        }
+    } catch (err) {
+        Logger.error('Cape', `Could not grant the 1.0 cape: ${err.message}`);
+    }
+}
+
+backfillV1CapeAssignments();
 
 // OAuth clients and the single-use authorization codes handed to them. Codes
 // are stored hashed: the plain code only ever exists in the redirect that
@@ -326,15 +404,8 @@ async function sendSkinFile(res, filename) {
     const skinPath = path.resolve(SKIN_UPLOAD_DIR, filename);
     if (!fs.existsSync(skinPath)) return false;
 
-    const image = sharp(skinPath);
-    const metadata = await image.metadata();
-
-    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' });
-    if (metadata.width === 64 && metadata.height === 64) {
-        image.extract({ left: 0, top: 0, width: 64, height: 32 }).png().pipe(res);
-    } else {
-        res.sendFile(skinPath);
-    }
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
+    res.sendFile(skinPath);
     return true;
 }
 
@@ -526,7 +597,10 @@ app.post('/api/register', async (req, res) => {
         }
 
         const hash = await bcrypt.hash(passwordVal.value, BCRYPT_ROUNDS);
-        stmts.createUser.run(uuidv4(), usernameVal.value, hash, Date.now());
+        const userId = uuidv4();
+        const createdAt = Date.now();
+        stmts.createUser.run(userId, usernameVal.value, hash, createdAt);
+        assignV1CapeIfEligible(userId, createdAt);
 
         Logger.info('Auth', `Registered: ${usernameVal.value}`);
         res.status(201).json({ message: 'User created successfully', username: usernameVal.value });
@@ -565,7 +639,7 @@ app.post('/api/login', authLimiter, async (req, res) => {
 
         stmts.updateLastLogin.run(Date.now(), user.id);
         Logger.info('Auth', `Login: ${usernameVal.value}`);
-        res.json({ token, expiresIn: JWT_EXPIRES_IN });
+        res.json({ token, expiresIn: JWT_EXPIRES_IN, slim: !!user.slim });
     } catch (err) {
         Logger.error('Auth', `Login failed: ${err.message}`);
         res.status(500).json({ error: 'Internal server error' });
@@ -597,6 +671,7 @@ app.get('/api/user/:username', (req, res) => {
             created_at: user.created_at,
             last_login: user.last_login,
             has_skin: !!user.skin_path,
+            slim: !!user.slim,
             has_cape: (() => {
                 const choice = capeStmts.getChoice.get(user.id);
                 return !!choice && choice.cape_id !== '';
@@ -604,6 +679,21 @@ app.get('/api/user/:username', (req, res) => {
         });
     } catch (err) {
         Logger.error('Auth', `GetUser failed: ${err.message}`);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+app.post('/api/user/model', authenticateToken, (req, res) => {
+    try {
+        if (typeof req.body?.slim !== 'boolean') {
+            return res.status(400).json({ error: 'slim must be true or false' });
+        }
+
+        stmts.updateSlim.run(req.body.slim ? 1 : 0, req.user.sub);
+        Logger.info('Auth', `Model updated: ${req.user.username || req.user.sub} (${req.body.slim ? 'slim' : 'normal'})`);
+        res.json({ slim: req.body.slim });
+    } catch (err) {
+        Logger.error('Auth', `Model update failed: ${err.message}`);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
@@ -693,6 +783,15 @@ app.get('/cape/:username', (req, res) => {
             if (fs.existsSync(customCapePath)) {
                 res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
                 return res.sendFile(customCapePath);
+            }
+        }
+
+        // 1.5. Accounts created before game version 1.0.0 wear the 1.0 cape by
+        // default when they have not chosen another cape.
+        if (user && isV1CapeEligible(user.created_at)) {
+            const v1Cape = ensureV1Cape();
+            if (v1Cape && sendCapeFile(res, v1Cape.filename)) {
+                return;
             }
         }
 
@@ -839,11 +938,21 @@ function renderAdminPanel(req, res) {
                 username: escapeHtml(username),
             })).join(' ');
 
+        const codes = capeStmts.listCapeCodes.all(cape.id);
+        const codePills = codes.length === 0
+            ? renderView('admin/no-codes.html')
+            : codes.map((entry) => renderView('admin/cape-code-row.html', {
+                id,
+                code: escapeHtml(entry.code),
+                codeState: entry.infinite ? 'infinite' : (entry.redeemed_by ? 'used' : 'unused'),
+            })).join(' ');
+
         return renderView('admin/cape-row.html', {
             id,
             idText: escapeHtml(cape.id),
             name: escapeHtml(cape.name),
             pills,
+            codePills,
             userCount: users.length,
             assignedCount: assigned.length,
             assignAllDisabled: users.length === 0 ? ' disabled' : '',
@@ -874,6 +983,8 @@ function renderAdminPanel(req, res) {
             skinLabel: user.skin_path ? 'Custom skin' : 'Default skin',
             resetSkin: user.skin_path ? renderView('admin/reset-skin.html', { id: userId }) : '',
             capeOptions,
+            modelNormalSelected: user.slim ? '' : ' selected',
+            modelSlimSelected: user.slim ? ' selected' : '',
         });
     }).join('');
 
@@ -922,9 +1033,12 @@ function capeDataUrl(filename) {
 // Admins mint single-use codes shaped "XXX-XXX" for one cape; redeeming a code
 // assigns that cape to the account and equips it. Ambiguous characters
 // (I, O, 0, 1) are left out so a code can be typed from a screenshot.
+// Custom codes (for example CAPE1) are infinite: any number of accounts can
+// redeem them.
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const CODE_MAX_PER_BATCH = 50;
+const CUSTOM_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
 
 function compactCapeCode(raw) {
     return String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CODE_LENGTH);
@@ -932,6 +1046,14 @@ function compactCapeCode(raw) {
 
 function formatCapeCode(compact) {
     return `${compact.slice(0, 3)}-${compact.slice(3)}`;
+}
+
+function normalizeCustomCapeCode(raw) {
+    return String(raw ?? '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+function isValidCustomCapeCode(code) {
+    return CUSTOM_CODE_PATTERN.test(code);
 }
 
 function generateCapeCode() {
@@ -949,7 +1071,7 @@ function createCapeCodes(capeId, count) {
         for (let attempt = 0; attempt < 25; attempt++) {
             const code = formatCapeCode(generateCapeCode());
             try {
-                capeStmts.insertCapeCode.run(code, capeId, Date.now());
+                capeStmts.insertCapeCode.run(code, capeId, Date.now(), 0);
                 codes.push(code);
                 break;
             } catch (err) {
@@ -959,6 +1081,20 @@ function createCapeCodes(capeId, count) {
     }
 
     return codes;
+}
+
+function createCustomCapeCode(capeId, raw) {
+    const code = normalizeCustomCapeCode(raw);
+    if (!isValidCustomCapeCode(code)) {
+        return { error: 'Custom codes use 3-32 letters, numbers, dashes or underscores (for example CAPE1).' };
+    }
+
+    if (capeStmts.getCapeCode.get(code)) {
+        return { error: `The code "${code}" already exists.` };
+    }
+
+    capeStmts.insertCapeCode.run(code, capeId, Date.now(), 1);
+    return { code: code };
 }
 
 app.get('/api/capes', authenticateToken, (req, res) => {
@@ -1008,15 +1144,44 @@ app.post('/api/cape/choice', authenticateToken, (req, res) => {
 });
 
 app.post('/api/capes/redeem', authenticateToken, redeemLimiter, (req, res) => {
-    const compact = compactCapeCode(req.body?.code);
-    if (compact.length !== CODE_LENGTH) {
-        return res.status(400).json({ error: 'Gift codes look like ABC-123.' });
+    const normalized = normalizeCustomCapeCode(req.body?.code);
+    if (normalized.length === 0 || normalized.length > 32) {
+        return res.status(400).json({ error: 'Enter a cape code like ABC-123 or CAPE1.' });
     }
 
-    const code = formatCapeCode(compact);
-    const entry = capeStmts.getCapeCode.get(code);
+    let code = null;
+    if (isValidCustomCapeCode(normalized) && capeStmts.getCapeCode.get(normalized)) {
+        code = normalized;
+    } else {
+        const compact = compactCapeCode(normalized);
+        if (compact.length === CODE_LENGTH) {
+            const formatted = formatCapeCode(compact);
+            if (capeStmts.getCapeCode.get(formatted)) {
+                code = formatted;
+            }
+        }
+    }
+
+    const entry = code ? capeStmts.getCapeCode.get(code) : null;
     const cape = entry ? capeStmts.getCape.get(entry.cape_id) : null;
-    if (!cape) return res.status(404).json({ error: 'That gift code is not valid.' });
+    if (!cape) return res.status(404).json({ error: 'That cape code is not valid.' });
+
+    if (entry.infinite) {
+        try {
+            capeStmts.assignCape.run(cape.id, req.user.sub, Date.now());
+            capeStmts.setChoice.run(req.user.sub, cape.id);
+
+            Logger.info('Cape', `${req.user.username || req.user.sub} redeemed cape "${cape.name}" (${code})`);
+            return res.json({
+                message: `Redeemed "${cape.name}"!`,
+                cape: { id: cape.id, name: cape.name },
+                choice: cape.id,
+            });
+        } catch (err) {
+            Logger.error('Cape', `Redeem failed: ${err.message}`);
+            return res.status(500).json({ error: 'Could not redeem that code.' });
+        }
+    }
 
     if (entry.redeemed_by) {
         const message = entry.redeemed_by === req.user.sub
@@ -1255,6 +1420,40 @@ app.post('/admin/capes/:id/delete', requireAdmin, (req, res) => {
     res.redirect('/admin?msg=' + encodeURIComponent(`Deleted cape "${cape.name}".`));
 });
 
+app.post('/admin/capes/:id/codes', requireAdmin, (req, res) => {
+    const cape = capeStmts.getCape.get(req.params.id);
+    if (!cape) return res.redirect('/admin?err=' + encodeURIComponent('Cape not found.'));
+
+    try {
+        const result = createCustomCapeCode(cape.id, req.body?.code);
+        if (result.error) {
+            return res.redirect('/admin?err=' + encodeURIComponent(result.error));
+        }
+
+        Logger.info('Cape', `Added infinite code "${result.code}" for "${cape.name}"`);
+        res.redirect('/admin?msg=' + encodeURIComponent(`Added infinite code "${result.code}" for "${cape.name}".`));
+    } catch (error) {
+        Logger.error('Cape', `Could not add custom code: ${error.message}`);
+        res.redirect('/admin?err=' + encodeURIComponent('Could not add that code.'));
+    }
+});
+
+app.post('/admin/capes/:id/codes/delete', requireAdmin, (req, res) => {
+    const cape = capeStmts.getCape.get(req.params.id);
+    if (!cape) return res.redirect('/admin?err=' + encodeURIComponent('Cape not found.'));
+
+    const code = normalizeCustomCapeCode(req.body?.code);
+    if (!code) return res.redirect('/admin?err=' + encodeURIComponent('Code is required.'));
+
+    const removed = capeStmts.deleteCapeCode.run(code, cape.id).changes;
+    if (removed === 0) {
+        return res.redirect('/admin?err=' + encodeURIComponent(`No code "${code}" found for that cape.`));
+    }
+
+    Logger.info('Cape', `Removed code "${code}" from "${cape.name}"`);
+    res.redirect('/admin?msg=' + encodeURIComponent(`Removed code "${code}" from "${cape.name}".`));
+});
+
 app.get('/admin/capes/:id/thumb', requireAdmin, (req, res) => {
     const cape = capeStmts.getCape.get(req.params.id);
     if (!cape || !sendCapeFile(res, cape.filename)) {
@@ -1315,6 +1514,16 @@ app.post('/admin/users/:id/skin/reset', requireAdmin, (req, res) => {
 
     Logger.info('Admin', `Reset skin for ${user.username}`);
     res.redirect('/admin?msg=' + encodeURIComponent(`Reset skin for ${user.username}.`));
+});
+
+app.post('/admin/users/:id/model', requireAdmin, (req, res) => {
+    const user = stmts.findById.get(req.params.id);
+    if (!user) return res.redirect('/admin?err=' + encodeURIComponent('Player not found.'));
+
+    const slim = String(req.body?.slim) === '1' || String(req.body?.slim) === 'true';
+    stmts.updateSlim.run(slim ? 1 : 0, user.id);
+    Logger.info('Admin', `Set model for ${user.username}: ${slim ? 'slim' : 'normal'}`);
+    res.redirect('/admin?msg=' + encodeURIComponent(`Set ${user.username}'s model to ${slim ? 'slim' : 'normal'}.`));
 });
 
 app.post('/admin/users/:id/cape', requireAdmin, (req, res) => {
@@ -1502,6 +1711,7 @@ app.get('/api/admin/state', requireAdminToken, (req, res) => {
                 texture: capeDataUrl(cape.filename),
                 assigned: capeStmts.assignmentsForCape.all(cape.id).map((row) => row.username),
                 codeCounts: { total: codes.total, unused: codes.unused },
+                codes: capeStmts.listCapeCodes.all(cape.id),
             };
         });
 
@@ -1513,6 +1723,7 @@ app.get('/api/admin/state', requireAdminToken, (req, res) => {
                 createdAt: user.created_at,
                 lastLogin: user.last_login,
                 hasSkin: !!user.skin_path,
+                slim: !!user.slim,
                 capeId: choice ? choice.cape_id : null,
             };
         });
@@ -1661,6 +1872,27 @@ app.post('/api/admin/capes/:id/codes', requireAdminToken, (req, res) => {
     const cape = capeStmts.getCape.get(req.params.id);
     if (!cape) return res.status(404).json({ error: 'Cape not found.' });
 
+    const customRaw = typeof req.body?.code === 'string' ? req.body.code : '';
+    if (customRaw.trim() !== '') {
+        try {
+            const result = createCustomCapeCode(cape.id, customRaw);
+            if (result.error) {
+                return res.status(400).json({ error: result.error });
+            }
+
+            Logger.info('Cape', `Added infinite code "${result.code}" for "${cape.name}"`);
+            return res.status(201).json({
+                code: result.code,
+                codes: [result.code],
+                cape: { id: cape.id, name: cape.name },
+                message: `Added infinite code "${result.code}" for "${cape.name}".`,
+            });
+        } catch (err) {
+            Logger.error('Cape', `Custom code failed: ${err.message}`);
+            return res.status(500).json({ error: 'Could not add that code.' });
+        }
+    }
+
     const requested = Number.parseInt(String(req.body?.count ?? ''), 10);
     const count = Number.isFinite(requested) ? Math.min(Math.max(requested, 1), CODE_MAX_PER_BATCH) : 1;
 
@@ -1686,6 +1918,33 @@ app.get('/api/admin/capes/:id/codes', requireAdminToken, (req, res) => {
     const cape = capeStmts.getCape.get(req.params.id);
     if (!cape) return res.status(404).json({ error: 'Cape not found.' });
     res.json({ codes: capeStmts.listCapeCodes.all(cape.id) });
+});
+
+app.delete('/api/admin/capes/:id/codes/:code', requireAdminToken, (req, res) => {
+    const cape = capeStmts.getCape.get(req.params.id);
+    if (!cape) return res.status(404).json({ error: 'Cape not found.' });
+
+    const code = normalizeCustomCapeCode(req.params.code);
+    if (!code) return res.status(400).json({ error: 'Code is required.' });
+
+    const removed = capeStmts.deleteCapeCode.run(code, cape.id).changes;
+    if (removed === 0) {
+        return res.status(404).json({ error: `No code "${code}" found for that cape.` });
+    }
+
+    Logger.info('Cape', `Removed code "${code}" from "${cape.name}"`);
+    res.json({ message: `Removed code "${code}" from "${cape.name}".` });
+});
+
+app.post('/api/admin/users/:id/model', requireAdminToken, (req, res) => {
+    const user = stmts.findById.get(req.params.id);
+    if (!user) return res.status(404).json({ error: 'Player not found.' });
+
+    const raw = req.body?.slim;
+    const slim = raw === true || raw === 1 || raw === '1' || raw === 'true';
+    stmts.updateSlim.run(slim ? 1 : 0, user.id);
+    Logger.info('Admin', `Set model for ${user.username}: ${slim ? 'slim' : 'normal'}`);
+    res.json({ slim, message: `Set ${user.username}'s model to ${slim ? 'slim' : 'normal'}.` });
 });
 
 app.post('/api/admin/users/purge-spam', requireAdminToken, (req, res) => {
@@ -2871,7 +3130,10 @@ app.post('/developers/login', oauthLoginLimiter, async (req, res) => {
             }
 
             const hash = await bcrypt.hash(passwordVal.value, BCRYPT_ROUNDS);
-            stmts.createUser.run(uuidv4(), usernameVal.value, hash, Date.now());
+            const userId = uuidv4();
+            const createdAt = Date.now();
+            stmts.createUser.run(userId, usernameVal.value, hash, createdAt);
+            assignV1CapeIfEligible(userId, createdAt);
             Logger.info('Developers', `Registered account ${usernameVal.value} from the developer portal`);
         } else {
             const found = stmts.findByUsername.get(usernameVal.value);

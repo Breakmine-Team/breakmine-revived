@@ -1,8 +1,6 @@
 import WorldGenerator from "./WorldGenerator.js";
 import { BlockRegistry } from "../block/BlockRegistry.js";
 
-// The Bob dimension reuses the overworld's terrain shape, but every solid block
-// is a bob block: no caves, ravines, ores, trees or plants. Only bob and water.
 export default class BobWorldGenerator extends WorldGenerator {
 
     constructor(world, seed, worldType = "bob") {

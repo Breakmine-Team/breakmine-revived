@@ -3,29 +3,36 @@ import MathHelper from "../../util/MathHelper.js";
 import BoundingBox from "../../util/BoundingBox.js";
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import PaintPalette from "./block/PaintPalette.js";
 import BearingDrive from "./block/BearingDrive.js";
+import { tickSignalNetwork } from "./SignalNetwork.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import Vector3 from "../../util/Vector3.js";
 import Vector4 from "../../util/Vector4.js";
 import MetadataChunkBlock from "../../util/MetadataChunkBlock.js";
+import Rope from "../../util/Rope.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 import ContainerFurnace from "../inventory/container/ContainerFurnace.js";
+import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
+import ThawManager from "../freezing/ThawManager.js";
 import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from "../../util/WeatherConstants.js";
+import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
 export default class World {
 
     static TOTAL_HEIGHT = ChunkSection.SIZE * 16; 
 
     static COLLISION_EPSILON = 0.001;
+    static LOCAL_ENTITY_ID_START = 0x40000000;
 
     constructor(minecraft) {
         this.minecraft = minecraft;
 
         this.entities = [];
-        this.nextEntityId = 3;
+        this.nextEntityId = World.LOCAL_ENTITY_ID_START;
 
         this.ticks = 0;
 
@@ -54,6 +61,14 @@ export default class World {
         this.processingNeighborUpdates = false;
 
         this.blockEntities = new Map();
+
+        this.recentPlayerPlacements = new Map();
+
+        this.paintTints = new Map();
+        this.dimension = 0;
+
+        this.ropes = new Map();
+        this.ropeVersion = 0;
 
         this.offGridField = null;
         this.extraOffGridFields = [];
@@ -85,13 +100,17 @@ export default class World {
             map: this.cloudTexture,
             transparent: true,
             depthTest: true,
-            alphaTest: true,
+            depthWrite: true,
+            alphaTest: 0.5,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
             side: THREE.DoubleSide
         });
 
         this.clouds = new THREE.Mesh(planeGeometry, cloudMaterial);
         this.clouds.rotation.x = -Math.PI / 2;
-        this.clouds.position.y = 192;
+        this.clouds.position.y = 192.01;
         this.group.add(this.clouds);
         this.cloudOffset = 0;
         this.setCloudMode(this.minecraft.settings.clouds ?? 'fast');
@@ -158,19 +177,27 @@ export default class World {
 
         BearingDrive.tickWorld(this);
 
+        tickSignalNetwork(this);
+
         this.tickBlockEntities();
 
         if (this.blockInventories) {
             for (const [key, inv] of this.blockInventories) {
-                if (key.startsWith("furnace:")) {
+                if (key.startsWith("furnace:") || key.startsWith("freezer:")) {
                     const parts = key.split(":");
                     if (parts.length === 4) {
                         const pos = { x: parseInt(parts[1]), y: parseInt(parts[2]), z: parseInt(parts[3]) };
-                        ContainerFurnace.tickFurnace(inv, pos, this);
+                        if (key.startsWith("furnace:")) {
+                            ContainerFurnace.tickFurnace(inv, pos, this);
+                        } else {
+                            ContainerFreezer.tickFreezer(inv, pos, this, this.minecraft?.player);
+                        }
                     }
                 }
             }
         }
+
+        ThawManager.tick(this);
 
         let lightLevel = this.calculateSkylightSubtracted(1.0);
         if (lightLevel !== this.skylightSubtracted) {
@@ -267,7 +294,6 @@ export default class World {
         }
     }
 
-    // Occasional cave ambience, played only when the player has no sky access.
     tickCaveSounds() {
         const player = this.minecraft ? this.minecraft.player : null;
         const soundManager = this.minecraft ? this.minecraft.soundManager : null;
@@ -285,7 +311,6 @@ export default class World {
         }
 
         if (!this.isCaveAt(player.x, player.y, player.z)) {
-            // Above ground: check again shortly instead of waiting a full interval.
             this.caveSoundTimer = 100;
             return;
         }
@@ -298,7 +323,6 @@ export default class World {
         return 1200 + Math.floor(Math.random() * 3600);
     }
 
-    // A position is considered a cave when it receives no sky light.
     isCaveAt(x, y, z) {
         return this.getSavedLightValue(EnumSkyBlock.SKY, Math.floor(x), Math.floor(y), Math.floor(z)) === 0;
     }
@@ -349,17 +373,32 @@ export default class World {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geometry.computeVertexNormals();
-        const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: true, side: THREE.DoubleSide });
+        const material = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.82,
+            depthWrite: true,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1,
+            side: THREE.DoubleSide
+        });
         this.fancyClouds = new THREE.Mesh(geometry, material);
-        this.fancyClouds.position.y = 192;
+        this.fancyClouds.position.y = 192.01;
         this.fancyClouds.visible = this.minecraft.settings.clouds === 'fancy' && this.worldType !== "hellish";
         this.group.add(this.fancyClouds);
+        // Sorting is off, so transparent meshes draw in scene graph order. The
+        // clouds are added async, after entities, which made them draw over
+        // skin layers. Keep both cloud meshes before every entity group.
+        const cloudsIndex = this.group.children.indexOf(this.clouds);
+        if (cloudsIndex !== -1) {
+            this.group.children.splice(this.group.children.indexOf(this.fancyClouds), 1);
+            this.group.children.splice(cloudsIndex, 0, this.fancyClouds);
+        }
         this.updateClouds();
     }
 
     scheduleBlockTick(x, y, z, delay) {
-        // Networked sessions never run the local block tick loop, so a queued
-        // tick here would only pile up.
         if (this.minecraft && typeof this.minecraft.isSingleplayer === "function"
             && !this.minecraft.isSingleplayer()) {
             return;
@@ -383,10 +422,7 @@ export default class World {
         }
     }
 
-    
     animateBlockMove(x, y, z, toX, toY, toZ, duration = 150, options = {}) {
-        // Movement is simulated locally, so only run it where block ticks run.
-        // Moves the server announced are animated everywhere.
         if (options.fromServer !== true
             && this.minecraft && typeof this.minecraft.isSingleplayer === "function"
             && !this.minecraft.isSingleplayer()) {
@@ -436,7 +472,6 @@ export default class World {
         return true;
     }
 
-    
     finishBlockAnimation(animation) {
         const index = this.blockAnimations.indexOf(animation);
         if (index !== -1) {
@@ -449,7 +484,6 @@ export default class World {
         if (this.getBlockAt(animation.toX, animation.toY, animation.toZ) === 0) {
             this.setBlockAt(animation.toX, animation.toY, animation.toZ, animation.blockId, animation.data);
 
-            // Keep falling blocks cascading one step at a time.
             this.scheduleBlockTick(animation.toX, animation.toY, animation.toZ, 0);
         } else if (this.chunkExists(animation.fromX >> 4, animation.fromZ >> 4)
             && this.getBlockAt(animation.fromX, animation.fromY, animation.fromZ) === 0) {
@@ -636,11 +670,25 @@ export default class World {
         }
 
         if (includeOffGrid) {
+            const ignoreField = context !== null && context !== undefined
+                ? context.ignoreOffGridField
+                : undefined;
+
             for (const field of this.getOffGridFields()) {
+                if (field === ignoreField) {
+                    continue;
+                }
                 if (field.cells.size > 0) {
                     field.addCollisionBoxes(region, boundingBoxList);
                 }
             }
+        }
+
+        if (region.minY < VOID_FLOOR_Y) {
+            boundingBoxList.push(new BoundingBox(
+                region.minX, VOID_FLOOR_Y - 1.0, region.minZ,
+                region.maxX, VOID_FLOOR_Y, region.maxZ
+            ));
         }
 
         return boundingBoxList;
@@ -702,7 +750,6 @@ export default class World {
         }
     }
 
-    
     updateChunkSkyLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
@@ -736,7 +783,6 @@ export default class World {
         }
     }
 
-    
     resetChunkBlockLight(chunk) {
         const sectionCount = World.TOTAL_HEIGHT / ChunkSection.SIZE;
         for (let layer = 0; layer < sectionCount; layer++) {
@@ -747,7 +793,6 @@ export default class World {
         }
     }
 
-    
     updateChunkLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
@@ -757,20 +802,17 @@ export default class World {
         this.queueChunkLight(chunk);
     }
 
-    
     queueChunkLight(chunk) {
         if (!chunk || !chunk.loaded) return;
 
         const x1 = chunk.x * ChunkSection.SIZE;
         const z1 = chunk.z * ChunkSection.SIZE;
-        this.updateLight(EnumSkyBlock.SKY, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
+        if (this.worldType !== "hellish") {
+            this.updateLight(EnumSkyBlock.SKY, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
+        }
         this.updateLight(EnumSkyBlock.BLOCK, x1, 0, z1, x1 + ChunkSection.SIZE - 1, World.TOTAL_HEIGHT - 1, z1 + ChunkSection.SIZE - 1);
     }
 
-    // Relight a freshly generated chunk straight away instead of leaving it to
-    // the budgeted light queue, which starves or drops these updates while the
-    // neighbouring chunks are still arriving and leaves black patches until
-    // something else happens to touch them.
     relightChunk(chunk) {
         if (!chunk) return;
 
@@ -812,7 +854,6 @@ export default class World {
         return this.chunkProvider !== null && this.chunkProvider.chunkExists(chunkX, chunkZ);
     }
 
-    
     chunkReady(chunkX, chunkZ) {
         if (this.chunkProvider === null) {
             return false;
@@ -823,7 +864,6 @@ export default class World {
         return this.chunkExists(chunkX, chunkZ);
     }
 
-    
     getHeightAt(x, z) {
         if (!this.chunkExists(x >> 4, z >> 4)) {
             return 0;
@@ -831,7 +871,6 @@ export default class World {
         return this.getChunkAt(x >> 4, z >> 4).getHeightAt(x & 15, z & 15);
     }
 
-    
     getHighestBlockAt(x, z) {
         if (!this.chunkExists(x >> 4, z >> 4)) {
             return 0;
@@ -839,13 +878,11 @@ export default class World {
         return this.getChunkAt(x >> 4, z >> 4).getHighestBlockAt(x & 15, z & 15);
     }
 
-    
     isHighestBlock(x, y, z) {
         let chunk = this.getChunkAt(x >> 4, z >> 4)
         return chunk.isHighestBlock(x & 15, y, z & 15);
     }
 
-    
     isAboveGround(x, y, z) {
         let chunk = this.getChunkAt(x >> 4, z >> 4)
         return chunk.isAboveGround(x & 15, y, z & 15);
@@ -870,9 +907,18 @@ export default class World {
             return;
         }
 
+        if (section.getLightAt(sourceType, x & 15, y & 15, z & 15) === lightLevel) {
+            return;
+        }
+
         section.setLightAt(sourceType, x & 15, y & 15, z & 15, lightLevel);
 
-        this.onBlockChanged(x, y, z);
+        const lx = x & 15;
+        const ly = y & 15;
+        const lz = z & 15;
+        if (lx === 0 || lx === 15 || ly === 0 || ly === 15 || lz === 0 || lz === 15) {
+            this.setModified(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+        }
     }
 
     isSolidBlockAt(x, y, z) {
@@ -888,6 +934,31 @@ export default class World {
     isTranslucentBlockAt(x, y, z) {
         let typeId = this.getBlockAt(x, y, z);
         return typeId === 0 || Block.getById(typeId).isTranslucent();
+    }
+
+    recordPlayerPlacement(x, y, z, typeId) {
+        const key = x + "," + y + "," + z;
+        this.recentPlayerPlacements.set(key, { x, y, z, typeId, ticks: this.ticks });
+        if (this.recentPlayerPlacements.size > 256) {
+            const cutoff = this.ticks - 1200;
+            for (const [entryKey, entry] of this.recentPlayerPlacements) {
+                if (entry.ticks < cutoff || this.recentPlayerPlacements.size <= 256) {
+                    this.recentPlayerPlacements.delete(entryKey);
+                }
+            }
+        }
+    }
+
+    isRecentPlayerPlacement(x, y, z) {
+        const entry = this.recentPlayerPlacements.get(x + "," + y + "," + z);
+        if (!entry) {
+            return false;
+        }
+        if (this.ticks - entry.ticks > 1200 || this.getBlockAt(x, y, z) !== entry.typeId) {
+            this.recentPlayerPlacements.delete(x + "," + y + "," + z);
+            return false;
+        }
+        return true;
     }
 
     setBlockAt(x, y, z, type, data = 0) {
@@ -909,6 +980,7 @@ export default class World {
 
         if (oldTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
 
         if (oldBlock && oldBlock.onBlockRemoved && (type === 0 || oldTypeId !== type)) {
@@ -954,7 +1026,6 @@ export default class World {
         this.onBlockChanged(x, y, z);
     }
 
-    
     setBlockAtNoEvents(x, y, z, type, data = 0) {
         if (y < 0 || y >= World.TOTAL_HEIGHT) {
             return;
@@ -966,15 +1037,24 @@ export default class World {
         }
 
         let prevTypeId = this.getBlockAt(x, y, z);
-        if (prevTypeId === type && this.getBlockDataAt(x, y, z) === data) {
+        let prevData = this.getBlockDataAt(x, y, z);
+        if (prevTypeId === type && prevData === data) {
             return;
         }
 
         let section = chunk.getSection(y >> 4);
         section.setBlockAt(x & 15, y & 15, z & 15, type, data);
 
+        if (type !== 0 && type === prevTypeId && prevData !== data) {
+            const changedBlock = Block.getById(type);
+            if (changedBlock && typeof changedBlock.onBlockDataChanged === "function") {
+                changedBlock.onBlockDataChanged(this, x, y, z, data);
+            }
+        }
+
         if (prevTypeId !== type || type === 0) {
             this.removeBlockEntity(x, y, z);
+            this.paintTints.delete(World.paintTintKey(this.dimension, x, y, z));
         }
         if (type !== 0 && type !== prevTypeId) {
             let newBlock = Block.getById(type);
@@ -989,23 +1069,22 @@ export default class World {
             }
         }
 
+        chunk.updateHeightForBlockChange(x & 15, y, z & 15, type);
+
         this.updateLight(EnumSkyBlock.SKY, x, y, z, x, y, z);
         this.updateLight(EnumSkyBlock.BLOCK, x, y, z, x, y, z);
 
         this.onBlockChanged(x, y, z);
     }
 
-
     static blockEntityKey(x, y, z) {
         return `${x},${y},${z}`;
     }
 
-    
     getBlockEntity(x, y, z) {
         return this.blockEntities.get(World.blockEntityKey(x, y, z)) || null;
     }
 
-    
     setBlockEntity(x, y, z, entity) {
         if (!entity) {
             this.removeBlockEntity(x, y, z);
@@ -1022,7 +1101,6 @@ export default class World {
         this.blockEntities.set(World.blockEntityKey(x, y, z), entity);
     }
 
-    
     removeBlockEntity(x, y, z) {
         let key = World.blockEntityKey(x, y, z);
         let entity = this.blockEntities.get(key);
@@ -1041,7 +1119,6 @@ export default class World {
         return entity;
     }
 
-    
     moveBlockEntity(fromX, fromY, fromZ, toX, toY, toZ) {
         let entity = this.removeBlockEntity(fromX, fromY, fromZ);
         if (entity) {
@@ -1051,7 +1128,6 @@ export default class World {
         return entity;
     }
 
-    
     onBlockEntityChanged(entity) {
         if (!entity) return;
         let chunk = this.chunkExists(entity.x >> 4, entity.z >> 4)
@@ -1066,7 +1142,6 @@ export default class World {
         }
     }
 
-    
     tickBlockEntities() {
         if (this.blockEntities.size === 0) return;
         for (let entity of Array.from(this.blockEntities.values())) {
@@ -1081,7 +1156,6 @@ export default class World {
         }
     }
 
-    
     getBlockEntitiesInChunk(chunkX, chunkZ) {
         if (!this.chunkExists(chunkX, chunkZ)) return [];
         let chunk = this.getChunkAt(chunkX, chunkZ);
@@ -1090,7 +1164,6 @@ export default class World {
             : [];
     }
 
-    
     loadBlockEntities(chunk) {
         if (!chunk || !Array.isArray(chunk.blockEntities)) return;
         for (let entity of chunk.blockEntities) {
@@ -1099,7 +1172,6 @@ export default class World {
         }
     }
 
-    
     unloadBlockEntities(chunk) {
         if (!chunk || !Array.isArray(chunk.blockEntities)) return;
         for (let entity of chunk.blockEntities) {
@@ -1140,7 +1212,6 @@ export default class World {
         }
     }
 
-    
     notifyNeighborBlockChange(x, y, z) {
         this.neighborUpdateQueue.push([x, y, z]);
         if (this.processingNeighborUpdates) return;
@@ -1215,6 +1286,7 @@ export default class World {
 
     getOffGridFieldAt(x, y, z) {
         for (const field of this.getOffGridFields()) {
+            if (field.isPosed()) continue;
             if (field.covers(x, y, z)) {
                 return field;
             }
@@ -1223,20 +1295,24 @@ export default class World {
     }
 
     getBlockAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (field.isPosed()) continue;
-            const fieldTypeId = field.getBlockAt(x, y, z);
-            if (fieldTypeId !== -1) return fieldTypeId;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (field.isPosed()) continue;
+                const fieldTypeId = field.getBlockAt(x, y, z);
+                if (fieldTypeId !== -1) return fieldTypeId;
+            }
         }
         let chunkSection = this.getChunkAtBlock(x, y, z);
         return chunkSection == null ? 0 : chunkSection.getBlockAt(x & 15, y & 15, z & 15);
     }
 
     getBlockDataAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (field.isPosed()) continue;
-            const fieldData = field.getBlockDataAt(x, y, z);
-            if (fieldData !== -1) return fieldData;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (field.isPosed()) continue;
+                const fieldData = field.getBlockDataAt(x, y, z);
+                if (fieldData !== -1) return fieldData;
+            }
         }
         let chunkSection = this.getChunkAtBlock(x, y, z);
         return chunkSection == null ? 0 : chunkSection.getBlockDataAt(x & 15, y & 15, z & 15);
@@ -1244,6 +1320,96 @@ export default class World {
 
     getBlockAtFace(x, y, z, face) {
         return this.getBlockAt(x + face.x, y + face.y, z + face.z);
+    }
+
+    static paintTintKey(dimension, x, y, z) {
+        return `${dimension},${x},${y},${z}`;
+    }
+
+    getBlockTintIndex(x, y, z, dimension = this.dimension) {
+        const index = this.paintTints.get(World.paintTintKey(dimension, x, y, z));
+        return index === undefined ? 0 : index;
+    }
+
+    getBlockTint(x, y, z) {
+        if (this.paintTints.size === 0) {
+            return 0xffffff;
+        }
+        const index = this.paintTints.get(World.paintTintKey(this.dimension, x, y, z));
+        return index === undefined ? 0xffffff : PaintPalette.getColor(index);
+    }
+
+    setBlockTint(x, y, z, index, dimension = this.dimension) {
+        if (index === undefined || index === null || PaintPalette.isUndyed(index)) {
+            this.clearBlockTint(x, y, z, dimension);
+            return;
+        }
+
+        const key = World.paintTintKey(dimension, x, y, z);
+        if (this.paintTints.get(key) === index) {
+            return;
+        }
+
+        this.paintTints.set(key, index);
+        if (dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
+    }
+
+    clearBlockTint(x, y, z, dimension = this.dimension) {
+        if (this.paintTints.delete(World.paintTintKey(dimension, x, y, z))
+            && dimension === this.dimension) {
+            this.onBlockChanged(x, y, z);
+        }
+    }
+
+    setRopes(list) {
+        this.ropes.clear();
+        for (const entry of Array.isArray(list) ? list : []) {
+            const rope = Rope.normalize(entry);
+            if (rope !== null) {
+                this.ropes.set(rope.id, rope);
+            }
+        }
+        this.ropeVersion++;
+    }
+
+    addRope(entry) {
+        const rope = Rope.normalize(entry);
+        if (rope === null) {
+            return false;
+        }
+
+        if (this.ropes.has(rope.id)) {
+            return true;
+        }
+
+        this.ropes.set(rope.id, rope);
+        this.ropeVersion++;
+        return true;
+    }
+
+    removeRope(id) {
+        if (!this.ropes.delete(String(id))) {
+            return false;
+        }
+
+        this.ropeVersion++;
+        return true;
+    }
+
+    getRopesAttachedTo(dimension, x, y, z) {
+        const attached = [];
+        for (const rope of this.ropes.values()) {
+            if (rope.dimension !== dimension) continue;
+
+            const first = rope.x1 === x && rope.y1 === y && rope.z1 === z;
+            const second = rope.x2 === x && rope.y2 === y && rope.z2 === z;
+            if (first || second) {
+                attached.push(rope);
+            }
+        }
+        return attached;
     }
 
     getChunkSectionAt(chunkX, layerY, chunkZ) {
@@ -1261,6 +1427,16 @@ export default class World {
 
     onBlockChanged(x, y, z) {
         this.setModified(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+
+        if (!this.entities || this.entities.length === 0) {
+            return;
+        }
+
+        for (const entity of this.entities) {
+            if (entity && typeof entity.onBlockChanged === "function") {
+                entity.onBlockChanged(x, y, z);
+            }
+        }
     }
 
     setModified(minX, minY, minZ, maxX, maxY, maxZ) {
@@ -1290,7 +1466,6 @@ export default class World {
         }
     }
 
-    
     rayTraceBlocks(from, to, slab = false) {
         let best = this.traceWorldRay(from, to, slab);
         let bestDistance = best !== null && typeof best !== "number"
@@ -1316,7 +1491,6 @@ export default class World {
         return best;
     }
 
-    
     getRayTraceBlockAt(x, y, z) {
         const field = this.getOffGridFieldAt(x, y, z);
         if (field !== null && field.cells.size > 0) {
@@ -1491,10 +1665,12 @@ export default class World {
     }
 
     getCelestialAngle(partialTicks) {
+        if (this.minecraft?.creditsScene?.active) {
+            return MathHelper.calculateCelestialAngle(13500, 0);
+        }
         return MathHelper.calculateCelestialAngle(this.time, partialTicks);
     }
 
-    
     setWorldType(worldType) {
         this.worldType = worldType || "normal";
 
@@ -1507,8 +1683,15 @@ export default class World {
         }
     }
 
+    getBiomeAt(x, z) {
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
+        if (!chunk || !chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') return null;
+        let biomeId = chunk.getBiomeAt(x & 15, z & 15);
+        return BiomeRegistry.getById(biomeId) || null;
+    }
+
     getTemperature(x, y, z) {
-        let chunk = this.getChunkAtBlock(x, z);
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk) return 0.75;
 
         let localX = x & 15;
@@ -1527,7 +1710,7 @@ export default class World {
     }
 
     getHumidity(x, y, z) {
-        let chunk = this.getChunkAtBlock(x, z);
+        let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk) return 0.85;
 
         let localX = x & 15;
@@ -1549,6 +1732,9 @@ export default class World {
         if (this.worldType === "hellish") {
             return new Vector3(0.35, 0.05, 0.03);
         }
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector3(0.82, 0.38, 0.2);
+        }
 
         let angle = this.getCelestialAngle(partialTicks);
         let brightness = Math.cos(angle * 3.141593 * 2.0) * 2.0 + 0.5;
@@ -1560,7 +1746,7 @@ export default class World {
             brightness = 1.0;
         }
 
-        let temperature = this.getTemperature(x, z);
+        let temperature = this.getTemperature(x, 0, z);
         let rgb = this.getSkyColorByTemp(temperature);
 
         let red = (rgb >> 16 & 0xff) / 255;
@@ -1593,6 +1779,9 @@ export default class World {
         if (this.worldType === "hellish") {
             return new Vector3(0.55, 0.09, 0.05);
         }
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector3(0.96, 0.5, 0.24);
+        }
 
         let angle = this.getCelestialAngle(partialTicks);
         let rotation = Math.cos(angle * Math.PI * 2.0) * 2.0 + 0.5;
@@ -1618,6 +1807,9 @@ export default class World {
     }
 
     getSunriseSunsetColor(partialTicks) {
+        if (this.minecraft?.creditsScene?.active) {
+            return new Vector4(1.0, 0.46, 0.14, 1.0);
+        }
         let angle = this.getCelestialAngle(partialTicks);
         let rotation = Math.cos(angle * Math.PI * 2.0);
 
@@ -1675,6 +1867,7 @@ export default class World {
 
     updateDynamicLighting() {
         if (!this.minecraft.player) return;
+        if (!this.minecraft.settings || !this.minecraft.settings.dynamicLights) return;
 
         const player = this.minecraft.player;
         const playerX = Math.floor(player.x);
@@ -1685,7 +1878,11 @@ export default class World {
             this.lastPlayerX = playerX;
             this.lastPlayerY = playerY;
             this.lastPlayerZ = playerZ;
-            this.markChunksAroundPlayerDirty();
+
+            const stack = player.inventory.getItemInSelectedSlot();
+            if (this.getItemLightValue(stack.getType()) > 0) {
+                this.markChunksAroundPlayerDirty();
+            }
         }
     }
 
@@ -1724,9 +1921,11 @@ export default class World {
     }
 
     getTotalLightAt(x, y, z) {
-        for (const field of this.getOffGridFields()) {
-            if (!field.isPosed() && field.covers(x, y, z)) {
-                return 15;
+        if (this.offGridField !== null || this.extraOffGridFields.length > 0) {
+            for (const field of this.getOffGridFields()) {
+                if (!field.isPosed() && field.covers(x, y, z)) {
+                    return 15;
+                }
             }
         }
 
@@ -1736,6 +1935,9 @@ export default class World {
 
         let section = this.getChunkSectionAt(x >> 4, y >> 4, z >> 4);
         let baseLight = section.getTotalLightAt(x & 15, y & 15, z & 15);
+        if (this.worldType === "hellish" && baseLight < 8) {
+            baseLight = 8;
+        }
 
         if (this.minecraft.settings.dynamicLights && this.minecraft.player) {
             const player = this.minecraft.player;
@@ -1814,9 +2016,11 @@ export default class World {
             if (index !== -1) {
                 this.entities.splice(index, 1);
             }
+            if (typeof entity.onEntityRemoved === "function") {
+                entity.onEntityRemoved();
+            }
             if (entity.renderer && entity.renderer.group) {
                 this.group.remove(entity.renderer.group);
-                // Despawned entities keep their model buffers otherwise.
                 entity.renderer.group.traverse(node => {
                     if (!node.isMesh) return;
                     if (node.geometry) node.geometry.dispose();

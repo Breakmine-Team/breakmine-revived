@@ -626,7 +626,6 @@ const COLOR_SUFFIXES = {
     "Dye": "tinte"
 };
 
-
 const COLOR_AGREEMENT = {
     "lana": "blanca", "hormigón": "blanco", "polvo de hormigón": "blanco", "terracota": "blanca", "tinte": "blanco"
 };

@@ -4,9 +4,7 @@ import BlockShaftPart from "./BlockShaftPart.js";
 import ShaftRenderer from "../../../render/ShaftRenderer.js";
 import ShaftDrive from "../ShaftDrive.js";
 
-
 const P = (pixels) => pixels / 16;
-
 
 const PIVOT = Object.freeze({x: 0.5, y: 0.5, z: 0.5});
 
@@ -15,9 +13,7 @@ const LOG_TEXTURE = 'spruce_log';
 const SHAFT_TEXTURE = 'stone';
 const PLANK_TEXTURE = 'spruce_planks';
 
-
 const TEXTURE = PLANK_TEXTURE;
-
 
 const SPOKES = [
     [13, -1, -8, 14, 17, 0],
@@ -25,7 +21,6 @@ const SPOKES = [
     [-8, -1, 2, 0, 17, 3],
     [16, -1, 13, 24, 17, 14]
 ];
-
 
 const INNER_PLANKS = [
     {box: [-2, -0.6, 4, 0, 16.6, 12], yaw: 45},
@@ -100,7 +95,6 @@ function getParts() {
 
 export default class BlockWaterWheel extends BlockShaftPart {
 
-    
     static RPM = 8;
 
     constructor(id, textureSlotId) {
@@ -117,7 +111,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         this.isWaterWheel = true;
     }
 
-    
     getShaftParts() {
         return [];
     }
@@ -126,7 +119,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         return TEXTURE;
     }
 
-    
     getTextureForFace(face) {
         return TEXTURE;
     }
@@ -135,7 +127,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         return getParts();
     }
 
-    
     getPlacementMetadata() {
         return ShaftRenderer.AXIS.Z;
     }
@@ -144,7 +135,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         return ShaftRenderer.AXIS.Z;
     }
 
-    
     static isWaterBlock(block) {
         if (!block) {
             return false;
@@ -157,7 +147,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         return /\bwater\b/i.test(name) && block.isShaftPart !== true;
     }
 
-    
     hasWater(world, x, y, z) {
         if (!world || typeof world.getBlockAt !== 'function') {
             return false;
@@ -180,7 +169,6 @@ export default class BlockWaterWheel extends BlockShaftPart {
         return false;
     }
 
-    
     getWaterDrive(world, x, y, z) {
         if (!this.hasWater(world, x, y, z)) {
             return null;

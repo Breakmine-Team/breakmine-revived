@@ -1,6 +1,12 @@
+import { IS_BETA_CHANNEL } from "./BetaVersion.js";
+
 export default class GameSettings {
 
     constructor() {
+        this.keyBreak = 'Mouse0';
+        this.keyPlace = 'Mouse2';
+        this.keyPickBlock = 'Mouse1';
+
         this.keyForward = 'KeyW';
         this.keyLeft = 'KeyA';
         this.keyBack = 'KeyS';
@@ -10,12 +16,14 @@ export default class GameSettings {
         this.keySprinting = 'ControlLeft';
 
         this.keyDrop = 'KeyQ';
+        this.keyRagdoll = 'KeyR';
         this.keyTogglePerspective = 'F5';
         this.keyToggleGui = 'F1';
         this.keyScreenshot = 'F2';
         this.keyDebug = 'F3';
 
         this.keyOpenInventory = 'KeyE';
+        this.keySwapOffhand = 'KeyF';
         for (let slot = 1; slot <= 9; slot++) {
             this['keyHotbar' + slot] = 'Digit' + slot;
         }
@@ -45,17 +53,21 @@ export default class GameSettings {
         this.ambientOcclusion = true;
         this.fancyLeaves = false;
         this.shadows = false;
+        this.shadowResolution = '2048';
+        this.waterReflectivity = 0;
+        this.waterWaviness = 0.5;
         this.sensitivity = 100;
         this.viewDistance = 4;
         this.fogType = 'modern';
         this.showRealmsButton = false;
         this.experimentalUi = false;
+        this.mcpeMenu = false;
         this.debugOverlay = false;
         this.showChunkBoundaries = false;
         this.showEntityBoundingBoxes = false;
         this.serverAddress = '';
-        this.apiUrl = 'api.breakmine.com';
-        this.tunnelServer = 'tunnel.breakmine.com';
+        this.apiUrl = IS_BETA_CHANNEL ? 'apibeta.breakmine.com': 'api.breakmine.com';
+        this.tunnelServer = IS_BETA_CHANNEL ? 'tunnelbeta.breakmine.com': 'tunnel.breakmine.com';
         this.showNino = true;
         this.proxyAddress = '';
         this.safePlacing = false;
@@ -73,28 +85,57 @@ export default class GameSettings {
 
         this.tvmode = false;
 
+        this.pointerLockDelay = false;
+
         this.token = ''; 
         this.username = '';
 
         this.loggedIn = false;
 
+        this.slimSkin = false;
+
         this.selectedTexturePack = null;
+
+        this.shaderPack = null;
     }
 
-    
     getResolution() {
         const value = Number(this.resolution);
         if (!Number.isFinite(value)) return 1;
         return Math.min(1, Math.max(0.1, value));
     }
 
-    
+    getShadowResolution() {
+        const value = Number(this.shadowResolution);
+        if (!Number.isFinite(value) || value <= 0) return 2048;
+        return Math.min(4096, Math.max(256, Math.round(value)));
+    }
+
+    isSlimSkin() {
+        return Boolean(this.loggedIn && this.slimSkin);
+    }
+
+    getWaterReflectivity() {
+        return this._getUnitInterval('waterReflectivity', 0.4);
+    }
+
+    getWaterWaviness() {
+        return this._getUnitInterval('waterWaviness', 0.5);
+    }
+
+    _getUnitInterval(key, fallback) {
+        const value = Number(this[key]);
+        if (!Number.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(0, Math.min(1, value));
+    }
+
     getMouseSensitivity() {
         const value = Number(this.sensitivity);
         return Number.isFinite(value) && value > 0 ? value : 100;
     }
 
-    
     getRemoteSensitivity() {
         const value = Number(this.remoteSensitivity);
         return Number.isFinite(value) && value > 0 ? value : 100;
@@ -135,7 +176,6 @@ export default class GameSettings {
         }
     }
 
-    
     getModKeybind(setting, fallback = null) {
         const map = this.modKeybinds;
         return map && Object.prototype.hasOwnProperty.call(map, setting)
@@ -143,7 +183,6 @@ export default class GameSettings {
             : fallback;
     }
 
-    
     setModKeybind(setting, key) {
         if (!this.modKeybinds || typeof this.modKeybinds !== 'object' || Array.isArray(this.modKeybinds)) {
             this.modKeybinds = {};

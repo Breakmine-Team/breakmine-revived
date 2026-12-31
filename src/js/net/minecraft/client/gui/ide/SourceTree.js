@@ -1,5 +1,3 @@
-// Folder tree for the IDE's file browser. Pure data in, pure data out: no DOM and
-// no Vite-only imports, so the tree can be tested straight from Node.
 
 function sortChildren(node) {
     if (!node.dir) return;
@@ -12,7 +10,6 @@ function sortChildren(node) {
     for (const child of node.children) sortChildren(child);
 }
 
-// `files` are plain paths such as "net/minecraft/client/ModLoader.js".
 export function buildSourceTree(files) {
     const root = { name: "", path: "", dir: true, children: [] };
     const directories = new Map([["", root]]);
@@ -52,7 +49,6 @@ export function countFiles(node) {
     return total;
 }
 
-// Every folder path in the tree, parents before children.
 export function collectDirectoryPaths(node, collected = []) {
     if (!node.dir) return collected;
 
@@ -64,7 +60,6 @@ export function collectDirectoryPaths(node, collected = []) {
     return collected;
 }
 
-// Folder paths that have to be open for `file` to be visible.
 export function ancestorPaths(file) {
     const parts = String(file).split("/").filter(Boolean);
     const paths = [];

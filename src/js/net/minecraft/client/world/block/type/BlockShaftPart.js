@@ -2,8 +2,6 @@ import Block from "../Block.js";
 import ShaftRenderer from "../../../render/ShaftRenderer.js";
 import ShaftDrive from "../ShaftDrive.js";
 
-
-
 const YAW_TO_AXIS = [
     ShaftRenderer.AXIS.Z,
     ShaftRenderer.AXIS.X,
@@ -31,42 +29,34 @@ export default class BlockShaftPart extends Block {
         return false;
     }
 
-    
     getShaftParts() {
         return [{part: ShaftRenderer.PART.SHAFT, texture: this.getShaftTexture()}];
     }
 
-    
     getShaftTexture() {
         return 'stone';
     }
 
-    
     getTextureForFace(face) {
         return this.getShaftTexture();
     }
 
-    
     isCog() {
         return false;
     }
 
-    
     getCogRadius() {
         return 9 / 16;
     }
 
-    
     getDrive(world, x, y, z, tick) {
         return ShaftDrive.resolve(world, x, y, z, tick);
     }
 
-    
     getShaftRpm(world, x, y, z, tick) {
         return this.getDrive(world, x, y, z, tick).rpm;
     }
 
-    
     getShaftDirection(world, x, y, z, tick) {
         return this.getDrive(world, x, y, z, tick).direction;
     }
@@ -75,12 +65,10 @@ export default class BlockShaftPart extends Block {
         return ShaftRenderer.getAxis(data);
     }
 
-    
     isUprightPart(data) {
         return this.getAxis(data) === ShaftRenderer.AXIS.Y;
     }
 
-    
     getPlacementMetadata(world, x, y, z, face, yaw = 0) {
         const faceId = BlockShaftPart.getFaceId(face);
         if (faceId === 0 || faceId === 1) {
@@ -91,7 +79,6 @@ export default class BlockShaftPart extends Block {
         return YAW_TO_AXIS[dirIndex];
     }
 
-    
     static getFaceId(face) {
         if (typeof face === "number") {
             return face | 0;
@@ -140,7 +127,6 @@ export default class BlockShaftPart extends Block {
         }
     }
 
-    
     onBlockTick(world, x, y, z) {
         if (!world) {
             return;

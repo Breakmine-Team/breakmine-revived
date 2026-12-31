@@ -25,6 +25,9 @@ export default class PlayerEntity extends EntityLiving {
         this.health = 20;
         this.isDead = false;
 
+        this.maxAirSupply = 300;
+        this.airSupply = this.maxAirSupply;
+
         this.typeOfDeath = 'hit the ground too hard';
 
         this.fallDistance = 0;
@@ -42,6 +45,7 @@ export default class PlayerEntity extends EntityLiving {
 
         this.sprinting = false;
         this.flying = false;
+        this.blocking = false;
 
         this.prevFovModifier = 0;
         this.fovModifier = 0;
@@ -60,6 +64,27 @@ export default class PlayerEntity extends EntityLiving {
 
         this.width = 0.6;
         this.height = 1.8;
+
+        this.ragdollBody = null;
+
+        this.ridingEntity = null;
+
+        this.seat = null;
+
+        this.remoteSeat = null;
+
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
+
+        this.boatContraption = null;
+
+        this.boatStatusText = "Controlling Boat, shift to exit";
+
+        this.steerForward = 0.0;
+        this.steerStrafe = 0.0;
+
+        this.lastBoatInput = null;
     }
 
     handleInventoryChanged() {
@@ -83,6 +108,19 @@ export default class PlayerEntity extends EntityLiving {
             username: this.username,
             inventory: this.inventory.toNetworkState()
         });
+    }
+
+    getArmorPoints() {
+        let points = 0;
+        for (let slot = 36; slot <= 39; slot++) {
+            const stack = this.inventory?.getItemInSlot(slot);
+            if (!stack || stack.isEmpty()) continue;
+            const item = Block.getById(stack.getType());
+            if (item && typeof item.armorPoints === 'number') {
+                points += item.armorPoints;
+            }
+        }
+        return points;
     }
 
     sendHealthUpdate() {
@@ -113,7 +151,6 @@ export default class PlayerEntity extends EntityLiving {
         this.setPosition(spawn.x, spawn.y, spawn.z);
     }
 
-    
     turn(motionX, motionY, sensitivityPercent = this.minecraft.settings.getMouseSensitivity()) {
         let sensitivity = sensitivityPercent / 500;
         this.rotationYaw = this.rotationYaw + motionX * sensitivity;
@@ -135,7 +172,480 @@ export default class PlayerEntity extends EntityLiving {
         super.onUpdate();
     }
 
+    followRagdollBody() {
+        const box = this.ragdollBody && this.ragdollBody.boundingBox;
+        if (!box) {
+            return;
+        }
+
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+        this.onGround = true;
+
+        this.setPosition(
+            (box.minX + box.maxX) * 0.5,
+            box.minY,
+            (box.minZ + box.maxZ) * 0.5
+        );
+    }
+
+    isSitting() {
+        return this.ridingEntity !== null || this.seat !== null || this.remoteSeat !== null;
+    }
+
+    applyRemoteSeat(state) {
+        if (!state || state.sitting !== true) {
+            this.remoteSeat = null;
+            return;
+        }
+
+        const yaw = Number(state.yaw);
+        this.remoteSeat = {
+            yaw: Number.isFinite(yaw) ? yaw : null,
+            cart: state.cart === true,
+            slot: Number.isFinite(Number(state.slot)) ? Math.floor(Number(state.slot)) : 0,
+            cell: PlayerEntity.readSeatCell(state.block)
+        };
+    }
+
+    static readSeatCell(block) {
+        if (!block || typeof block !== "object") {
+            return null;
+        }
+
+        const x = Math.floor(Number(block.x));
+        const y = Math.floor(Number(block.y));
+        const z = Math.floor(Number(block.z));
+
+        return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)
+            ? {x, y, z}
+            : null;
+    }
+
+    getSeatCell() {
+        const seat = this.seat ?? this.remoteSeat;
+        const cell = seat?.cell;
+
+        if (!cell) {
+            return null;
+        }
+
+        return {x: cell.x, y: cell.y, z: cell.z, slot: seat.slot ?? 0};
+    }
+
+    getSeatState() {
+        if (this.seat !== null) {
+            const cell = this.seat.cell;
+            return {
+                sitting: true,
+                cart: false,
+                yaw: Math.round(this.seat.yaw * 10) / 10,
+                block: cell ? {x: cell.x, y: cell.y, z: cell.z} : null,
+                slot: this.seat.slot
+            };
+        }
+
+        if (this.ridingEntity !== null) {
+            return {sitting: true, cart: true, yaw: null, block: null, slot: 0};
+        }
+
+        return null;
+    }
+
+    sendSeatState() {
+        if (!this.minecraft || typeof this.minecraft.isInGame !== 'function'
+            || !this.minecraft.isInGame() || this.minecraft.isSingleplayer?.() === true) {
+            return;
+        }
+
+        const networkHandler = this.minecraft.playerController?.getNetworkHandler?.();
+        const manager = networkHandler?.getNetworkManager?.();
+        if (!manager || typeof manager.sendJson !== 'function') {
+            return;
+        }
+
+        try {
+            manager.sendJson({type: 'seat:state', seat: this.getSeatState()});
+        } catch (error) {
+        }
+    }
+
+    isSleeping() {
+        return this.sleeping;
+    }
+
+    static isSleepTime(time) {
+        const t = ((Number(time) || 0) % 24000 + 24000) % 24000;
+        return t >= 12541 && t <= 23458;
+    }
+
+    sleepAt(bed) {
+        if (!bed || this.sleeping || this.isDead || this.spectator
+            || this.ragdollBody !== null) {
+            return false;
+        }
+
+        if (this.seat !== null) {
+            this.standUp();
+        }
+
+        const facing = bed.facing & 3;
+        const yaw = facing * 90;
+        const [dx, dz] = [[0, 1], [-1, 0], [0, -1], [1, 0]][facing];
+
+        this.sleeping = true;
+        this.sleepTimer = 0;
+        this.sleepBed = {
+            footX: bed.footX,
+            footY: bed.y,
+            footZ: bed.footZ,
+            headX: bed.footX + dx,
+            headZ: bed.footZ + dz,
+            yaw
+        };
+
+        this.rotationYaw = yaw;
+        this.rotationPitch = 0;
+        this.renderYawOffset = yaw;
+        this.prevRenderYawOffset = yaw;
+        this.rotationYawHead = yaw;
+        this.prevRotationYawHead = yaw;
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+
+        this.followSleeping();
+
+        const time = this.world.time || 0;
+        if (PlayerEntity.isSleepTime(time)) {
+            const morning = (Math.floor(time / 24000) + 1) * 24000;
+            this.skipToMorning(morning);
+        }
+
+        return true;
+    }
+
+    getSleepingPosition(sleep) {
+        const dx = sleep.headX - sleep.footX;
+        const dz = sleep.headZ - sleep.footZ;
+        const bodyOffset = 8 * 7 / 120;
+        return {
+            x: (sleep.footX + sleep.headX + 1) / 2 + dx * bodyOffset,
+            z: (sleep.footZ + sleep.headZ + 1) / 2 + dz * bodyOffset
+        };
+    }
+
+    followSleeping() {
+        const sleep = this.sleepBed;
+        if (sleep === null) {
+            return;
+        }
+
+        const footBlock = BlockRegistry.BED;
+        const headBlock = BlockRegistry.BED_HEAD;
+        const isBed = (id) => id === (footBlock && footBlock.id) || id === (headBlock && headBlock.id);
+        const footId = this.world.getBlockAt(sleep.footX, sleep.footY, sleep.footZ);
+        const headId = this.world.getBlockAt(sleep.headX, sleep.footY, sleep.headZ);
+
+        if (!isBed(footId) || !isBed(headId)) {
+            this.wakeUp(false);
+            return;
+        }
+
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+        this.onGround = true;
+
+        const pos = this.getSleepingPosition(sleep);
+        this.setPosition(
+            pos.x,
+            sleep.footY + 9 / 16 - 1.15,
+            pos.z
+        );
+    }
+
+    wakeUp(placeOnBed = true) {
+        if (!this.sleeping) {
+            return;
+        }
+
+        const sleep = this.sleepBed;
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
+
+        if (sleep && placeOnBed) {
+            this.motionX = 0;
+            this.motionY = 0;
+            this.motionZ = 0;
+            this.fallDistance = 0;
+            this.onGround = true;
+            const pos = this.getSleepingPosition(sleep);
+            this.setPosition(
+                pos.x,
+                sleep.footY + 9 / 16 + 0.05,
+                pos.z
+            );
+        }
+    }
+
+    skipToMorning(morning) {
+        const mc = this.minecraft;
+        if (!mc) {
+            return;
+        }
+
+        if (typeof mc.isSingleplayer === 'function' && mc.isSingleplayer()) {
+            this.world.time = morning;
+            return;
+        }
+
+        const manager = mc.playerController?.getNetworkHandler?.()?.getNetworkManager?.();
+        if (manager && typeof manager.sendJson === 'function') {
+            manager.sendJson({type: 'sleep', time: morning});
+        }
+    }
+
+    sitAt(seat) {
+        if (this.seat !== null) {
+            return false;
+        }
+
+        this.seat = {
+            x: seat.x,
+            y: seat.y,
+            z: seat.z,
+            yaw: seat.yaw,
+            blockId: seat.blockId ?? 0,
+            cell: seat.cell ?? null,
+            slot: seat.slot ?? 0
+        };
+
+        this.renderYawOffset = this.seat.yaw;
+        this.prevRenderYawOffset = this.seat.yaw;
+        this.rotationYawHead = this.seat.yaw;
+        this.prevRotationYawHead = this.seat.yaw;
+
+        this.followSeat();
+        this.sendSeatState();
+
+        return true;
+    }
+
+    followSeat() {
+        const seat = this.seat;
+        if (seat === null) {
+            return;
+        }
+
+        const cell = seat.cell;
+        if (cell !== null && this.world.getBlockAt(cell.x, cell.y, cell.z) !== seat.blockId) {
+            this.standUp();
+            return;
+        }
+
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+        this.onGround = true;
+
+        const look = MathHelper.wrapAngleTo180(this.rotationYaw - seat.yaw);
+        this.rotationYawHead = seat.yaw + MathHelper.clamp(look, -60, 60);
+
+        this.setPosition(seat.x, seat.y, seat.z);
+    }
+
+    standUp() {
+        const seat = this.seat;
+        if (seat === null) {
+            return;
+        }
+
+        this.seat = null;
+
+        const radians = MathHelper.toRadians(seat.yaw);
+        const forwardX = -Math.sin(radians);
+        const forwardZ = Math.cos(radians);
+
+        this.setPosition(seat.x + forwardX * 0.85, seat.y, seat.z + forwardZ * 0.85);
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.onGround = true;
+
+        this.sendSeatState();
+    }
+
+    followRidingEntity() {
+        const cart = this.ridingEntity;
+        if (cart === null) {
+            return;
+        }
+
+        if (cart.isDead) {
+            this.dismount();
+            return;
+        }
+
+        this.motionX = 0;
+        this.motionY = 0;
+        this.motionZ = 0;
+        this.fallDistance = 0;
+        this.onGround = true;
+
+        this.setPosition(cart.x, cart.y + cart.seatHeight, cart.z);
+    }
+
+    dismount() {
+        const cart = this.ridingEntity;
+        if (cart === null) {
+            return;
+        }
+
+        this.ridingEntity = null;
+        if (cart.passenger === this) {
+            cart.passenger = null;
+        }
+
+        const look = this.getLook(1.0);
+        const length = Math.hypot(look.x, look.z);
+        const sideX = length > 0.001 ? look.x / length : 1.0;
+        const sideZ = length > 0.001 ? look.z / length : 0.0;
+
+        this.setPosition(cart.x + sideX * 0.9, cart.y + 0.1, cart.z + sideZ * 0.9);
+        this.motionX = sideX * 0.1;
+        this.motionY = 0;
+        this.motionZ = sideZ * 0.1;
+        this.onGround = true;
+
+        this.sendSeatState();
+    }
+
+    isBlocking() {
+        return this.blocking === true;
+    }
+
+    applyRemoteBlocking(blocking) {
+        if (this === this.minecraft.player) {
+            return;
+        }
+        this.blocking = blocking === true;
+    }
+
+    sendBlockingState() {
+        if (!this.minecraft || typeof this.minecraft.isInGame !== 'function'
+            || !this.minecraft.isInGame() || this.minecraft.isSingleplayer?.() === true) {
+            return;
+        }
+
+        const manager = this.minecraft.playerController?.getNetworkHandler?.()?.getNetworkManager?.();
+        if (!manager || typeof manager.sendJson !== 'function') {
+            return;
+        }
+
+        try {
+            manager.sendJson({type: 'blocking:state', blocking: this.blocking === true});
+        } catch (error) {
+        }
+    }
+
+    updateBlocking() {
+        if (this !== this.minecraft.player) {
+            return;
+        }
+
+        const rightHeld = Keyboard.isKeyDown(this.minecraft.settings?.keyPlace);
+        const inGame = this.minecraft.currentScreen === null && !this.isDead;
+
+        let hasSword = false;
+        if (inGame && rightHeld) {
+            const main = this.inventory.getItemInSelectedSlot();
+            if (main && !main.isEmpty() && Block.getById(main.getType())?.toolType === 'sword') {
+                hasSword = true;
+            }
+            const offhand = this.inventory.getItemInSlot(40);
+            if (!hasSword && offhand && !offhand.isEmpty()
+                && Block.getById(offhand.getType())?.toolType === 'sword') {
+                hasSword = true;
+            }
+        }
+
+        if (hasSword !== this.blocking) {
+            this.blocking = hasSword;
+            this.sendBlockingState();
+        }
+    }
+
     onLivingUpdate() {
+        this.updateBlocking();
+
+        if (this.sleeping) {
+            if (this === this.minecraft.player) {
+                this.updateKeyboardInput();
+                this.sleepTimer++;
+
+                if (this.isSneaking() || this.jumping
+                    || Math.abs(this.moveForward) > 0.01 || Math.abs(this.moveStrafing) > 0.01
+                    || (this.sleepTimer > 20 && !PlayerEntity.isSleepTime(this.world.time || 0))) {
+                    this.wakeUp();
+                    return;
+                }
+            } else {
+                this.sleepTimer++;
+            }
+
+            this.rotationYawHead = this.rotationYaw;
+            this.followSleeping();
+            return;
+        }
+
+        if (this === this.minecraft.player
+            && (this.seat !== null || this.ridingEntity !== null)
+            && this.ticksExisted % 20 === 0) {
+            this.sendSeatState();
+        }
+
+        if (this.ragdollBody !== null) {
+            this.rotationYawHead = this.rotationYaw;
+            this.followRagdollBody();
+            return;
+        }
+
+        if (this.seat !== null) {
+            this.prevCameraYaw = this.cameraYaw;
+            this.prevCameraPitch = this.cameraPitch;
+
+            if (this === this.minecraft.player) {
+                this.updateKeyboardInput();
+
+                if (this.isSneaking()) {
+                    this.standUp();
+                    return;
+                }
+            }
+
+            this.followSeat();
+            return;
+        }
+
+        if (this.ridingEntity !== null) {
+            this.rotationYawHead = this.rotationYaw;
+
+            if (this === this.minecraft.player) {
+                this.updateKeyboardInput();
+                this.ridingEntity.applyRiderInput(this.moveForward, this.isSneaking());
+            }
+
+            this.followRidingEntity();
+            return;
+        }
+
         this.prevCameraYaw = this.cameraYaw;
         this.prevCameraPitch = this.cameraPitch;
 
@@ -151,6 +661,20 @@ export default class PlayerEntity extends EntityLiving {
 
         if (this === this.minecraft.player) {
             this.updateKeyboardInput();
+            this.updateBoatControl();
+
+            if (this.boatContraption !== null) {
+                this.steerForward = this.moveForward;
+                this.steerStrafe = this.moveStrafing;
+                this.moveForward = 0;
+                this.moveStrafing = 0;
+                this.jumping = false;
+                this.sendBoatInput();
+            } else {
+                this.steerForward = 0;
+                this.steerStrafe = 0;
+                this.lastBoatInput = null;
+            }
         }
 
         if (!prevJumping && this.jumping) {
@@ -211,6 +735,151 @@ export default class PlayerEntity extends EntityLiving {
         }
         this.cameraYaw += (speedXZ - this.cameraYaw) * 0.4;
         this.cameraPitch += (speedY - this.cameraPitch) * 0.8;
+
+        this.updateLavaDamage();
+        this.updateAirSupply();
+    }
+
+    updateAirSupply() {
+        if (this !== this.minecraft.player || this.creative || this.spectator || this.isDead) {
+            return;
+        }
+
+        if (!this.isHeadInWater()) {
+            this.airSupply = this.maxAirSupply;
+            return;
+        }
+
+        if (this.airSupply > 0) {
+            this.airSupply--;
+            return;
+        }
+
+        this.airSupply--;
+        if (this.airSupply <= -20) {
+            this.airSupply = 0;
+            this.typeOfDeath = 'drowned';
+            this.damageEntitySimple(2);
+            this.minecraft.soundManager.playSoundMono('random.hit', 1.0, 1.0);
+        }
+    }
+
+    updateLavaDamage() {
+        if (this !== this.minecraft.player || this.creative || this.spectator
+            || this.isDead || this.hurtTime !== 0 || !this.isInLava()) {
+            return;
+        }
+
+        this.damageEntitySimple(2);
+        this.minecraft.soundManager.playSoundMono('random.fire_hurt', 1.0, 1.0);
+        this.typeOfDeath = 'tried to swim in lava';
+    }
+
+    updateBoatControl() {
+        const boat = this.boatContraption;
+
+        if (boat === null) {
+            this.setBoatStatusText(false);
+            return;
+        }
+
+        if (this.isDead || boat.pilot !== this || !boat.isSteerableAt(this)) {
+            this.leaveBoat();
+            return;
+        }
+
+        this.setBoatStatusText(true);
+    }
+
+    setBoatStatusText(visible) {
+        const overlay = this.minecraft ? this.minecraft.ingameOverlay : null;
+
+        if (!overlay || typeof overlay.setStatusText !== "function") {
+            return;
+        }
+
+        if (visible) {
+            overlay.setStatusText(this.boatStatusText);
+        } else if (typeof overlay.getStatusText === "function"
+            && overlay.getStatusText() === this.boatStatusText) {
+            overlay.clearStatusText();
+        }
+    }
+
+    boardBoat(contraption) {
+        if (!contraption || typeof contraption.isSteerableAt !== "function"
+            || !contraption.isSteerableAt(this)) {
+            return false;
+        }
+
+        this.leaveBoat();
+
+        this.boatContraption = contraption;
+        contraption.pilot = this;
+
+        this.setBoatStatusText(true);
+
+        return true;
+    }
+
+    leaveBoat() {
+        const boat = this.boatContraption;
+
+        if (boat !== null) {
+            if (boat.pilot === this) {
+                boat.pilot = null;
+            }
+
+            if (boat.remote) {
+                this.sendBoatControl(boat, 0.0, 0.0, this.rotationYaw);
+            }
+
+            this.boatContraption = null;
+        }
+
+        this.lastBoatInput = null;
+        this.setBoatStatusText(false);
+    }
+
+    sendBoatInput() {
+        const boat = this.boatContraption;
+
+        if (boat === null || !boat.remote) {
+            return;
+        }
+
+        const forward = this.steerForward || 0.0;
+        const strafe = this.steerStrafe || 0.0;
+        const yaw = Math.round(this.rotationYaw * 10) / 10;
+        const signature = forward + "|" + strafe + "|" + yaw;
+
+        if (signature === this.lastBoatInput && this.ticksExisted % 4 !== 0) {
+            return;
+        }
+
+        this.lastBoatInput = signature;
+        this.sendBoatControl(boat, forward, strafe, yaw);
+    }
+
+    sendBoatControl(boat, forward, strafe, yaw) {
+        const manager = typeof boat.getNetworkManager === "function"
+            ? boat.getNetworkManager()
+            : null;
+
+        if (manager === null) {
+            return;
+        }
+
+        try {
+            manager.sendJson({
+                type: "contraption:control",
+                id: boat.syncId,
+                forward: forward,
+                strafe: strafe,
+                yaw: yaw
+            });
+        } catch (error) {
+        }
     }
 
     isInWater() {
@@ -385,7 +1054,7 @@ export default class PlayerEntity extends EntityLiving {
                 } else if (this.wasOnGround !== this.onGround && !this.wasOnGround) {
                     if (this.fallDistance > 3) {
                         let damage = this.fallDistance - 3;
-                        this.damageEntitySimple(Math.abs(damage));
+                        this.damageEntitySimple(Math.abs(damage), false);
 
                         this.minecraft.soundManager.playSoundMono('random.hit', 1.0, 1.0);
 
@@ -400,12 +1069,6 @@ export default class PlayerEntity extends EntityLiving {
                     this.fallDistance = 0;
                 }
                 this.wasOnGround = this.onGround;
-            }
-
-            if (!this.creative && !this.spectator && this.isInLava() && this.hurtTime === 0 && !this.isDead) {
-                this.damageEntitySimple(2);
-                this.minecraft.soundManager.playSoundMono('random.fire_hurt', 1.0, 1.0);
-                this.typeOfDeath = 'tried to swim in lava';
             }
 
             if (this.health <= 0 && !this.isDead) {
@@ -462,6 +1125,23 @@ export default class PlayerEntity extends EntityLiving {
         return this.sprinting ? 0.13 : 0.1;
     }
 
+    creditsAheadBlock() {
+        return {
+            x: Math.floor(this.x),
+            y: Math.floor(this.y),
+            z: Math.floor(this.z + 0.7)
+        };
+    }
+
+    shouldWalkJump() {
+        if (!this.onGround) return false;
+
+        const ahead = this.creditsAheadBlock();
+
+        return this.world.isSolidBlockAt(ahead.x, ahead.y, ahead.z)
+            && !this.world.isSolidBlockAt(ahead.x, ahead.y + 1, ahead.z);
+    }
+
     moveRelative(forward, up, strafe, friction) {
         let distance = strafe * strafe + up * up + forward * forward;
 
@@ -495,6 +1175,25 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     updateKeyboardInput() {
+        if (this.minecraft.creditsScene?.active) {
+            const ahead = this.creditsAheadBlock();
+            const blocked = this.world.isSolidBlockAt(ahead.x, ahead.y, ahead.z);
+            const tall = this.world.isSolidBlockAt(ahead.x, ahead.y + 1, ahead.z);
+
+            if (this.onGround && blocked && tall) {
+                this.minecraft.creditsScene.clearObstacleRow(this.world, ahead.x, ahead.y, ahead.z);
+                this.jumping = false;
+            } else {
+                this.jumping = this.shouldWalkJump();
+            }
+
+            this.moveForward = 0.55;
+            this.moveStrafing = 0.0;
+            this.sprinting = false;
+            this.setSneaking(false);
+            return;
+        }
+
         let moveForward = 0.0;
         let moveStrafe = 0.0;
 
@@ -560,6 +1259,11 @@ export default class PlayerEntity extends EntityLiving {
                 moveStrafe = moveStrafe * 0.3;
                 moveForward = moveForward * 0.3;
             }
+
+            if (this.blocking) {
+                moveStrafe = moveStrafe * 0.2;
+                moveForward = moveForward * 0.2;
+            }
         }
 
         this.moveForward = moveForward;
@@ -569,7 +1273,36 @@ export default class PlayerEntity extends EntityLiving {
         this.setSneaking(sneaking);
     }
 
+    updateBodyRotation() {
+        if (this.seat !== null) {
+            this.renderYawOffset = this.seat.yaw;
+            return;
+        }
+
+        if (this.remoteSeat !== null && this.remoteSeat.yaw !== null) {
+            const look = MathHelper.wrapAngleTo180(this.rotationYawHead - this.remoteSeat.yaw);
+            this.rotationYawHead = this.remoteSeat.yaw + MathHelper.clamp(look, -60, 60);
+            this.renderYawOffset = this.remoteSeat.yaw;
+            return;
+        }
+
+        super.updateBodyRotation();
+    }
+
     getEyeHeight() {
+        if (this.ridingEntity !== null || this.seat !== null) {
+            return 1.1;
+        }
+
+        if (this.sleeping) {
+            return 2.0;
+        }
+
+        const box = this.ragdollBody && this.ragdollBody.boundingBox;
+        if (box) {
+            return Math.max(0.2, Math.min(1.62, box.maxY - this.y + 0.12));
+        }
+
         return this.isSneaking() ? 1.50 : 1.62;
     }
 
@@ -586,7 +1319,6 @@ export default class PlayerEntity extends EntityLiving {
 
         this.setFOVModifier((value - 1.0) * 10);
     }
-
 
     setFOVModifier(fov) {
         this.prevFovModifier = this.fovModifier;
@@ -626,7 +1358,23 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     die() {
+        this.dismount();
+        this.standUp();
+        this.wakeUp(false);
+
         if (this === this.minecraft.player) {
+            if (typeof this.minecraft.endPlayerRagdoll === 'function') {
+                this.minecraft.endPlayerRagdoll();
+            }
+
+            if (typeof this.minecraft.soundManager?.playPlayerDeath === 'function') {
+                this.minecraft.soundManager.playPlayerDeath(1.0);
+            }
+
+            if (typeof this.minecraft.spawnPlayerCorpse === 'function') {
+                this.minecraft.spawnPlayerCorpse(this);
+            }
+
             this.minecraft.displayScreen(new GuiDeath(this));
             if (!this.minecraft.isSingleplayer()) {
                 try {
@@ -638,32 +1386,49 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     respawn() {
+        if (typeof this.minecraft.endPlayerRagdoll === 'function') {
+            this.minecraft.endPlayerRagdoll();
+        }
+
         this.health = 20;
         this.isDead = false;
+        this.airSupply = this.maxAirSupply;
+        this.sleeping = false;
+        this.sleepBed = null;
+        this.sleepTimer = 0;
+        this.ragdollBody = null;
+        this.seat = null;
+        this.remoteSeat = null;
         this.sendHealthUpdate();
 
         this.fallDistance = 0;
         this.wasOnGround = false;
 
+        let spawnX = 0;
+        let spawnY = 64;
+        let spawnZ = 0;
+
         if (this.world.spawn && this.world.spawn.x !== undefined) {
-            this.setPosition(this.world.spawn.x, this.world.spawn.y, this.world.spawn.z);
+            spawnX = this.world.spawn.x;
+            spawnY = this.world.spawn.y;
+            spawnZ = this.world.spawn.z;
         } else if (this.world.spawnX !== undefined) {
-            this.setPosition(this.world.spawnX, this.world.spawnY, this.world.spawnZ);
-        } else {
-            this.setPosition(0, 64, 0);
+            spawnX = this.world.spawnX;
+            spawnY = this.world.spawnY;
+            spawnZ = this.world.spawnZ;
         }
+
+        this.setPositionAndRotation(spawnX, spawnY, spawnZ, this.rotationYaw, this.rotationPitch);
 
         this.motionX = 0;
         this.motionY = 0;
         this.motionZ = 0;
     }
 
-    
     getLook(partialTicks) {
         return this.getVectorForRotation(this.rotationPitch, this.rotationYaw);
     }
 
-    
     getVectorForRotation(pitch, yaw) {
         let z = Math.cos(-yaw * 0.017453292 - Math.PI);
         let x = Math.sin(-yaw * 0.017453292 - Math.PI);
@@ -671,8 +1436,6 @@ export default class PlayerEntity extends EntityLiving {
         let y = Math.sin(-pitch * 0.017453292);
         return new Vector3(x * xz, y, z * xz);
     }
-
-    
 
     rayTrace(blockReachDistance, partialTicks) {
         let from = this.getPositionEyes(partialTicks);
@@ -688,11 +1451,9 @@ export default class PlayerEntity extends EntityLiving {
         }
         let currentReach = reachPoint ? from.distanceTo(reachPoint) : blockReachDistance;
 
-
         return blockHit;
     }
 
-    
     getTurntableSpin() {
         const world = this.world;
         if (!world || typeof world.getBlockAt !== 'function') {

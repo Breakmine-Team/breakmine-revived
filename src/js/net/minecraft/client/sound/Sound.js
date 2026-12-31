@@ -7,7 +7,6 @@ export default class Sound {
         Sound.minecraft = minecraft;
     }
 
-    
     static play(name, volume = 1.0, pitch = 1.0) {
         if (!Sound.minecraft || typeof name !== 'string') {
             return;

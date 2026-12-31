@@ -1,8 +1,5 @@
 import { Buffer } from '../../../../../libraries/buffer.js';
 
-
-
-
 class MalformedPacketError extends Error {
     constructor(message) {
         super(message);
@@ -10,9 +7,7 @@ class MalformedPacketError extends Error {
     }
 }
 
-
 const MAX_STRING_LENGTH = 32767;
-
 
 function varIntSize(value) {
     let size = 1;
@@ -23,8 +18,6 @@ function varIntSize(value) {
     }
     return size;
 }
-
-
 
 function ensureReadable(buffer, offset, size) {
     if (!Buffer.isBuffer(buffer)) {

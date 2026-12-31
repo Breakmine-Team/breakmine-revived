@@ -53,7 +53,6 @@ class TunnelLib {
     
     static defaultServerUrl = null;
 
-    
     constructor(serverUrl) {
         this.serverUrl = normalizeServerUrl(serverUrl || TunnelLib.defaultServerUrl || defaultServerUrl());
 
@@ -69,7 +68,6 @@ class TunnelLib {
          this._pendingToTargetBytes = 0;
     }
 
-    
     createTunnel(targetUrl, { lazy = true, maxJoiners = 5 } = {}) {
         this._targetUrl = targetUrl;
         this._lazy      = lazy;
@@ -90,7 +88,6 @@ class TunnelLib {
             const handleMessage = (event) => {
                 const raw = event.data;
 
-                
                 if (this._code === null) {
                     let msg;
                     try { msg = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw)); }
@@ -113,7 +110,6 @@ class TunnelLib {
                     return;
                 }
 
-                
                 if (isControlFrame(raw)) {
                     try {
                         const ctrl = JSON.parse(raw);
@@ -132,7 +128,6 @@ class TunnelLib {
                     } catch {  }
                 }
 
-                
                 this._forwardToTarget(raw);
             };
 
@@ -183,19 +178,14 @@ class TunnelLib {
         });
     }
 
-    
     onPeerJoin(cb) { this._onPeerJoin = cb; }
 
-    
     onPeerLeave(cb) { this._onPeerLeave = cb; }
 
-    
     get code() { return this._code; }
 
-    
     get isActive() { return this._ws !== null && this._ws.readyState === 1; }
 
-    
     close() {
         this._closeTarget();
         if (this._ws) {
@@ -205,7 +195,6 @@ class TunnelLib {
         this._code = null;
     }
 
-    
     _connectTarget() {
         if (this._targetWs) return; 
         this._closingTarget = false;
@@ -239,7 +228,6 @@ class TunnelLib {
         };
     }
 
-    
     _forwardToTarget(data) {
         if (this._targetWs && this._targetWs.readyState === 1) {
             this._targetWs.send(data);
@@ -255,7 +243,6 @@ class TunnelLib {
         this._pendingToTargetBytes += size;
     }
 
-    
     _flushPendingToTarget() {
         if (!this._targetWs || this._targetWs.readyState !== 1) return;
 
@@ -275,7 +262,6 @@ class TunnelLib {
         }
     }
 
-    
     _forwardToTunnel(data) {
         if (this._ws && this._ws.readyState === 1) {
             this._ws.send(data);
@@ -299,7 +285,6 @@ class TunnelLib {
         }
     }
 }
-
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = { TunnelLib };

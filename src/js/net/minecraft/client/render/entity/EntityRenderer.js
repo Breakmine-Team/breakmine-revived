@@ -9,6 +9,8 @@ export default class EntityRenderer {
         this.tessellator = new Tessellator();
         this.group = new THREE.Object3D();
         this.hurtTimestamp = 0;
+        this.appliedHurt = false;
+        this.hurtOverlayDirty = true;
     }
 
     rebuild(entity) {
@@ -21,6 +23,7 @@ export default class EntityRenderer {
         let brightness = this.group.buildMeta.brightness;
         this.tessellator.setColor(brightness, brightness, brightness);
         this.model.rebuild(this.tessellator, this.group);
+        this.hurtOverlayDirty = true;
     }
 
     fillMeta(entity, meta) {
@@ -36,20 +39,35 @@ export default class EntityRenderer {
         let currentMeta = {};
         this.fillMeta(entity, currentMeta);
         let previousMeta = this.group.buildMeta;
-        return JSON.stringify(currentMeta) !== JSON.stringify(previousMeta);
+
+        for (let key in currentMeta) {
+            if (currentMeta[key] !== previousMeta[key]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     render(entity, partialTicks) {
         this.prepareModel(entity);
 
-        let rotationBody = this.interpolateRotation(entity.prevRenderYawOffset, entity.renderYawOffset, partialTicks);
-        let rotationHead = this.interpolateRotation(entity.prevRotationYawHead, entity.rotationYawHead, partialTicks);
+        const prevBodyYaw = Number.isFinite(entity.prevRenderYawOffset) ? entity.prevRenderYawOffset : (Number.isFinite(entity.prevRotationYaw) ? entity.prevRotationYaw : (entity.rotationYaw ?? 0));
+        const bodyYaw = Number.isFinite(entity.renderYawOffset) ? entity.renderYawOffset : (entity.rotationYaw ?? 0);
+        const prevHeadYaw = Number.isFinite(entity.prevRotationYawHead) ? entity.prevRotationYawHead : prevBodyYaw;
+        const headYaw = Number.isFinite(entity.rotationYawHead) ? entity.rotationYawHead : bodyYaw;
+        let rotationBody = this.interpolateRotation(prevBodyYaw, bodyYaw, partialTicks);
+        let rotationHead = this.interpolateRotation(prevHeadYaw, headYaw, partialTicks);
 
-        let limbSwingStrength = entity.prevLimbSwingStrength + (entity.limbSwingStrength - entity.prevLimbSwingStrength) * partialTicks;
-        let limbSwing = entity.limbSwingProgress - entity.limbSwingStrength * (1.0 - partialTicks);
+        const prevSwingStrength = Number.isFinite(entity.prevLimbSwingStrength) ? entity.prevLimbSwingStrength : 0;
+        const swingStrength = Number.isFinite(entity.limbSwingStrength) ? entity.limbSwingStrength : 0;
+        const swingProgress = Number.isFinite(entity.limbSwingProgress) ? entity.limbSwingProgress : 0;
+        let limbSwingStrength = prevSwingStrength + (swingStrength - prevSwingStrength) * partialTicks;
+        let limbSwing = swingProgress - swingStrength * (1.0 - partialTicks);
 
         let yaw = rotationHead - rotationBody;
-        let pitch = entity.prevRotationPitch + (entity.rotationPitch - entity.prevRotationPitch) * partialTicks;
+        const prevPitch = Number.isFinite(entity.prevRotationPitch) ? entity.prevRotationPitch : (entity.rotationPitch ?? 0);
+        const pitchValue = Number.isFinite(entity.rotationPitch) ? entity.rotationPitch : prevPitch;
+        let pitch = prevPitch + (pitchValue - prevPitch) * partialTicks;
 
         let interpolatedX = entity.prevX + (entity.x - entity.prevX) * partialTicks;
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;
@@ -62,25 +80,25 @@ export default class EntityRenderer {
         let scale = 7.0 / 120.0;
         this.group.scale.set(-scale, -scale, scale);
 
+        this.group.rotation.x = 0;
+        this.group.rotation.z = 0;
         this.group.rotation.y = MathHelper.toRadians(-rotationBody + 180);
 
         let timeAlive = entity.ticksExisted + partialTicks;
         let stack = entity.renderer.group;
         this.model.render(stack, limbSwing, limbSwingStrength, timeAlive, yaw, pitch, partialTicks);
 
-        if (performance.now() - this.hurtTimestamp < 300) {
+        const hurt = performance.now() - this.hurtTimestamp < 300;
+        if (hurt !== this.appliedHurt || this.hurtOverlayDirty) {
+            this.appliedHurt = hurt;
+            this.hurtOverlayDirty = false;
             this.group.traverse(child => {
-                if (child.isMesh) {
-                    child.material.color.setHex(0xffaaaa);
-                    child.material.vertexColors = false;
-                }
-            });
-        } else {
-            this.group.traverse(child => {
-                if (child.isMesh) {
-                    child.material.color.setHex(0xffffff);
-                    child.material.vertexColors = Boolean(child.geometry?.getAttribute?.('color'));
-                }
+                if (!child.isMesh || !child.material) return;
+                if (child.userData && child.userData.skipHurtOverlay) return;
+                child.material.color.setHex(hurt ? 0xffaaaa : 0xffffff);
+                child.material.vertexColors = hurt
+                    ? false
+                    : Boolean(child.geometry?.getAttribute?.('color'));
             });
         }
     }

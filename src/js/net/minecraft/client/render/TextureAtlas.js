@@ -6,7 +6,6 @@ export default class TextureAtlas {
 
     static ANIMATION_FRAME_MS = 100;
 
-    // Per-texture overrides for how long each frame is shown (in ms).
     static ANIMATION_FRAME_MS_OVERRIDES = new Map([
         ["furnace_front_on", 250]
     ]);
@@ -155,7 +154,6 @@ export default class TextureAtlas {
         return this.texture;
     }
 
-    
     getAnimationFrameCount(image) {
         const width = image.naturalWidth || image.width;
         const height = image.naturalHeight || image.height;
@@ -164,7 +162,6 @@ export default class TextureAtlas {
         return height / this.textureSize;
     }
 
-    
     getTextureSpan(image) {
         const width = image.naturalWidth || image.width;
         const height = image.naturalHeight || image.height;
@@ -175,7 +172,6 @@ export default class TextureAtlas {
         return span <= this.texturesPerRow ? span : 1;
     }
 
-    
     updateAnimations(deltaMs) {
         if (!this.texture || !this.canvas || this.animatedTextures.size === 0) return;
 
@@ -242,7 +238,6 @@ export default class TextureAtlas {
         return coords;
     }
 
-    
     unregisterModTexture(namespacedKey) {
         const coords = this.textureMap.get(namespacedKey);
         if (!coords) return false;

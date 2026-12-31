@@ -103,7 +103,6 @@ export default class FriendsManager {
                 name = info.username;
             }
         } catch (error) {
-            // The account exists, so keep the name the player typed.
         }
 
         if (this.has(name)) {

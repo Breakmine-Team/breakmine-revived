@@ -4,6 +4,7 @@ export default class ServerBlockEffectPacket extends Packet {
 
     static BREAK = 0;
     static PLACE = 1;
+    static INTERACT = 2;
 
     constructor() {
         super();

@@ -1,18 +1,9 @@
 
-
-
-
-
-
-
-
-
 import Block from "../client/world/block/Block.js";
 import { addWorldChange } from "./world.js";
 import { getPlayers, isOp } from "./players.js";
 import { sendBlockChange } from "./packets.js";
 import { sendChatMessageToPlayer } from "./CommandContext.js";
-
 
 const MAX_VOLUME = 262144;
 const MAX_SIDE = 128;

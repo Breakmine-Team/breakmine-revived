@@ -6,7 +6,7 @@ set -e
 # needs to write worlds, accounts, secrets and downloaded mods there, so hand
 # the data directory over before dropping privileges.
 if [ "$(id -u)" = "0" ]; then
-    data_dir="${DATA_DIR:-/data}"
+    data_dir="${SAVE_DIR:-${DATA_DIR:-/data}}"
     mkdir -p "$data_dir"
 
     # Only walk the tree when something is actually not owned by node; a large

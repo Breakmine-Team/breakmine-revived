@@ -12,7 +12,6 @@ const OVERLAY_TEXTURE_ASSETS = {
     green: "model/trafficlight/green.png"
 };
 
-// Index matches the state stored in bits 3-4 of the block metadata.
 export const TRAFFIC_LIGHT_STATES = ["none", "red", "yellow", "green"];
 
 const textureCache = new Map();
@@ -50,9 +49,6 @@ export function getTrafficLightTexture(state = "none") {
         return texture;
     }
 
-    // The overlay PNGs are translucent lamp masks: they dim the lenses that are
-    // not active. Drawing them over the base texture bakes the state into a
-    // single texture, so the model still renders as one opaque mesh.
     const base = new Image();
     const overlay = new Image();
     let loaded = 0;

@@ -2,7 +2,6 @@ import Vector3 from "../../../../util/Vector3.js";
 
 export default class Vertex {
 
-    
     constructor(x, y, z) {
         this.position = new Vector3(x, y, z);
         this.u = 0;

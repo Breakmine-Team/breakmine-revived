@@ -87,13 +87,23 @@ export default class CreeperEntity extends EntityLiving {
 
     explode() {
         console.log("Creeper exploded at: " + this.x + ", " + this.y + ", " + this.z);
-        
-        explodeCraterAt(this.world, Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), 5, 3);
-        
+
+        const griefingAllowed = this.world?.allowMobGriefing !== false
+            && this.world?.minecraft?.serverRules?.allowMobGriefing !== false;
+        if (griefingAllowed) {
+            explodeCraterAt(this.world, Math.floor(this.x), Math.floor(this.y), Math.floor(this.z), 5, 3);
+        }
+
         this.kill();
     }
 
-    
+    die() {
+        this.kill();
+        if (this.world && typeof this.world.removeEntityById === 'function') {
+            this.world.removeEntityById(this.id);
+        }
+    }
+
     updateAI() {
         const player = this.minecraft.player;
         
@@ -264,7 +274,6 @@ export default class CreeperEntity extends EntityLiving {
 
         const isLandingInLiquid = landingBlock?.isLiquid() ?? false;
 
-
         if (this.onGround && !prevOnGround && !this.flying && !this.creative && !isLandingInLiquid) {
             if (this.fallDistance > 3) {
                 let damage = this.fallDistance - 3
@@ -341,12 +350,10 @@ export default class CreeperEntity extends EntityLiving {
         }
     }
 
-    
     getLook(partialTicks) {
         return this.getVectorForRotation(this.rotationPitch, this.rotationYaw)
     }
 
-    
     getVectorForRotation(pitch, yaw) {
         let z = Math.cos(-yaw * 0.017453292 - Math.PI)
         let x = Math.sin(-yaw * 0.017453292 - Math.PI)
@@ -401,7 +408,6 @@ export default class CreeperEntity extends EntityLiving {
             this.motionZ += forward * cos + strafe * sin
         }
     }
-
 
     travelInWater() {
     }

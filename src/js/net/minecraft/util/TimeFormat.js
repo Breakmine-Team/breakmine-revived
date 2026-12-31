@@ -1,5 +1,4 @@
 
-
 function timeZoneName(date) {
     try {
         const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(date);

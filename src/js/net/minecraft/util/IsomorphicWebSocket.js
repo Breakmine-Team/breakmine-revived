@@ -1,12 +1,5 @@
 const isNode = typeof window === 'undefined' && typeof process !== 'undefined';
 
-// The native engine is resolved without a top-level await. An `await` at module
-// scope makes this module asynchronous, and in the single-file build - where
-// every module is inlined and dynamic imports are collapsed - an async module in
-// the Minecraft <-> GameWindow import cycle never finishes initializing, so the
-// page sat on the loading screen forever with no error. Browsers and Node 22
-// both expose a global WebSocket, which covers the game; a process that needs a
-// WebSocketServer calls loadNodeWebSocket() first.
 let NativeWS = typeof WebSocket !== 'undefined' ? WebSocket : null;
 let NativeServer = null;
 
@@ -17,7 +10,6 @@ export async function loadNodeWebSocket() {
         NativeWS = wsModule.WebSocket || wsModule.default || NativeWS;
         NativeServer = wsModule.WebSocketServer || wsModule.Server || null;
     } catch {
-        // No `ws` package: keep the engine the runtime already provides.
     }
 }
 
@@ -246,7 +238,6 @@ export class TunnelSocket extends EventTarget {
     onerror = null;
     onclose = null;
 
-    
     constructor(code, serverUrl) {
         super();
 
@@ -543,7 +534,6 @@ export class IsomorphicWebSocket extends EventTarget {
         this.dispatchEvent(clonedEvent);
     }
 
-    
     #setupInternalForwarding() {
         ['open', 'message', 'error', 'close'].forEach((event) => {
             this.#socket.addEventListener(event, (e) => this.#forwardEvent(e));

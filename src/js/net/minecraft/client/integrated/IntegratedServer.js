@@ -1,14 +1,8 @@
 
-
-
-
-
 import { globalLoopbackServer } from '../../util/IsomorphicWebSocket.js';
 import { serverNameForKey } from './shared.js';
 
 export { serverNameForKey };
-
-
 
 export const integrated = {
     running: false,
@@ -32,7 +26,6 @@ function ensureWorker() {
 
     return worker;
 }
-
 
 function post(message, transfer) {
     const w = ensureWorker();
@@ -113,22 +106,29 @@ export function getIntegratedServerName() {
     return integrated.serverName;
 }
 
-
-
-
+export function setIntegratedPaused(paused) {
+    if (!worker) return;
+    worker.postMessage({ type: 'pause', paused: !!paused });
+}
 
 export async function listServerWorlds() {
     return await post({ type: 'listWorlds' });
 }
 
-
-
-
-
 export async function saveWorldIcon(worldKey, pngBytes) {
     const data = pngBytes instanceof Uint8Array ? pngBytes : new Uint8Array(pngBytes);
     const payload = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
     await post({ type: 'saveWorldIcon', worldKey, data: payload }, [payload]);
+}
+
+export async function saveWorldEntities(worldKey, bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const payload = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+    await post({ type: 'saveEntities', worldKey, data: payload }, [payload]);
+}
+
+export async function loadWorldEntities(worldKey) {
+    return await post({ type: 'loadEntities', worldKey });
 }
 
 export async function deleteServerWorld(worldKey) {

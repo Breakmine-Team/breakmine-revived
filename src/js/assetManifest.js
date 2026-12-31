@@ -4,7 +4,11 @@ export const uiTextures = [
     "gui/font.png",
     "gui/font-alt.png",
     "gui/accented.png",
+    "gui/section.png",
     "gui/gui.png",
+    "gui/mcpe/button_normal.png",
+    "gui/mcpe/button_hover.png",
+    "gui/mcpe/button_disabled.png",
     "gui/background.png",
     "gui/icons.png",
     "gui/new_world.png",
@@ -14,6 +18,25 @@ export const uiTextures = [
     "terrain/moon.png",
     "char.png",
     "creeper.png",
+    "terrain/pack/minecraft/textures/entity/pig/pig.png",
+    "terrain/pack/minecraft/textures/entity/cow/cow.png",
+    "terrain/pack/minecraft/textures/entity/muttmutt/muttmutt.png",
+    "terrain/pack/minecraft/textures/entity/muttmutt/muttmutt-hardhat.png",
+    "terrain/pack/minecraft/textures/entity/chicken.png",
+    "terrain/pack/minecraft/textures/entity/minecart.png",
+    "terrain/pack/minecraft/textures/models/armor/leather_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/leather_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/chainmail_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/chainmail_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/iron_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/iron_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/gold_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/gold_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/diamond_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/diamond_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/netherite_layer_1.png",
+    "terrain/pack/minecraft/textures/models/armor/netherite_layer_2.png",
+    "terrain/pack/minecraft/textures/models/armor/turtle_layer_1.png",
     "tinytoollogo.png",
     "gui/title/minecraft.png",
     "gui/title/logo_hd.png",
@@ -39,8 +62,11 @@ export const uiTextures = [
     "gui/container/creative_inventory.png",
     "gui/container/crafting_table.png",
     "gui/container/inventory.png",
+    "gui/container/cctv.png",
     "gui/container/chest.png",
+    "gui/container/chest_double.png",
     "gui/container/furnace.png",
+    "gui/container/freezer.png",
     "gui/container/burn_progress.png",
     "gui/container/lit_progress.png",
     "gui/RecipeBook/RecipeBook.png",
@@ -51,6 +77,11 @@ export const uiTextures = [
     "gui/container.png",
     "gui/half.png",
     "gui/full.png",
+    "gui/armor_full.png",
+    "gui/armor_half.png",
+    "gui/armor_empty.png",
+    "gui/air.png",
+    "gui/air_bursting.png",
     "gui/ping.png",
     "gui/pinging_1.png",
     "gui/ping-error.png",
@@ -77,20 +108,24 @@ export const uiTextures = [
     "gui/tabs.png",
 ];
 
-
-
-
 export const atlasBlockTextures = [
     "stone.png", "dirt.png", "grass_top.png", "grass_side.png", "cobblestone.png",
-    "oak_planks.png", "bedrock.png", "sand.png", "gravel.png", "log_oak.png",
+    "rail.png", "rail_corner.png",
+    "oak_planks.png", "bedrock.png", "sand.png", "red_sand.png", "gravel.png", "log_oak.png",
     "log_oak_top.png", "leaves_oak_opaque.png", "glass.png", "water_still.png",
-    "torch_on.png", "torch_off.png", "bluestone_torch.png", "bluestone_torch_off.png", "grass_path_top.png", "grass_path_side.png", "coal_ore.png",
+    "torch_on.png", "torch_off.png", "fire_0.png", "fire_1.png", "bluestone_torch.png", "bluestone_torch_off.png", "grass_path_top.png", "grass_path_side.png", "coal_ore.png",
     "iron_ore.png", "diamond_ore.png", "emerald_ore.png", "gold_ore.png",
     "iron_block.png", "gold_block.png", "diamond_block.png", "emerald_block.png",
     "coal_block.png", "crafting_table_top.png", "crafting_table_side.png",
-    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "glowstone.png", "chest_bottom.png", "chest_side.png",
-    "chest_front.png", "missing.png", "brick.png", "furnace_front.png",
+    "crafting_table_front.png", "bookshelf.png", "netherrack.png", "nether_bricks.png", "glowstone.png",     "chest_bottom.png", "chest_side.png",
+    "chest_front.png", "chest_front_left.png", "chest_front_right.png",
+    "chest_side_left.png", "chest_side_right.png",
+    "chest_top_x_min.png", "chest_top_x_max.png", "chest_top_z_min.png", "chest_top_z_max.png",
+    "missing.png", "brick.png", "furnace_front.png",
     "furnace_front_on.png", "furnace_side.png", "furnace_top.png", "bush.png",
+    "assembler_top.png", "assembler_bottom.png", "assembler_side.png",
+    "assembler_back.png", "assembler_front_off.png", "assembler_front_on.png",
+    "core_side.png", "core_front.png", "balancer.png",
     "bush2.png", "bush3.png", "destroy_stage_0.png", "destroy_stage_1.png",
     "destroy_stage_2.png", "destroy_stage_3.png", "destroy_stage_4.png",
     "destroy_stage_5.png", "destroy_stage_6.png", "destroy_stage_7.png",
@@ -121,6 +156,8 @@ export const atlasBlockTextures = [
     "pavement_black.png", "pavement_light.png",
     "lava.png", "logic.png",
     "poppy.png", "dandelion.png", "blue_orchid.png", "allium.png",
+    "sapling_oak.png", "sapling_spruce.png", "sapling_birch.png",
+    "sapling_jungle.png", "sapling_acacia.png", "sapling_roofed_oak.png",
     "azure_bluet.png", "red_tulip.png", "orange_tulip.png", "white_tulip.png",
     "pink_tulip.png", "oxeye_daisy.png", "cornflower.png", "wither_rose.png",
     "grass.png",
@@ -133,7 +170,10 @@ export const atlasBlockTextures = [
     "redstone_dust_overlay.png", "none.png", "sapphire_ore.png", "sapphire_block.png",
     "bluestone_ore.png", "slime_block_nontransparent.png", "wire.png",
     "uranium_ore.png", "raw_uranium.png", "polished_uranium.png",
-    "stonebrick.png", "dark_stonebrick.png", "oak_door_top.png", "oak_door_bottom.png",
+    "stonebrick.png", "dark_stonebrick.png", "andesite.png", "granite.png",
+    "polished_andesite.png", "polished_granite.png",
+    "podzol_top.png", "podzol_side.png",
+    "oak_door_top.png", "oak_door_bottom.png",
     "glass_door_top.png", "glass_door_bottom.png", "ladder.png",
     "bed_head_top.png", "bed_head_side.png", "bed_head_end.png",
     "bed_feet_top.png", "bed_feet_side.png", "bed_feet_end.png",
@@ -142,7 +182,9 @@ export const atlasBlockTextures = [
     "bluestoneDust0101.png", "bluestoneDust0110.png", "bluestoneDust0111.png",
     "bluestoneDust1000.png", "bluestoneDust1001.png", "bluestoneDust1010.png",
     "bluestoneDust1011.png", "bluestoneDust1100.png", "bluestoneDust1101.png",
-    "bluestoneDust1110.png", "bluestoneDust1111.png", "bluestoneLampOff.png",
+        "bluestoneDust1110.png", "bluestoneDust1111.png", "bluestoneLampOff.png",
+    ...Array.from({length: 16}, (_, i) => `purplestoneDust${i.toString(2).padStart(4, "0")}.png`),
+    ...Array.from({length: 16}, (_, i) => `dataWire${i.toString(2).padStart(4, "0")}.png`),
     "bluestoneLampOn.png", "bluestoneBulbOff.png", "bluestoneBulbOn.png",
     "bluestonePusherOn.png", "bluestonePusherOff.png", "bluestoneStickyPusherOff.png",
     "obsidian.png",
@@ -153,7 +195,15 @@ export const atlasBlockTextures = [
     "bluestoneObserverFront.png", "bluestoneObserverBackOn.png",
     "bluestoneObserverBackOff.png", "oak_planks_sticky.png",
     "bluestoneRepeaterTopOff.png", "bluestoneRepeaterTopOn.png", "lever.png",
+    "circuit_board.png", "converter.png", "pixel_white.png", "pixel_black.png",
+    "bluestoneClockOff.png", "bluestoneClockOn.png",
     "cobblestone_lever_base.png", "snow.png", "grass_block_snow.png",
+    "sandstone_normal.png", "sandstone_carved.png", "sandstone_smooth.png",
+    "sandstone_top.png", "sandstone_bottom.png",
+    "red_sandstone.png", "chiseled_red_sandstone.png", "cut_red_sandstone.png",
+    "red_sandstone_top.png", "red_sandstone_bottom.png",
+    "dark_oak_log.png", "dark_oak_log_top.png", "dark_oak_planks.png",
+    "dark_oak_leaves.png", "leaves_big_oak_opaque.png",
     "tnt_side.png", "tnt_bottom.png", "tnt_top.png", "bluestoneMemoryTopOn.png", 
     "window_planks.png", "window_planks_2.png", "window_planks_3.png", "window_planks_4.png",
     "window_planks_5.png",
@@ -176,30 +226,49 @@ export const atlasBlockTextures = [
     "flint_cardoor.png", "counter_side.png", "counter_top.png",
     "counter_side_drawer.png", "counter_stove_side.png", "counter_stove_side_on.png",
     "scaffolding_top.png", "scaffolding_side.png", "scaffolding_bottom.png",
-    "shaft_enterance.png", "clock.png",
+    "shaft_enterance.png", "clock.png", "clockface.png", "ragdoll_icon.png",
     "gearshift_on.png", "gearshift_off.png", "clutch_on.png", "clutch_off.png",
     "blank_white.png",
-    "end_stone.png", "chorus_plant.png", "chorus_flower.png"
+    "end_stone.png", "chorus_plant.png", "chorus_flower.png",
+    "radio_top.png", "radio_top_anim.png", "radio_side_on.png", "radio_side_off.png", "radio_bottom.png", "radio_front.png",
+    "tv_top.png", "tv_side.png", "tv_back.png", "tv_front.png",
+    "speaker_side_on.png", "speaker_side_off.png", "keyboard_mouse.png",
+    "freezer.png",
+    "present_bottom.png", "present_side.png", "present_top.png",
+    "bread_front.png", "bread_side.png", "bread_top.png"
 ];
 
 const toolMaterials = ['wooden', 'stone', 'iron', 'diamond', 'golden'];
 const toolTypes = ['pickaxe', 'sword', 'shovel', 'axe', 'hoe', 'knife'];
 
 export const atlasItemTextures = [
-    "apple.png", "bread.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
-    "diamond.png", "emerald.png", "gold_ingot.png", "uranium_ingot.png", "bucket.png",
+    "apple.png", "bread.png", "bread_slice.png", "cheese_slice.png", "grilled_cheese.png", "burger.png", "stick.png", "iron_ingot.png", "coal.png",
+    "minecart.png",
+    "diamond.png", "emerald.png", "sapphire.png", "gold_ingot.png", "uranium_ingot.png", "bucket.png",
     "water_bucket.png", "lava_bucket.png", "oak_sign.png", "oak_door.png", "glass_door.png",
-    "clay_ball.png", "bluestone.png",
+    "clay_ball.png", "bluestone.png", "purplestone.png", "datawire.png",
     "white_dye.png", "orange_dye.png", "magenta_dye.png", "light_blue_dye.png",
     "yellow_dye.png", "lime_dye.png", "pink_dye.png", "gray_dye.png",
     "light_gray_dye.png", "cyan_dye.png", "purple_dye.png", "blue_dye.png",
     "brown_dye.png", "green_dye.png", "red_dye.png", "black_dye.png",
-    "flint.png", "flint_and_steel.png", "slime_ball.png",
-    "seeds_wheat.png", "wheat.png",
+    "flint.png", "flint_and_steel.png", "slime_ball.png", "bone.png", "bone_meal.png",
+    "seeds_wheat.png", "wheat.png", "physics_staff.png", "paint_brush.png",
     "carrot.png", "potato.png", "beetroot.png", "beetroot_seeds.png",
     "cabbage.png", "tomato.png", "tomato_seeds.png",
     "pumpkin_seeds.png", "melon_seeds.png", "pumpkin_slice.png", "melon_slice.png",
-    "pumpkin_pie.png", "pumpkin_soup.png", "chorus_fruit.png",
+    "pumpkin_pie.png", "pumpkin_soup.png", "chorus_fruit.png", "portable_radio.png",
+    "porkchop.png", "cooked_porkchop.png", "beef.png", "cooked_beef.png", "spawn_egg.png",
+    "frozen_beef.png", "frozen_cooked_beef.png", "frozen_porkchop.png", "frozen_cooked_porkchop.png",
+    "frozen_bread.png", "rotten_flesh.png",
+    "chicken.png", "cooked_chicken.png", "frozen_chicken.png", "frozen_cooked_chicken.png",
+    "stickynote.png", "stickynote-drawn.png",
+    "leather_helmet.png", "leather_chestplate.png", "leather_leggings.png", "leather_boots.png",
+    "chainmail_helmet.png", "chainmail_chestplate.png", "chainmail_leggings.png", "chainmail_boots.png",
+    "iron_helmet.png", "iron_chestplate.png", "iron_leggings.png", "iron_boots.png",
+    "golden_helmet.png", "golden_chestplate.png", "golden_leggings.png", "golden_boots.png",
+    "diamond_helmet.png", "diamond_chestplate.png", "diamond_leggings.png", "diamond_boots.png",
+    "netherite_helmet.png", "netherite_chestplate.png", "netherite_leggings.png", "netherite_boots.png",
+    "turtle_helmet.png", "bed.png",
     ...Array.from({length: 32}, (_, i) => `compass_${String(i).padStart(2, "0")}.png`),
     ...toolMaterials.flatMap(mat => toolTypes.map(type => `${mat}_${type}.png`))
 ];
@@ -209,8 +278,6 @@ export const atlasPaintingTextures = [
     "depth.png"
 ];
 
-
-
 export const modelAssets = [
     "model/cone/model.obj",
     "model/cone/texture.png",
@@ -218,16 +285,17 @@ export const modelAssets = [
     "model/snail/texture.png",
     "model/barrier/model.obj",
     "model/barrier/texture.png",
+    "model/tire/model.obj",
+    "model/tire/texture.png",
     "model/trafficlight/model.obj",
     "model/trafficlight/texture.png",
     "model/trafficlight/none.png",
     "model/trafficlight/red.png",
     "model/trafficlight/yellow.png",
-    "model/trafficlight/green.png"
+    "model/trafficlight/green.png",
+    "model/camera/model.obj",
+    "model/camera/texture.png"
 ];
-
-
-
 
 export const musicTracks = {
     menu: [
@@ -260,11 +328,6 @@ export const musicTracks = {
     ]
 };
 
-
-
-
-
-
 export const soundPools = [
     "step.stone",
     "step.wood",
@@ -282,6 +345,7 @@ export const soundPools = [
     "random.fallbig",
     "random.fallsmall",
     "random.fire_hurt",
+    "random.classic_hurt",
     "random.hit",
 ];
 
@@ -289,6 +353,19 @@ export const ambientSounds = [
     "sound/random/cave_entity.mp3",
     "sound/random/close_thunder.ogg",
     "sound/random/distant_thunder.ogg",
+    "sound/random/playerdeath.mp3",
+];
+
+export const mobSounds = [
+    "sound/mob/muttmutt/mutt1.wav",
+    "sound/mob/muttmutt/mutt2.wav",
+    "sound/mob/muttmutt/ooo.wav",
+    "sound/mob/muttmutt/smiley.wav",
+    "sound/mob/muttmutt/muttpain.wav",
+    "sound/mob/muttmutt/taunt1.wav",
+    "sound/mob/muttmutt/taunt2.wav",
+    "sound/mob/muttmutt/taunt3.wav",
+    "sound/mob/muttmutt/taunt4.wav",
 ];
 
 export const clickSound = "sound/random/click.ogg";

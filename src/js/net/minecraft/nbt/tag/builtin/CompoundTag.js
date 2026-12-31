@@ -38,22 +38,18 @@ export default class CompoundTag extends Tag {
         }
     }
 
-    
     has(name) {
         return this.value.has(name);
     }
 
-    
     get(name) {
         return this.value.get(name) || null;
     }
 
-    
     getTag(name) {
         return this.get(name);
     }
 
-    
     getValue(name, defaultValue = null) {
         if (name === undefined) {
             return this.value;
@@ -69,7 +65,6 @@ export default class CompoundTag extends Tag {
         this.value = value;
     }
 
-    
     toObject() {
         let out = {};
         for (let [name, tag] of this.value) {
@@ -78,7 +73,6 @@ export default class CompoundTag extends Tag {
         return out;
     }
 
-    
     static fromObject(obj) {
         let tag = new CompoundTag("");
         if (!obj || typeof obj !== "object") {
@@ -117,8 +111,5 @@ export default class CompoundTag extends Tag {
         return null;
     }
 }
-
-
-
 
 TagRegistry.register(10, CompoundTag);

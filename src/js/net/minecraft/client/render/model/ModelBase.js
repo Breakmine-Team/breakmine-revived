@@ -1,6 +1,5 @@
 export default class ModelBase {
 
-    
     rebuild(tessellator, group) {
 
     }

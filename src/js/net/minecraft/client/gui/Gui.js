@@ -28,7 +28,6 @@ export default class Gui {
     }
 
     getStringWidth(stack, string, color = false) {
-        if (color) {string = string.replace(/§./g, "")};
         return this.minecraft.fontRenderer.getStringWidth(stack, string);
     }
 
@@ -68,7 +67,6 @@ export default class Gui {
         stack.fillRect(left, top, right - left, bottom - top);
     }
 
-    
     drawEdgeFades(stack, left, right, top, bottom, height = 8, edgeAlpha = 0.45) {
         const fade = (fromY, toY, edgeAtStart) => {
             const gradient = stack.createLinearGradient(0, fromY, 0, toY);

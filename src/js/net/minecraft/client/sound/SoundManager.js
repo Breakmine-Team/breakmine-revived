@@ -4,6 +4,16 @@ import { base64Assets } from "../../../../../resources.js";
 import { clickSound } from "../../../../assetManifest.js";
 
 const CAVE_SOUND_ASSET = "sound/random/cave_entity.mp3";
+const PLAYER_DEATH_ASSET = "sound/random/playerdeath.mp3";
+
+const SOUND_VOLUME_SCALE = {
+    'random.pop': 0.35
+};
+
+function scaleSoundVolume(name, volume) {
+    const scale = SOUND_VOLUME_SCALE[name];
+    return scale === undefined ? volume : volume * scale;
+}
 
 const CLOSE_THUNDER_ASSET = "sound/random/close_thunder.ogg";
 const DISTANT_THUNDER_ASSET = "sound/random/distant_thunder.ogg";
@@ -57,7 +67,6 @@ export default class SoundManager {
         if (typeof name !== 'string') {
             return 'misc';
         }
-        // Grass and glass reuse the random pool for break sounds.
         if (name === 'random.grass' || name === 'random.glass' || name === 'explode') {
             return 'blocks';
         }
@@ -78,7 +87,6 @@ export default class SoundManager {
             : this.miscVolume;
     }
 
-    // Full multiplier for audio elements that bypass the master gain node.
     getVolume(name) {
         return this.clampVolume(this.masterVolume) * this.clampVolume(this.getCategoryGain(name));
     }
@@ -100,8 +108,6 @@ export default class SoundManager {
         }
     }
 
-    // Continuous ambience (rain, radiation, synthesized thunder) is routed through
-    // this node so the master slider reaches it too.
     getMasterGain(context) {
         if (!this.masterGain) {
             this.masterGain = context.createGain();
@@ -133,6 +139,7 @@ export default class SoundManager {
             }
 
             this.loadSoundPool("random.pop");
+            this.loadSoundPool("random.classic_hurt");
         } catch (e) {
             console.warn('SoundManager: Failed to initialize audio, disabling sounds:', e);
             this.audioListener = null;
@@ -221,6 +228,8 @@ export default class SoundManager {
             return;
         }
 
+        volume = scaleSoundVolume(name, volume);
+
         let pool = this.soundPool[name];
 
         if (typeof pool === "undefined") {
@@ -258,6 +267,81 @@ export default class SoundManager {
 
                 sound.setVolume(volume * 10 * this.getVolume(name));
                 sound.filters[0].frequency.setValueAtTime(12000 * pitch, sound.context.currentTime);
+
+                sound.offset = 0;
+                sound.play();
+            } catch (e) {
+            }
+        }
+    }
+
+    loadSoundFilePool(name, assetKey) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        let pool = [];
+        for (let i = 0; i < 3; i++) {
+            let sound;
+            try {
+                sound = this.loadSound(this.resolveAsset(assetKey));
+            } catch (e) {
+                sound = null;
+            }
+            if (sound) {
+                sound.setRolloffFactor(2);
+                pool.push(sound);
+            }
+        }
+
+        if (pool.length > 0 && !this._soundsUnavailable) {
+            this.soundPool[name] = pool;
+        }
+    }
+
+    playSoundFile(name, assetKey, x, y, z, volume = 1.0, pitch = 1.0) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        let pool = this.soundPool[name];
+
+        if (typeof pool === "undefined") {
+            this.loadSoundFilePool(name, assetKey);
+            pool = this.soundPool[name];
+        }
+
+        if (pool && pool.length > 0) {
+            let sound = pool[Math.floor(Math.random() * pool.length)];
+            if (!sound || !sound.hasBuffer) {
+                return;
+            }
+
+            try {
+                if (sound.context.state === 'suspended') {
+                    sound.context.resume();
+                }
+
+                if (sound.isPlaying) {
+                    sound.stop();
+                }
+
+                sound.position.set(x, y, z);
+
+                sound.updateMatrixWorld(true);
+                let pos = new THREE.Vector3();
+                pos.setFromMatrixPosition(sound.matrixWorld);
+                sound.panner.positionX.setValueAtTime(pos.x, sound.context.currentTime);
+                sound.panner.positionY.setValueAtTime(pos.y, sound.context.currentTime);
+                sound.panner.positionZ.setValueAtTime(pos.z, sound.context.currentTime);
+
+                sound.setVolume(volume * 10 * this.getVolume(name));
+                sound.filters[0].frequency.setValueAtTime(12000, sound.context.currentTime);
+                if (typeof sound.setPlaybackRate === 'function') {
+                    sound.setPlaybackRate(pitch);
+                } else {
+                    sound.playbackRate = pitch;
+                }
 
                 sound.offset = 0;
                 sound.play();
@@ -381,16 +465,12 @@ export default class SoundManager {
         }
     }
 
-    // Continuous hiss made from white noise pushed up into the high end, so it
-    // reads as electric crackle rather than the low rumble used for rain.
     createRadiationSound(context) {
         const rate = context.sampleRate;
         const length = Math.floor(rate * 2);
         const buffer = context.createBuffer(1, length, rate);
         const data = buffer.getChannelData(0);
 
-        // Irregular decaying impulses read as a Geiger counter crackle. A
-        // smooth white-noise bed is what made the old version sound like rain.
         let envelope = 0;
         for (let i = 0; i < length; i++) {
             if (Math.random() < 0.00055) {
@@ -404,7 +484,6 @@ export default class SoundManager {
                 envelope = 0;
             }
 
-            // Barely-there sizzle so the gaps between clicks are not dead air.
             data[i] += (Math.random() * 2 - 1) * 0.012;
         }
 
@@ -434,8 +513,6 @@ export default class SoundManager {
         this.radiationSource = source;
         this.radiationGain = gain;
 
-        // The overlay stops calling us when the player leaves the world, so the
-        // hiss has to fade out on its own instead of hanging at the last level.
         this.radiationWatchdog = setInterval(() => {
             if (!this.radiationGain) {
                 return;
@@ -446,9 +523,6 @@ export default class SoundManager {
         }, 250);
     }
 
-    // Always uses the distant thunder sample for now; the close sample stays
-    // bundled for when nearby strikes should sound different. If the sample
-    // cannot be played the synthesized rumble keeps thunder audible.
     playThunder(volume = 1) {
         if (this.disabled) {
             return;
@@ -520,6 +594,46 @@ export default class SoundManager {
         }
     }
 
+    playBeep(durationMs = 300, frequency = 1000, volume = 0.35) {
+        if (this.disabled) {
+            return;
+        }
+
+        const context = this.audioListener ? this.audioListener.context : null;
+        if (!context) {
+            return;
+        }
+
+        try {
+            if (context.state === 'suspended') {
+                context.resume().catch(() => {});
+            }
+
+            const now = context.currentTime;
+            const duration = Math.max(0.02, Number(durationMs) / 1000);
+            const peak = Math.max(0, Math.min(1, Number(volume) || 0)) * 0.5;
+            if (peak <= 0) {
+                return;
+            }
+
+            const oscillator = context.createOscillator();
+            oscillator.type = 'square';
+            oscillator.frequency.value = Number(frequency) || 1000;
+
+            const gain = context.createGain();
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(peak, now + 0.005);
+            gain.gain.setValueAtTime(peak, now + duration - 0.01);
+            gain.gain.linearRampToValueAtTime(0, now + duration);
+
+            oscillator.connect(gain);
+            gain.connect(this.getMasterGain(context));
+            oscillator.start(now);
+            oscillator.stop(now + duration);
+        } catch (e) {
+        }
+    }
+
     playCaveSound(volume = 0.5) {
         if (this.disabled || this._soundsUnavailable) {
             return;
@@ -533,10 +647,29 @@ export default class SoundManager {
         }
     }
 
+    playPlayerDeath(volume = 1.0) {
+        if (this.disabled || this._soundsUnavailable) {
+            return;
+        }
+
+        try {
+            if (this.deathAudio && !this.deathAudio.paused) {
+                this.deathAudio.pause();
+            }
+            const audio = new Audio(this.resolveAsset(PLAYER_DEATH_ASSET));
+            audio.volume = this.clampVolume(volume * this.getVolume('random.death'));
+            this.deathAudio = audio;
+            audio.play().catch(() => {});
+        } catch (e) {
+        }
+    }
+
     playSoundMono(name, volume = 1.0, pitch = 1.0, dontUseRandom = false) {
         if (this.disabled || this._soundsUnavailable) {
             return;
         }
+
+        volume = scaleSoundVolume(name, volume);
 
         let path = name.replace(".", "/");
         let soundSrc = null;

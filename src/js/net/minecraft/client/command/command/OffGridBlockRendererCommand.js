@@ -43,7 +43,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return this.executeSingle(minecraft, args);
     }
 
-    
     executeSingle(minecraft, args) {
         if (args.length < 6) {
             return false;
@@ -98,7 +97,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return true;
     }
 
-    
     executeFill(minecraft, args) {
         if (args.length < 7) {
             return false;
@@ -172,7 +170,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return true;
     }
 
-    
     executeMove(minecraft, args) {
         if (args.length < 3) {
             return false;
@@ -205,7 +202,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return true;
     }
 
-    
     executeRotate(minecraft, args) {
         if (args.length < 1) {
             return false;
@@ -236,7 +232,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return true;
     }
 
-    
     requireField(minecraft) {
         const field = minecraft.offGridBlockField;
         if (!field || field.cells.size === 0) {
@@ -250,7 +245,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return field;
     }
 
-    
     executeClear(minecraft) {
         let removed = 0;
 
@@ -269,7 +263,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return true;
     }
 
-    
     resolveBlock(blockArg) {
         const blockIdNum = parseInt(blockArg);
         if (!isNaN(blockIdNum)) {
@@ -283,7 +276,6 @@ export default class OffGridBlockRendererCommand extends Command {
         return bindOffGridRenderer(minecraft);
     }
 
-    
     getOrBindField(minecraft) {
         return bindOffGridField(minecraft);
     }

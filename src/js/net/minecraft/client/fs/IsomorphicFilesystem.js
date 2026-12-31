@@ -2,8 +2,6 @@ import { Buffer } from '../../../../../../libraries/buffer.js';
 import BrowserFS from './Filesystem.js';
 import { inflate } from '../../lib/pako.js';
 
-
-
 const isNode =
     (typeof process !== 'undefined' &&
     !!process.versions &&
@@ -31,10 +29,6 @@ function nodeFsUnavailable(methodName) {
     return new Error(`IsomorphicFilesystem.${methodName} is only supported in Node.js mode`);
 }
 
-
-
-
-
 function normalizeKey(filePath) {
     return String(filePath == null || filePath === '' ? '' : filePath)
         .replace(/^\/+/, '')
@@ -45,6 +39,7 @@ export class IsomorphicFilesystem {
     #browserFS = null;
     #cache = new Map();      
     #readyPromise = null;
+    #pending = new Set();
 
     constructor(dbName = 'BrowserFileStoreDB', storeName = 'text_files') {
         if (!isNode) {
@@ -90,8 +85,27 @@ export class IsomorphicFilesystem {
             } catch (e) {
             }
         }
+        await this.flush();
         this.#cache.clear();
         await this.#initBrowser();
+    }
+
+    #track(promise) {
+        if (!promise || typeof promise.then !== 'function') return;
+        this.#pending.add(promise);
+        const done = () => {
+            this.#pending.delete(promise);
+        };
+        promise.then(done, done);
+    }
+
+    async flush() {
+        while (this.#pending.size > 0) {
+            try {
+                await Promise.all([...this.#pending]);
+            } catch (e) {
+            }
+        }
     }
 
     async #initBrowser() {
@@ -125,9 +139,9 @@ export class IsomorphicFilesystem {
         }
         try {
             if (text !== null) {
-                this.#browserFS.saveFile(text, key).catch(() => {});
+                this.#track(this.#browserFS.saveFile(text, key));
             } else {
-                this.#browserFS.saveBinaryFile(entry.data, key).catch(() => {});
+                this.#track(this.#browserFS.saveBinaryFile(entry.data, key));
             }
         } catch {
         }
@@ -185,7 +199,10 @@ export class IsomorphicFilesystem {
         }
         this.#cache.delete(normalizeKey(filePath));
         if (this.#browserFS) {
-            this.#browserFS.deleteFile(normalizeKey(filePath)).catch(() => {});
+            try {
+                this.#track(this.#browserFS.deleteFile(normalizeKey(filePath)));
+            } catch {
+            }
         }
     }
 
@@ -305,7 +322,10 @@ export class IsomorphicFilesystem {
         }
         this.#cache.delete(normalizeKey(filePath));
         if (this.#browserFS) {
-            this.#browserFS.deleteFile(normalizeKey(filePath)).catch(() => {});
+            try {
+                this.#track(this.#browserFS.deleteFile(normalizeKey(filePath)));
+            } catch {
+            }
         }
     }
 
@@ -321,7 +341,10 @@ export class IsomorphicFilesystem {
             this.#cache.set(newKey, entry);
             this.#persist(newKey, entry);
             if (this.#browserFS) {
-                this.#browserFS.deleteFile(oldKey).catch(() => {});
+                try {
+                    this.#track(this.#browserFS.deleteFile(oldKey));
+                } catch {
+                }
             }
         }
     }

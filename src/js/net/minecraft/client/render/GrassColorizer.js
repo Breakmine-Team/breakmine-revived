@@ -7,6 +7,8 @@ export default class GrassColorizer {
     }
 
     getColor(temperature, humidity) {
+        temperature = Math.max(0.0, Math.min(1.0, temperature));
+        humidity = Math.max(0.0, Math.min(1.0, humidity));
         humidity *= temperature;
 
         let x = Math.floor((1.0 - temperature) * 255);
@@ -20,8 +22,6 @@ export default class GrassColorizer {
         let red = this.bitMap[index];
         let green = this.bitMap[index + 1];
         let blue = this.bitMap[index + 2];
-
-        blue = Math.min(255, blue + Math.floor((1.0 - temperature) * 180));
 
         return red << 16 | green << 8 | blue;
     }

@@ -7,7 +7,7 @@ export default class GuiCredits extends GuiScreen {
     constructor(previousScreen, pagesOrItems = null, options = {}) {
         super();
         this.pauseGame = true;
-        this.previousScreen = previousScreen;
+        this.previousScreen = previousScreen || new GuiMainMenu();
 
         this.pages = this._normalizePages(pagesOrItems || this._defaultPages());
         this.itemsPerPage = options.itemsPerPage !== undefined ? options.itemsPerPage : 12;
@@ -25,6 +25,7 @@ export default class GuiCredits extends GuiScreen {
                     { name: "Paradoxism", role: "Developer" },
                     { name: "Marw-Programmer", role: "Developer" },
                     { name: "ItzzJustMateo", role: "Server Operator" },
+                    { name: "ZxCuh", role: "Music Composition" },
                     { name: "Ulysses", role: "Early Tester & Designer" },
                     { name: "Sara", role: "Early Tester & Designer" },
                     { name: "Chloe", role: "Early Tester" },
@@ -32,6 +33,7 @@ export default class GuiCredits extends GuiScreen {
                     { name: "Cardoor", role: "Early Tester" },
                     { name: "Micah", role: "Early Tester" },
                     { name: "Hoofry", role: "Early Tester" },
+                    { name: "Flowery", role: "Early Tester & Designer" },
                     { name: "Appl1cation", role: "Early Tester" },
                     { name: "Aliah L.", role: "Tester & Designer" },
                     { name: "Faith", role: "Tester & Designer" },

@@ -6,13 +6,13 @@ import GuiScreen from "../../GuiScreen.js";
 import GuiTextField from "../../widgets/GuiTextField.js";
 import Block from "../../../world/block/Block.js";
 import { BlockRegistry } from "../../../world/block/BlockRegistry.js";
+import GuiPlayerPreview from "../../widgets/GuiPlayerPreview.js";
 
 export default class GuiContainerCreative extends GuiContainer {
 
     static inventory = new InventoryBasic();
     static bookmarksKey = "creativeBookmarks";
 
-    
     static loadBookmarks() {
         try {
             const saved = window.localStorage.getItem(GuiContainerCreative.bookmarksKey);
@@ -49,10 +49,11 @@ export default class GuiContainerCreative extends GuiContainer {
         this._lastScrollTime = 0;
         this._scrollCooldownMs = 100;
 
-        this.topRowTabs = 6;
+        this.topRowTabs = 5;
         this.tabsPerPage = 7;
         this.selectedTabIndex = 1;
         this.allTabs = [];
+        this.playerPreview = null;
 
         GuiContainerCreative.loadBookmarks();
     }
@@ -79,6 +80,13 @@ export default class GuiContainerCreative extends GuiContainer {
         this.buttonList.push(this.searchField);
 
         this.loadAllTabs();
+
+        if (this.playerPreview) {
+            this.playerPreview.dispose();
+        }
+        this.playerPreview = new GuiPlayerPreview(this.minecraft);
+        this.playerPreview.setBaseYaw(22);
+        this.playerPreview.init();
 
         const itemCount = this.container.itemList.length;
         const visibleRows = 5; 
@@ -152,6 +160,22 @@ export default class GuiContainerCreative extends GuiContainer {
             return {destX, sourceX: 156};
         }
         return {destX, sourceX: 26};
+    }
+
+    drawScreen(stack, mouseX, mouseY, partialTicks) {
+        super.drawScreen(stack, mouseX, mouseY, partialTicks);
+
+        if (this.isSurvivalTab() && this.playerPreview?.modelReady) {
+            this.playerPreview.draw(stack, this.x + 74, this.y + 7, mouseX, mouseY, partialTicks, 0.5);
+        }
+    }
+
+    onClose() {
+        if (this.playerPreview) {
+            this.playerPreview.dispose();
+            this.playerPreview = null;
+        }
+        super.onClose();
     }
 
     mouseClicked(mouseX, mouseY, button) {
@@ -347,7 +371,6 @@ export default class GuiContainerCreative extends GuiContainer {
         super.renderPostScreen(stack, mouseX, mouseY, partialTicks);
     }
 
-    
     getTabIconBlock(tab) {
         if (tab.isCustom) {
             if (tab.iconBlockId.includes(':')) {
@@ -432,7 +455,6 @@ export default class GuiContainerCreative extends GuiContainer {
         this.refreshFilteredItems();
     }
 
-    
     refreshFilteredItems() {
         const totalRows = Math.ceil(this.container.itemList.length / 9);
         this.maxScroll = Math.max(0, totalRows - 5);
@@ -444,7 +466,6 @@ export default class GuiContainerCreative extends GuiContainer {
         this.container.dirty = true;
     }
 
-    
     handleSearchKey(key, character) {
         const isText = typeof character === "string" && character.length === 1;
         if (!isText && key !== "Backspace" && key !== "ArrowLeft" && key !== "ArrowRight") {

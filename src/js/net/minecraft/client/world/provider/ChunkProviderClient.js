@@ -3,11 +3,14 @@ import Chunk from "../Chunk.js";
 import Block from "../block/Block.js";
 import { BlockRegistry } from "../block/BlockRegistry.js";
 import { buildTerrainPayload } from "../generator/JsonTerrain.js";
+import { BiomeRegistry } from "../biome/BiomeRegistry.js";
 
 const SECTION_COUNT = 16;
 const SECTION_VOLUME = 16 * 16 * 16;
 
 export default class ChunkProviderClient extends ChunkProvider {
+
+    static MAX_GENERATION_JOBS = 4;
 
     constructor(world) {
         super(world);
@@ -19,6 +22,8 @@ export default class ChunkProviderClient extends ChunkProvider {
         this.pendingChunks = new Map();
         this.pendingBlockChanges = new Map();
         this.terrain = null;
+        this.terrainWorker = null;
+        this.serverChunks = new Set();
         this.nextJobId = 1;
         this.blockTableSignature = null;
 
@@ -49,9 +54,39 @@ export default class ChunkProviderClient extends ChunkProvider {
         return this.terrain !== null;
     }
 
-    // Called for the QuickJSON "terrain" message: remember the descriptor and
-    // the (identical) payload every generated chunk is filled from.
     setTerrain(descriptor) {
+        if (this.terrain !== null && this.terrain.generated !== undefined) {
+            for (const key of Array.from(this.terrain.generated)) {
+                this.unloadChunk((key << 16) >> 16, key >> 16);
+            }
+        }
+        this.clearTerrain();
+
+        if (descriptor.generator === "normal" || descriptor.generator === "hellish") {
+            this.terrain = {
+                descriptor,
+                generator: descriptor.generator,
+                seed: descriptor.seed,
+                pending: new Set(),
+                generated: new Set()
+            };
+
+            try {
+                this.terrainWorker = new Worker(
+                    new URL("../worker/terraingen.worker.js", import.meta.url),
+                    { type: "module" }
+                );
+                this.terrainWorker.onmessage = (event) => this.onTerrainWorkerMessage(event.data);
+                this.terrainWorker.onerror = (event) => {
+                    console.error("Terrain generator worker failed:", event && event.message ? event.message : event);
+                };
+            } catch (error) {
+                console.error("Terrain generator worker could not be created:", error);
+                this.terrainWorker = null;
+            }
+            return;
+        }
+
         const payload = buildTerrainPayload(descriptor);
         this.terrain = {
             descriptor,
@@ -60,28 +95,124 @@ export default class ChunkProviderClient extends ChunkProvider {
         };
     }
 
-    // Generates any missing terrain chunks around a world position.
+    clearTerrain() {
+        if (this.terrainWorker !== null) {
+            try {
+                this.terrainWorker.terminate();
+            } catch (error) {
+            }
+            this.terrainWorker = null;
+        }
+        this.terrain = null;
+    }
+
     updateTerrainChunks(x, z) {
-        if (this.terrain === null) {
+        const terrain = this.terrain;
+        if (terrain === null) {
             return;
         }
 
         const centerX = Math.floor(x) >> 4;
         const centerZ = Math.floor(z) >> 4;
-        const radius = this.terrain.descriptor.viewDistance;
+        const radius = terrain.descriptor.viewDistance;
 
+        if (terrain.generated !== undefined) {
+            this.unloadDistantTerrainChunks(centerX, centerZ, radius + 2);
+        }
+
+        const missing = [];
         for (let dx = -radius; dx <= radius; dx++) {
             for (let dz = -radius; dz <= radius; dz++) {
                 const chunkX = centerX + dx;
                 const chunkZ = centerZ + dz;
                 const key = chunkX + (chunkZ << 16);
 
-                if (this.chunks.has(key) || this.pendingChunks.has(key)) {
+                if (this.chunks.has(key) || this.pendingChunks.has(key) || this.serverChunks.has(key)) {
+                    continue;
+                }
+                if (terrain.pending !== undefined && terrain.pending.has(key)) {
                     continue;
                 }
 
-                this.fillChunkFromPacket(chunkX, chunkZ, this.terrain.data, this.terrain.mask);
+                missing.push([chunkX, chunkZ, dx * dx + dz * dz]);
             }
+        }
+
+        if (missing.length === 0) {
+            return;
+        }
+
+        if (terrain.pending === undefined) {
+            for (const [chunkX, chunkZ] of missing) {
+                this.fillChunkFromPacket(chunkX, chunkZ, terrain.data, terrain.mask);
+            }
+            return;
+        }
+
+        missing.sort((a, b) => a[2] - b[2]);
+        const room = ChunkProviderClient.MAX_GENERATION_JOBS - terrain.pending.size;
+        for (let i = 0; i < Math.min(room, missing.length); i++) {
+            this.requestTerrainChunk(missing[i][0], missing[i][1]);
+        }
+    }
+
+    requestTerrainChunk(chunkX, chunkZ) {
+        if (this.terrainWorker === null || this.terrain === null) {
+            return;
+        }
+
+        this.terrain.pending.add(chunkX + (chunkZ << 16));
+        this.terrainWorker.postMessage({
+            type: "generate",
+            chunkX: chunkX,
+            chunkZ: chunkZ,
+            worldType: this.terrain.generator,
+            seed: this.terrain.seed,
+            forcePlains: this.world?.minecraft?.creditsScene?.active === true
+        });
+    }
+
+    onTerrainWorkerMessage(message) {
+        const terrain = this.terrain;
+        if (terrain === null || message === null || message === undefined) {
+            return;
+        }
+        if (message.type === "error") {
+            if (terrain.pending !== undefined && typeof message.x === "number" && typeof message.z === "number") {
+                terrain.pending.delete(message.x + (message.z << 16));
+            }
+            return;
+        }
+        if (message.type !== "generated") {
+            return;
+        }
+
+        const key = message.x + (message.z << 16);
+        if (terrain.pending === undefined || !terrain.pending.delete(key)) {
+            return;
+        }
+        if (this.serverChunks.has(key)) {
+            return;
+        }
+
+        terrain.generated.add(key);
+        this.fillChunkFromPacket(message.x, message.z, new Uint8Array(message.data), message.mask, true);
+    }
+
+    unloadDistantTerrainChunks(centerX, centerZ, keepDistance) {
+        for (const key of Array.from(this.terrain.generated)) {
+            const chunkX = (key << 16) >> 16;
+            const chunkZ = key >> 16;
+
+            if (Math.abs(chunkX - centerX) <= keepDistance && Math.abs(chunkZ - centerZ) <= keepDistance) {
+                continue;
+            }
+
+            this.terrain.generated.delete(key);
+            if (this.terrain.pending !== undefined) {
+                this.terrain.pending.delete(key);
+            }
+            this.unloadChunk(chunkX, chunkZ);
         }
     }
 
@@ -104,10 +235,19 @@ export default class ChunkProviderClient extends ChunkProvider {
         return chunk;
     }
 
-    
-    fillChunkFromPacket(x, z, data, mask) {
+    fillChunkFromPacket(x, z, data, mask, fromTerrain = false) {
         const key = x + (z << 16);
+        if (!fromTerrain) {
+            this.serverChunks.add(key);
+            if (this.terrain !== null && this.terrain.pending !== undefined) {
+                this.terrain.pending.delete(key);
+            }
+        }
+
         const chunk = this.loadChunk(x, z);
+        if (this.world?.minecraft?.creditsScene?.active === true && BiomeRegistry.PLAINS) {
+            chunk.biomeMap.fill(BiomeRegistry.PLAINS.id);
+        }
         const jobId = this.nextJobId++;
 
         this.pendingChunks.set(key, {
@@ -345,10 +485,24 @@ export default class ChunkProviderClient extends ChunkProvider {
         }
     }
 
+    clearChunks() {
+        this.serverChunks.clear();
+        if (this.terrain !== null) {
+            if (this.terrain.generated !== undefined) this.terrain.generated.clear();
+            if (this.terrain.pending !== undefined) this.terrain.pending.clear();
+        }
+        super.clearChunks();
+    }
+
     unloadChunk(x, z) {
         const key = x + (z << 16);
         this.pendingChunks.delete(key);
         this.pendingBlockChanges.delete(key);
+        this.serverChunks.delete(key);
+        if (this.terrain !== null) {
+            if (this.terrain.generated !== undefined) this.terrain.generated.delete(key);
+            if (this.terrain.pending !== undefined) this.terrain.pending.delete(key);
+        }
         super.unloadChunk(x, z);
     }
 
@@ -357,6 +511,7 @@ export default class ChunkProviderClient extends ChunkProvider {
             this.worker.terminate();
             this.worker = null;
         }
+        this.clearTerrain();
         this.pendingChunks.clear();
         this.pendingBlockChanges.clear();
     }

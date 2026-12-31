@@ -1,14 +1,17 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
 import Block from "../world/block/Block.js";
 import BlockRenderType from "../../util/BlockRenderType.js";
+import EnumBlockFace from "../../util/EnumBlockFace.js";
 import { applyHeldItemDisplay } from './HeldItemModel.js';
 import Tessellator from "./Tessellator.js";
 
 export default class FirstPersonItemRenderer {
 
-    constructor(worldRenderer) {
+    constructor(worldRenderer, offhand = false) {
         this.worldRenderer = worldRenderer;
+        this.offhand = offhand;
         this.scene = new THREE.Scene();
+        this.scene.add(new THREE.AmbientLight(0xffffff, 1.0));
         this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
         this.cameraGroup = new THREE.Object3D();
         this.armTransformGroup = new THREE.Object3D();
@@ -76,9 +79,7 @@ export default class FirstPersonItemRenderer {
             if (this.generatedItem && node.material.map) {
                 this.spriteTexture = node.material.map;
             }
-            if (node.geometry?.getAttribute('aTileRect')) {
-                Tessellator.applyTileWrap(node.material);
-            }
+            Tessellator.applyTileWrap(node.material);
             node.material.depthTest = true;
             node.material.depthWrite = true;
             node.renderOrder = 1;
@@ -124,14 +125,22 @@ export default class FirstPersonItemRenderer {
         this.cameraGroup.rotateY((player.rotationYaw - yawArm) * Math.PI / 1800);
 
         const light = Math.max(0, Math.min(1, Number(brightness) || 0));
+        const stackColor = itemStack && typeof itemStack.getColor === 'function' ? itemStack.getColor() : null;
+        const tint = stackColor !== null && stackColor !== undefined
+            ? stackColor
+            : (block ? block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH) : 0xffffff);
+        const tintRed = ((tint >> 16 & 255) / 255) * light;
+        const tintGreen = ((tint >> 8 & 255) / 255) * light;
+        const tintBlue = ((tint & 255) / 255) * light;
         this.armTransformGroup.traverse(node => {
             if (node.isMesh && node.material?.color) {
-                node.material.color.setRGB(light, light, light);
+                node.material.color.setRGB(tintRed, tintGreen, tintBlue);
             }
         });
 
+        const hand = this.offhand ? 'off_hand' : 'main_hand';
         const matrix = this.poseMatrix.identity();
-        if (usingItem?.hand === 'main_hand') {
+        if (usingItem?.hand === hand) {
             this.applyEatTransform(
                 matrix,
                 usingItem.remainingTicks,
@@ -142,7 +151,17 @@ export default class FirstPersonItemRenderer {
         } else {
             this.applyItemArmTransform(matrix, equipProgress);
         }
-        if (!usingItem && currentSwing?.hand === 'main_hand') {
+
+        const mainStack = player.inventory?.getItemInSelectedSlot?.();
+        const mainIsSword = mainStack && !mainStack.isEmpty()
+            && Block.getById(mainStack.getType())?.toolType === 'sword';
+        const blocking = player.isBlocking?.() === true && block?.toolType === 'sword'
+            && (this.offhand ? !mainIsSword : true);
+        if (blocking) {
+            this.applyBlockTransform(matrix);
+        }
+
+        if (!usingItem && currentSwing?.hand === hand) {
             this.applySwingTransform(matrix, swingProgress, currentSwing.animation?.type);
         }
         this.armTransformGroup.matrix.copy(matrix);
@@ -150,7 +169,8 @@ export default class FirstPersonItemRenderer {
     }
 
     applyItemArmTransform(matrix, equipProgress) {
-        matrix.multiply(this.transformMatrix.makeTranslation(0.56, -0.52 - (1 - equipProgress) * 0.6, -0.72));
+        const x = this.offhand ? -0.56 : 0.56;
+        matrix.multiply(this.transformMatrix.makeTranslation(x, -0.52 - (1 - equipProgress) * 0.6, -0.72));
     }
 
     applyEatTransform(matrix, remainingTicks, partialTicks, durationTicks) {
@@ -171,6 +191,14 @@ export default class FirstPersonItemRenderer {
         matrix.multiply(this.transformMatrix.makeRotationY(animation * 90 * Math.PI / 180));
         matrix.multiply(this.transformMatrix.makeRotationX(animation * 10 * Math.PI / 180));
         matrix.multiply(this.transformMatrix.makeRotationZ(animation * 30 * Math.PI / 180));
+    }
+
+    applyBlockTransform(matrix) {
+        matrix.multiply(this.transformMatrix.makeTranslation(-0.2, 0.08, 0));
+        matrix.multiply(this.transformMatrix.makeRotationX(-102.25 * Math.PI / 180));
+        matrix.multiply(this.transformMatrix.makeRotationY(13.365 * Math.PI / 180));
+        matrix.multiply(this.transformMatrix.makeRotationZ(78.05 * Math.PI / 180));
+        return matrix;
     }
 
     applySwingTransform(matrix, swingProgress, swingType) {

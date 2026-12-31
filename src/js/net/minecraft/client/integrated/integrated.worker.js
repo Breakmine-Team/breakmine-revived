@@ -1,23 +1,17 @@
 
-
-
-
-
-
 import { Buffer } from '../../../../../../libraries/buffer.js';
 import { readLongBE } from '../../server/binary.js';
 import fs from '../fs/ServerFs.js';
-import { initServer, onConnection, stopServer } from '../../server/ServerRuntime.js';
+import { initServer, onConnection, stopServer, setServerPaused } from '../../server/ServerRuntime.js';
 import * as serverWorld from '../../server/world.js';
 import * as serverPlayers from '../../server/players.js';
 import * as serverEntities from '../../server/entities.js';
+import * as serverRagdolls from '../../server/ragdolls.js';
 import config from '../../server/config.js';
 import { setInjectedServerMods, clearInjectedServerMods } from '../../server/serverMods.js';
 import path from '../../util/path.js';
 import Long from '../../../../../../libraries/long.js';
 import { serverNameForKey, parseServerConfig, gamemodeName } from './shared.js';
-
-
 
 const MODULE_DIR = path.moduleDir();
 const PROJECT_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
@@ -27,6 +21,7 @@ const sockets = new Map();
 let running = false;
 let accepting = false;
 let currentServerName = null;
+let currentServerEphemeral = false;
 
 function post(message, transfer) {
     if (transfer) {
@@ -35,9 +30,6 @@ function post(message, transfer) {
         self.postMessage(message);
     }
 }
-
-
-
 
 function createServerSocket(socketId) {
     let readyState = 1;
@@ -90,7 +82,7 @@ async function startServer(options) {
         return;
     }
     if (running) {
-        stopServerInternal();
+        await stopServerInternal();
     }
 
     await fs.ready();
@@ -111,6 +103,7 @@ async function startServer(options) {
         `default_gamemode=${options.gameMode || 'creative'}`,
         `worldType=${options.worldType || 'normal'}`,
         `seed=${seedLong.toString()}`,
+        `forcePlains=${options.forcePlains === true}`,
         'allowMods=true',
     ];
     if (worldName) {
@@ -121,6 +114,8 @@ async function startServer(options) {
 
     config.reload(serverName);
     setInjectedServerMods(options.clientMods);
+    currentServerEphemeral = options.ephemeral === true;
+    serverWorld.setSaveDisabled(currentServerEphemeral);
     serverWorld.initWorld(serverName);
 
     initServer();
@@ -138,11 +133,14 @@ async function startServer(options) {
     running = true;
 }
 
-function stopServerInternal() {
+async function stopServerInternal() {
     if (!running && !accepting) return;
+    const stoppedName = currentServerName;
+    const stoppedEphemeral = currentServerEphemeral;
     accepting = false;
     running = false;
     currentServerName = null;
+    currentServerEphemeral = false;
 
     for (const [socketId, socket] of sockets) {
         sockets.delete(socketId);
@@ -153,6 +151,13 @@ function stopServerInternal() {
 
     stopServer();
     clearInjectedServerMods();
+
+    if (stoppedEphemeral && stoppedName) {
+        try {
+            await deleteServerWorld(stoppedName);
+        } catch (e) {
+        }
+    }
 }
 
 function listServerWorlds() {
@@ -214,11 +219,15 @@ function listServerWorlds() {
     return worlds;
 }
 
-
-
-function deleteServerWorld(worldKey) {
+async function deleteServerWorld(worldKey) {
     const serverName = serverNameForKey(worldKey);
     const dir = serverWorld.getWorldDir(serverName);
+
+    try {
+        await fs.flush?.();
+    } catch (e) {
+    }
+
     const files = [];
     const walk = (d) => {
         for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
@@ -237,9 +246,12 @@ function deleteServerWorld(worldKey) {
         } catch (e) {
         }
     }
+
+    try {
+        await fs.flush?.();
+    } catch (e) {
+    }
 }
-
-
 
 function migrateLegacySave(saveData, username) {
     const chunks = saveData.chunks || {};
@@ -293,6 +305,12 @@ function migrateLegacySave(saveData, username) {
         }
     }
 
+    if (Array.isArray(saveData.ragdolls)) {
+        for (const state of saveData.ragdolls) {
+            serverRagdolls.storeSavedState(state);
+        }
+    }
+
     const gm = saveData.playerGameMode || {};
     serverPlayers.savePlayerData({
         username: username || 'Player',
@@ -320,9 +338,17 @@ async function handleMessage(msg) {
                 break;
 
             case 'stop':
-                stopServerInternal();
+                await stopServerInternal();
                 await new Promise((resolve) => setTimeout(resolve, 30));
+                try {
+                    await fs.flush?.();
+                } catch (e) {
+                }
                 post({ type: 'ack', reqId: msg.reqId });
+                break;
+
+            case 'pause':
+                setServerPaused(msg.paused === true);
                 break;
 
             case 'listWorlds':
@@ -332,7 +358,7 @@ async function handleMessage(msg) {
 
             case 'deleteWorld':
                 await fs.refresh();
-                deleteServerWorld(msg.worldKey);
+                await deleteServerWorld(msg.worldKey);
                 post({ type: 'result', reqId: msg.reqId, result: null });
                 break;
 
@@ -344,6 +370,27 @@ async function handleMessage(msg) {
                 }
                 fs.writeFileSync(path.join(dir, 'icon.png'), new Uint8Array(msg.data));
                 post({ type: 'ack', reqId: msg.reqId });
+                break;
+            }
+
+            case 'saveEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const dir = serverWorld.getWorldDir(serverName);
+                if (!fs.existsSync(dir)) {
+                    fs.mkdirSync(dir, { recursive: true });
+                }
+                fs.writeFileSync(path.join(dir, 'entities.bin'), new Uint8Array(msg.data));
+                post({ type: 'ack', reqId: msg.reqId });
+                break;
+            }
+
+            case 'loadEntities': {
+                const serverName = serverNameForKey(msg.worldKey);
+                const file = path.join(serverWorld.getWorldDir(serverName), 'entities.bin');
+                const result = fs.existsSync(file)
+                    ? new Uint8Array(fs.readFileSync(file))
+                    : null;
+                post({ type: 'result', reqId: msg.reqId, result });
                 break;
             }
 

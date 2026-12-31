@@ -1,17 +1,10 @@
 import { Peer } from "../../../../../../libraries/peerjs.js";
 
-
 const ANNOUNCE_INTERVAL = 3000;   
 const PEER_TIMEOUT = 12000;       
 const HEARING_RANGE = 40;         
 const LINK_RETRY_DELAY = 8000;    
 const LINK_MAX_RETRIES = 6;       
-
-
-
-
-
-
 
 const DEFAULT_ICE_SERVERS = [
     { urls: "stun:stun.l.google.com:19302" },
@@ -19,7 +12,6 @@ const DEFAULT_ICE_SERVERS = [
     { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
     { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
 ];
-
 
 function cyrb53(str, seed = 0) {
     let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
@@ -65,18 +57,15 @@ export default class VoiceChatManager {
         console.log("[Voice] Voice chat manager initialized");
     }
 
-    
     getUsername() {
         const session = this.minecraft.getSession();
         return session ? session.getProfile().getUsername() : "";
     }
 
-    
     getPeerId() {
         return "bmvc-" + cyrb53(this.getUsername() + "|" + this.peerSuffix);
     }
 
-    
     getIceServers() {
         const settings = this.minecraft.settings;
         const customUrls = (settings.voiceTurnUrls || "").trim();
@@ -98,7 +87,6 @@ export default class VoiceChatManager {
         return DEFAULT_ICE_SERVERS;
     }
 
-    
     isAvailable() {
         return this.minecraft.isInGame() && !this.minecraft.isSingleplayer();
     }
@@ -109,8 +97,6 @@ export default class VoiceChatManager {
         return controller.getNetworkHandler().getNetworkManager();
     }
 
-
-    
     onKeyPressed() {
         if (!this.isAvailable()) {
             if (!this.warnedUnavailable) {
@@ -131,7 +117,6 @@ export default class VoiceChatManager {
         this.startTalking();
     }
 
-    
     onKeyReleased() {
         if (!this.talking) return;
         this.talking = false;
@@ -182,7 +167,6 @@ export default class VoiceChatManager {
         }
     }
 
-
     ensurePeer() {
         if (this.peer || this.ensuringPeer) return;
         this.ensuringPeer = true;
@@ -227,7 +211,6 @@ export default class VoiceChatManager {
         });
     }
 
-    
     getSilentStream() {
         if (!this.silentStream) {
             this.silentContext = new AudioContext();
@@ -244,7 +227,6 @@ export default class VoiceChatManager {
         return this.silentStream;
     }
 
-    
     registerCall(call, { peerId, username, outgoing }) {
         const connectionId = call.connectionId;
         if (this.calls.has(connectionId)) return;
@@ -350,7 +332,6 @@ export default class VoiceChatManager {
         console.log("[Voice] Call closed (connectionId=" + connectionId + ")");
     }
 
-
     startAnnouncements() {
         if (this.announceTimer) return;
         this.announceTimer = setInterval(() => {
@@ -373,7 +354,6 @@ export default class VoiceChatManager {
         });
     }
 
-    
     handleRelayMessage(payload) {
         if (payload.action !== "announce") return;
         const username = String(payload.username || "").slice(0, 32);
@@ -406,7 +386,6 @@ export default class VoiceChatManager {
 
         this.dial(peerId, username);
     }
-
 
     onTick() {
         if (!this.enabled) return;
@@ -475,7 +454,6 @@ export default class VoiceChatManager {
         return Math.min(1.0, 0.15 + 0.85 * factor * factor);
     }
 
-    
     getTalkers() {
         const names = [];
         if (this.talking) {
@@ -489,7 +467,6 @@ export default class VoiceChatManager {
         return names;
     }
 
-    
     getStatusLines() {
         const lines = [];
         lines.push("voice: " + (this.enabled ? "on" : "off") + " | talking: " + (this.talking ? "yes" : "no"));
@@ -510,8 +487,6 @@ export default class VoiceChatManager {
         return lines;
     }
 
-
-    
     reset() {
         console.log("[Voice] Resetting voice chat session");
         this.talking = false;

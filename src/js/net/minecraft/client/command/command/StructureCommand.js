@@ -2,12 +2,8 @@ import Command from "../Command.js";
 import StructureSelection from "../../world/StructureSelection.js";
 import World from "../../world/World.js";
 
-
-
 const MAX_VOLUME = 262144;
 const MAX_SIDE = 128;
-
-
 
 const STORAGE_PREFIX = "bts-structure:";
 const STORAGE_INDEX = "bts-structures";
@@ -43,7 +39,6 @@ export default class StructureCommand extends Command {
         return false;
     }
 
-    
     getSelection(minecraft) {
         if (!minecraft.structureSelection) {
             minecraft.structureSelection = new StructureSelection();
@@ -51,7 +46,6 @@ export default class StructureCommand extends Command {
         return minecraft.structureSelection;
     }
 
-    
     setPoint(minecraft, index) {
         const position = this.getTargetPosition(minecraft);
         const selection = this.getSelection(minecraft);
@@ -78,7 +72,6 @@ export default class StructureCommand extends Command {
         return {x: Math.floor(player.x), y: Math.trunc(player.y), z: Math.floor(player.z)};
     }
 
-    
     save(minecraft, name) {
         if (!name) {
             return false;
@@ -136,7 +129,6 @@ export default class StructureCommand extends Command {
         return true;
     }
 
-    
     load(minecraft, name) {
         if (!name) {
             return false;
@@ -156,7 +148,6 @@ export default class StructureCommand extends Command {
         return true;
     }
 
-    
     pasteText(minecraft, name, text) {
         let structure;
         try {
@@ -170,7 +161,6 @@ export default class StructureCommand extends Command {
         return structure;
     }
 
-    
     parseStructure(text) {
         let data;
         try {
@@ -220,7 +210,6 @@ export default class StructureCommand extends Command {
         return {size: {x: size.x, y: size.y, z: size.z}, blocks: blocks};
     }
 
-    
     paste(minecraft, name, structure) {
         const world = minecraft.world;
         const target = this.getPasteOrigin(minecraft);
@@ -252,7 +241,6 @@ export default class StructureCommand extends Command {
             ", " + placed + " blocks) at " + target.x + ", " + target.y + ", " + target.z + ".");
     }
 
-    
     sendPasteToServer(minecraft, name, structure, target) {
         const controller = minecraft.playerController;
         if (!controller || typeof controller.sendJson !== "function") {
@@ -270,7 +258,6 @@ export default class StructureCommand extends Command {
         });
     }
 
-    
     getPasteOrigin(minecraft) {
         const p1 = this.getSelection(minecraft).p1;
         if (p1 !== null) {
@@ -301,7 +288,6 @@ export default class StructureCommand extends Command {
         return false;
     }
 
-    
     storeStructure(name, text) {
         try {
             localStorage.setItem(STORAGE_PREFIX + name.toLowerCase(), text);
@@ -346,7 +332,6 @@ export default class StructureCommand extends Command {
         URL.revokeObjectURL(url);
     }
 
-    
     pickStructureFile(minecraft, name) {
         const input = document.createElement("input");
         input.type = "file";

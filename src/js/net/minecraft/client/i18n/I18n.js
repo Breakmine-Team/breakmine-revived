@@ -21,7 +21,6 @@ class I18n {
         }));
     }
 
-    
     getLanguageOptions() {
         return this.getLanguages().map(language => ({
             key: language.code,
@@ -58,7 +57,6 @@ class I18n {
         return () => this.listeners.delete(listener);
     }
 
-    
     t(text) {
         if (typeof text !== "string" || text.length === 0) return text;
         if (this.language === FALLBACK_LANGUAGE) return text;

@@ -11,7 +11,6 @@ export default class GuiScreen extends Gui {
         this.selectedButtonIndex = -1;
     }
 
-    
     usesGuiItems() {
         return false;
     }

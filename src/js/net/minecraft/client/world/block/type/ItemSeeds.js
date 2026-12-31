@@ -86,15 +86,16 @@ export default class ItemSeeds extends ItemEdible {
     onUseOnBlockServer(world, x, y, z) {
         if (world.getBlockAt(x, y, z) !== BlockRegistry.FARMLAND.id ||
             world.getBlockAt(x, y + 1, z) !== 0) {
-            return;
+            return false;
         }
 
         const crop = BlockRegistry[this.cropKey];
         if (!crop) {
-            return;
+            return false;
         }
 
         world.setBlockAt(x, y + 1, z, crop.getId(), 0);
         crop.onBlockAdded(world, x, y + 1, z);
+        return true;
     }
 }

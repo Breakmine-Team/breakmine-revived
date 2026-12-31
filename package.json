@@ -13,8 +13,10 @@
         "devs:http": "vite --host --config vite.http.config.js",
         "devs:all": "concurrently \"npm run devs:https\" \"npm run devs:http\"",
         "build": "node scripts/build-assets.js && vite build",
+        "build:site": "node scripts/build-assets.js && node scripts/build-site.js",
         "build:single": "node scripts/build-assets.js --include-music && vite build --config vite.singlehtml.config.js && node scripts/publish-single.js",
         "build:offline": "node scripts/build-assets.js --include-music && vite build --config vite.singlehtml.config.js",
+        "publish": "node scripts/publish.js",
         "dist": "node appbuild.js --linux --win",
         "dist:linux": "node appbuild.js --linux",
         "dist:win": "node appbuild.js --win",
@@ -37,7 +39,7 @@
         "ace-builds": "^1.45.2",
         "bad-words": "^4.1.5",
         "bcrypt": "^5.1.1",
-        "better-sqlite3": "^11.6.0",
+        "better-sqlite3": "^13.2.0",
         "buffer": "^6.0.3",
         "colors": "^1.4.0",
         "concurrently": "^10.0.4",
@@ -66,7 +68,7 @@
     },
     "allowScripts": {
         "bcrypt@5.1.1": true,
-        "better-sqlite3@11.10.0": true,
+        "better-sqlite3@13.2.0": true,
         "electron-winstaller@5.4.0": true,
         "github:devsnek/node-register-scheme#e7cc9a63a1f512565da44cb57316d9fb10750e17": true
     }

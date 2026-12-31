@@ -4,7 +4,6 @@ export default class Timer {
     static MAX_MS_PER_UPDATE = 1000;
     static MAX_TICKS_PER_UPDATE = 100;
 
-    
     constructor(ticksPerSecond) {
         this.ticksPerSecond = ticksPerSecond;
 
@@ -21,8 +20,6 @@ export default class Timer {
         this.partialTicks = 0;
     }
 
-
-    
     advanceTime() {
         let now = Date.now();
         let passedMs = now - this.lastTime;

@@ -38,8 +38,6 @@ export default class Chunk {
         this.blockEntities = [];
     }
 
-
-    
     addBlockEntity(entity) {
         if (!entity) return;
         if (this.blockEntities.indexOf(entity) !== -1) return;
@@ -47,7 +45,6 @@ export default class Chunk {
         this.isModified = true;
     }
 
-    
     removeBlockEntity(entity) {
         if (!entity) return;
         let i = this.blockEntities.indexOf(entity);
@@ -57,7 +54,6 @@ export default class Chunk {
         }
     }
 
-    
     getBlockEntities() {
         return this.blockEntities.slice();
     }
@@ -252,32 +248,26 @@ export default class Chunk {
         this.heightMap[z << 4 | x] = height;
     }
 
-    
     isHighestBlock(x, y, z) {
         return y >= this.getHighestBlockAt(x, z);
     }
 
-    
     isAboveGround(x, y, z) {
         return y >= this.getHeightAt(x, z);
     }
 
-    
     getHeightAt(x, z) {
         return this.heightMap[z << 4 | x];
     }
 
-    
     getHighestBlockAt(x, z) {
         return this.getHeightAt(x, z) - 1;
     }
 
-    
     getBiomeAt(x, z) {
         return this.biomeMap[z << 4 | x];
     }
 
-    
     setBiomeAt(x, z, biomeId) {
         this.biomeMap[z << 4 | x] = biomeId;
     }
@@ -299,7 +289,6 @@ export default class Chunk {
         let section = this.getSection(y >> 4);
         let yInSection = y & 15;
 
-        let height = this.getHeightAt(x, z);
         let prevTypeId = section.getBlockAt(x, yInSection, z);
         let prevData = section.getBlockDataAt(x, yInSection, z);
 
@@ -315,16 +304,10 @@ export default class Chunk {
         }
 
         let block = Block.getById(typeId);
-        if (typeId !== 0 && block !== null && block.isSolid()) {
-            if (y >= height) {
-                this.updateHeightMap(x, y + 1, z);
-            }
-        } else if (y === height - 1) {
-            this.updateHeightMap(x, y, z);
-        }
-
         let totalX = this.x * 16 + x;
         let totalZ = this.z * 16 + z;
+
+        this.updateHeightForBlockChange(x, y, z, typeId);
 
         this.world.updateLight(EnumSkyBlock.SKY, totalX, y, totalZ, totalX, y, totalZ);
         this.world.updateLight(EnumSkyBlock.BLOCK, totalX, y, totalZ, totalX, y, totalZ);
@@ -336,6 +319,24 @@ export default class Chunk {
         }
 
         return true;
+    }
+
+    updateHeightForBlockChange(x, y, z, typeId) {
+        if (!this.loaded) {
+            return;
+        }
+
+        let height = this.getHeightAt(x, z);
+        let block = Block.getById(typeId);
+
+        if (typeId !== 0 && block !== null) {
+            let opacity = Math.round(block.getOpacity(this.world, this.x * 16 + x, y, this.z * 16 + z, block) * 255);
+            if (y >= height && (block.isSolid() || opacity > 0)) {
+                this.updateHeightMap(x, y + 1, z);
+            }
+        } else if (y === height - 1) {
+            this.updateHeightMap(x, y, z);
+        }
     }
 
     fillChunk(data, mask, fullChunk) {
@@ -502,7 +503,6 @@ export default class Chunk {
         };
     }
 
-    
     serializeBlockEntities() {
         if (!this.blockEntities || this.blockEntities.length === 0) {
             return null;

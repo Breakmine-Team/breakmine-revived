@@ -1,15 +1,4 @@
-// Read-only access to the game's own source text, for the in-game IDE. Vite
-// bundles each file raw, so the IDE works in packaged builds too.
-//
-// The glob is called directly. Vite replaces the call itself at build time, but a
-// `typeof import.meta.glob === 'function'` guard survives into the browser, where
-// import.meta.glob is undefined - which silently emptied the source tree in dev
-// while still looking fine under server-side rendering. try/catch covers the
-// environments Vite never transforms.
-//
-// server/ is excluded on purpose: it is Node-only code that nothing in the game
-// can patch, and its HTML templates contain <script> tags that would close the
-// inline <script> of a single-file build once the raw text is inlined.
+
 let rawLoaders = {};
 try {
     rawLoaders = import.meta.glob([

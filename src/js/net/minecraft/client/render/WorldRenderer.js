@@ -4,7 +4,7 @@ import MathHelper from "../../util/MathHelper.js";
 import Block from "../world/block/Block.js";
 import ItemTool from "../world/block/type/ItemTool.js";
 import BoundingBox from "../../util/BoundingBox.js";
-import Tessellator from "./Tessellator.js";
+import Tessellator, { waterUniforms } from "./Tessellator.js";
 import ChunkSection from "../world/ChunkSection.js";
 import Random from "../../util/Random.js";
 import Vector3 from "../../util/Vector3.js";
@@ -15,22 +15,17 @@ import FirstPersonItemRenderer from "./FirstPersonItemRenderer.js";
 import TranslucentMeshBatcher from "./TranslucentMeshBatcher.js";
 import GuiFunctions from "../gui/screens/GuiFunctions.js";
 import SignTextRenderer from "./SignTextRenderer.js";
+import TvRenderer from "./TvRenderer.js";
 import WeatherRenderer from "./WeatherRenderer.js";
 import BlockAnimationRenderer from "./BlockAnimationRenderer.js";
-
-
-
-
+import RopeRenderer from "./RopeRenderer.js";
+import ShaderPackManager from "./shader/ShaderPackManager.js";
+import { getLiquidBlockHeight } from "./LiquidMeshHelper.js";
 
 const OUTLINE_MERGE_EPSILON = 0.011;
 const BLOCK_OUTLINE_EXPANSION = 0.005;
 
-
-
 const NETHER_ROOF_Y = 128;
-
-
-
 
 const PREVIEW_NEIGHBOUR_OFFSETS = [
     [0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
@@ -178,9 +173,14 @@ export default class WorldRenderer {
 
         this.camera = new THREE.PerspectiveCamera(0, 1, 0.001, 1000);
         this.camera.rotation.order = 'ZYX';
+        this.deathZoom = 0;
+        this.lastOrientTime = 0;
         this.camera.up = new THREE.Vector3(0, 0, 1);
 
         this.frustum = new THREE.Frustum();
+
+        this.creditsClipMin = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+        this.creditsClipMax = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
 
         this.background = new THREE.Scene();
         this.background.matrixAutoUpdate = false;
@@ -191,10 +191,14 @@ export default class WorldRenderer {
         this.ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
         this.scene.add(this.ambientLight);
 
+        this.shadowSunHeight = 1;
+        this.shadowResolution = minecraft.settings.getShadowResolution
+            ? minecraft.settings.getShadowResolution()
+            : 2048;
+
         this.sunLight = new THREE.DirectionalLight(0xffffff, 1.5);
         this.sunLight.castShadow = this.shadowsEnabled;
-        this.sunLight.shadow.mapSize.width = 2048;
-        this.sunLight.shadow.mapSize.height = 2048;
+        this.sunLight.shadow.mapSize.set(this.shadowResolution, this.shadowResolution);
 
         const shadowCamSize = 48;
         this.sunLight.shadow.camera.left = -shadowCamSize;
@@ -203,10 +207,6 @@ export default class WorldRenderer {
         this.sunLight.shadow.camera.bottom = -shadowCamSize;
         this.sunLight.shadow.camera.near = 0.5;
         this.sunLight.shadow.camera.far = 200;
-        // The sun travels through the Y/Z plane and passes directly overhead
-        // at noon. The default Y up vector is parallel to the light direction
-        // there, which collapses the shadow projection. X is always
-        // perpendicular to that path.
         this.sunLight.shadow.camera.up.set(1, 0, 0);
         this.sunLight.shadow.camera.updateProjectionMatrix();
         this.updateShadowBias(1);
@@ -241,6 +241,8 @@ export default class WorldRenderer {
         this.webRenderer.setClearColor(0x000000, 0);
         this.webRenderer.clear();
 
+        this.applyShadowResolution();
+
         this.textureAtlas = new TextureAtlas(minecraft);
         
         if (minecraft.settings.selectedTexturePack) {
@@ -261,6 +263,8 @@ export default class WorldRenderer {
 
         this.blockRenderer = new BlockRenderer(this);
 
+        this.shaderPackManager = new ShaderPackManager(this);
+
         this.blockAnimationRenderer = new BlockAnimationRenderer(minecraft);
         this.scene.add(this.blockAnimationRenderer.group);
         
@@ -272,14 +276,19 @@ export default class WorldRenderer {
         this.entityRenderManager = new EntityRenderManager(this);
 
         this.signTextRenderer = new SignTextRenderer(this);
+        this.tvRenderer = new TvRenderer(this);
 
         this.weatherRenderer = new WeatherRenderer(minecraft);
         this.scene.add(this.weatherRenderer.mesh);
+
+        this.ropeRenderer = new RopeRenderer(this);
+        this.scene.add(this.ropeRenderer.group);
 
         this.equippedProgress = 0;
         this.prevEquippedProgress = 0;
         this.itemToRender = new ItemStack(0, 0);
         this.firstPersonItemRenderer = new FirstPersonItemRenderer(this);
+        this.offhandItemRenderer = new FirstPersonItemRenderer(this, true);
 
         this.prevFogBrightness = 0;
         this.fogBrightness = 0;
@@ -360,6 +369,24 @@ export default class WorldRenderer {
         this.entityBBoxGroup.visible = false;
         this.overlay.add(this.entityBBoxGroup);
 
+        this.wandBeamAxis = new THREE.Vector3(0.0, 1.0, 0.0);
+        this.wandBeamMaterial = new THREE.MeshBasicMaterial({
+            color: 0x9b30ff,
+            depthTest: false,
+            depthWrite: false,
+            transparent: true,
+            opacity: 0.9,
+            fog: false
+        });
+        this.wandBeamMesh = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.0, 1.0, 1.0, 10, 1, true),
+            this.wandBeamMaterial
+        );
+        this.wandBeamMesh.visible = false;
+        this.wandBeamMesh.frustumCulled = false;
+        this.wandBeamMesh.renderOrder = 9999;
+        this.overlay.add(this.wandBeamMesh);
+
         this.blockBreakGeometry = new THREE.BoxGeometry(1, 1, 1);
         this.blockBreakMaterial = new THREE.MeshBasicMaterial({
             color: 0xffffff,
@@ -371,10 +398,11 @@ export default class WorldRenderer {
             alphaTest: 0.1,
             side: THREE.DoubleSide
         });
-        this.blockBreakMesh = new THREE.Mesh(this.blockBreakGeometry, this.blockBreakMaterial);
+        this.blockBreakMesh = new THREE.Group();
         this.blockBreakMesh.visible = false;
         this.blockBreakMesh.frustumCulled = false;
         this.blockBreakMesh.renderOrder = 10000;
+        this.blockBreakMeshBoxesKey = null;
         this.overlay.add(this.blockBreakMesh);
 
         this.translucentMaterial = new THREE.MeshBasicMaterial({
@@ -394,6 +422,9 @@ export default class WorldRenderer {
             alphaTest: 0.1,
             side: THREE.FrontSide
         });
+
+        Tessellator.applyTileWrap(this.translucentMaterial);
+        Tessellator.applyTileWrap(this.translucentLitMaterial);
 
         this.translucentBatcher = new TranslucentMeshBatcher(this.scene, this.getTranslucentMaterial());
 
@@ -455,9 +486,10 @@ export default class WorldRenderer {
         }
         
         this.rebuildAll();
+
+        await this.shaderPackManager.restore();
     }
 
-    
     emitRenderHook(hook, payload = {}) {
         const modLoader = this.minecraft?.modLoader;
         if (!modLoader || !modLoader.renderHooks?.has(hook)) return;
@@ -468,6 +500,12 @@ export default class WorldRenderer {
         this.emitRenderHook('beforeRender', { partialTicks });
 
         this.orientCamera(partialTicks);
+        this.updateWaterUniforms();
+
+        const shaderPipeline = this.shaderPackManager?.getActivePipeline?.() || null;
+        if (shaderPipeline) {
+            shaderPipeline.begin(this.webRenderer);
+        }
 
         let player = this.minecraft.player;
         let cameraChunkX = Math.floor(player.x) >> 4;
@@ -475,7 +513,16 @@ export default class WorldRenderer {
         this.emitRenderHook('renderChunks', { partialTicks, cameraChunkX, cameraChunkZ, player });
 
         this.updateChunkMeshing();
+        const offGridFields = this.interpolateOffGridFields(partialTicks);
         this.renderChunks(cameraChunkX, cameraChunkZ);
+        if (this.signTextRenderer && this.minecraft.world) {
+            this.signTextRenderer.updateChunkVisibility(this.minecraft.world);
+        }
+        if (this.tvRenderer) {
+            this.tvRenderer.update();
+        }
+        this.updateOffGridVisibility();
+        this.ropeRenderer.update(this.minecraft.world);
         this.updateChunkBoundaryLines(cameraChunkX, cameraChunkZ);
 
         this.emitRenderHook('renderSky', { partialTicks });
@@ -496,6 +543,8 @@ export default class WorldRenderer {
 
         this.updateEntityBoundingBoxes(partialTicks);
 
+        this.updateWandBeam(partialTicks);
+
         this.updateBlockBreakOverlay(partialTicks);
 
         this.minecraft.particleRenderer.renderParticles(player, partialTicks);
@@ -513,11 +562,16 @@ export default class WorldRenderer {
         }
 
         const viewingCamera = this.minecraft.cctvManager?.isViewing() === true;
+        const entityCameraPos = (viewingCamera && this.minecraft.cctvManager.getViewPosition?.()) || player;
+        const viewDistance = this.minecraft.settings.viewDistance ?? 8;
+        const maxEntityDistance = (viewDistance + 2) * 16;
+        const maxEntityDistanceSq = maxEntityDistance * maxEntityDistance;
 
         for (let entity of this.minecraft.world.entities) {
             if (!entity || !entity.renderer) continue;
 
-            if (entity === player && (viewingCamera || this.minecraft.settings.thirdPersonView === 0)) {
+            if (entity === player && (viewingCamera || player.ragdollBody
+                || this.minecraft.settings.thirdPersonView === 0)) {
                 continue;
             }
 
@@ -530,6 +584,13 @@ export default class WorldRenderer {
             let chunk = this.minecraft.world.getChunkProvider().getChunkAt(entityChunkX, entityChunkZ);
 
             if (!chunk || !chunk.loaded) {
+                continue;
+            }
+
+            const dx = entity.x - entityCameraPos.x;
+            const dy = entity.y - entityCameraPos.y;
+            const dz = entity.z - entityCameraPos.z;
+            if (dx * dx + dy * dy + dz * dz > maxEntityDistanceSq) {
                 continue;
             }
 
@@ -570,29 +631,37 @@ export default class WorldRenderer {
 
         this.translucentBatcher.clear();
 
-        for (let [index, chunk] of this.minecraft.world.getChunkProvider().getChunks()) {
-            if (!chunk.group.visible) continue;
-            
-            for (let y in chunk.sections) {
-                let section = chunk.sections[y];
-                if (!section.group.visible || section.isEmpty()) continue;
-                
-                for (let child of section.group.children) {
-                    if (child.isMesh && child.userData.isTranslucent) {
-                        this.translucentBatcher.addMesh(child);
-                        child.visible = false; 
+        if (!shaderPipeline) {
+            for (let [index, chunk] of this.minecraft.world.getChunkProvider().getChunks()) {
+                if (!chunk.group.visible) continue;
+
+                for (let y in chunk.sections) {
+                    let section = chunk.sections[y];
+                    if (!section.group.visible || section.isEmpty()) continue;
+
+                    if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
+
+                    for (let child of section.group.children) {
+                        if (child.isMesh && child.userData.isTranslucent) {
+                            this.translucentBatcher.addMesh(child);
+                            child.visible = false;
+                        }
                     }
                 }
             }
-        }
 
-        const world = this.minecraft.world;
-        for (const field of world ? world.getOffGridFields() : []) {
-            for (const region of field.regions.values()) {
-                for (const child of region.group.children) {
-                    if (child.isMesh && child.userData.isTranslucent) {
-                        this.translucentBatcher.addMesh(child);
-                        child.visible = false;
+            const world = this.minecraft.world;
+            for (const field of world ? world.getOffGridFields() : []) {
+                for (const region of field.regions.values()) {
+                    if (region.group.visible === false) {
+                        continue;
+                    }
+
+                    for (const child of region.group.children) {
+                        if (child.isMesh && child.userData.isTranslucent) {
+                            this.translucentBatcher.addMesh(child);
+                            child.visible = false;
+                        }
                     }
                 }
             }
@@ -616,12 +685,30 @@ export default class WorldRenderer {
 
         this.weatherRenderer.update();
 
+        shaderPipeline?.prepareShadowMap?.();
+
+        const creditsClip = this.minecraft.creditsScene?.active === true;
+        if (creditsClip) {
+            this.webRenderer.clippingPlanes = [this.creditsClipMin, this.creditsClipMax];
+        }
+
         this.webRenderer.render(this.scene, this.camera);
+
+        if (creditsClip) {
+            this.webRenderer.clippingPlanes = [];
+        }
+
+        this.restoreOffGridFields(offGridFields);
 
         this.overlay.updateMatrixWorld(true);
         this.webRenderer.render(this.overlay, this.camera);
 
         this.firstPersonItemRenderer.render(this.webRenderer);
+        this.offhandItemRenderer.render(this.webRenderer);
+
+        if (shaderPipeline) {
+            shaderPipeline.end(this.webRenderer, partialTicks);
+        }
 
         this.emitRenderHook('afterRender', { partialTicks });
     }
@@ -694,7 +781,6 @@ export default class WorldRenderer {
         this.chunkSectionLines.geometry = sectionGeometry;
     }
 
-    
     updateChunkMeshing(budgetMs = this.chunkMeshBudgetMs) {
         if (this.chunkSectionUpdateQueue.length === 0) return;
 
@@ -709,8 +795,6 @@ export default class WorldRenderer {
 
             this.chunkSectionUpdateSet.delete(chunkSection);
 
-            // Neighbours can disappear while a section waits in the queue.
-            // Drop it instead of letting an unbuildable section block the budget.
             if (!chunkSection.isModified || !chunkSection.canRebuild()) {
                 continue;
             }
@@ -884,6 +968,39 @@ export default class WorldRenderer {
         }
     }
 
+    interpolateOffGridFields(partialTicks) {
+        const world = this.minecraft.world;
+        if (!world) {
+            return [];
+        }
+
+        const fields = new Set();
+        if (world.offGridField) fields.add(world.offGridField);
+        if (Array.isArray(world.extraOffGridFields)) {
+            for (const field of world.extraOffGridFields) fields.add(field);
+        }
+
+        for (const field of fields) {
+            if (field && typeof field.interpolateRotation === "function") {
+                field.interpolateRotation(partialTicks);
+            }
+
+            if (field && typeof field.updateRotatingBlocks === "function") {
+                field.updateRotatingBlocks(this.blockRenderer, partialTicks);
+            }
+        }
+
+        return [...fields];
+    }
+
+    restoreOffGridFields(fields) {
+        for (const field of fields) {
+            if (field && typeof field.applyTransform === "function") {
+                field.applyTransform(false);
+            }
+        }
+    }
+
     orientCamera(partialTicks) {
         let player = this.minecraft.player;
 
@@ -892,6 +1009,29 @@ export default class WorldRenderer {
         let x = player.prevX + (player.x - player.prevX) * partialTicks;
         let y = player.prevY + (player.y - player.prevY) * partialTicks + player.getEyeHeight();
         let z = player.prevZ + (player.z - player.prevZ) * partialTicks;
+
+        if (this.minecraft.creditsScene?.active) {
+            const px = player.prevX + (player.x - player.prevX) * partialTicks;
+            const py = player.prevY + (player.y - player.prevY) * partialTicks;
+            const pz = player.prevZ + (player.z - player.prevZ) * partialTicks;
+
+            const stripBlockX = this.minecraft.creditsScene.stripBlockX ?? Math.floor(px);
+            this.creditsClipMin.constant = -(stripBlockX - 1.01);
+            this.creditsClipMax.constant = stripBlockX + 2.01;
+
+            stack.position.set(px - 4.0, py + 1.0, pz + 1.2);
+            stack.rotation.x = -MathHelper.toRadians(3);
+            stack.rotation.y = -MathHelper.toRadians(90);
+            stack.rotation.z = 0;
+            stack.updateMatrixWorld(true);
+
+            stack.fov = 55;
+            stack.updateProjectionMatrix();
+
+            this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+            this.setupFog(px, pz, player.isHeadInWater(), partialTicks, player.isHeadInLava());
+            return;
+        }
 
         let yaw = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * partialTicks;
         let pitch = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * partialTicks;
@@ -903,11 +1043,37 @@ export default class WorldRenderer {
             x = cctvView.x;
             y = cctvView.y;
             z = cctvView.z;
+
+            const cctvRotation = this.minecraft.cctvManager.getViewRotation?.();
+            if (cctvRotation) {
+                yaw = cctvRotation.yaw;
+                pitch = cctvRotation.pitch;
+            }
         }
+
+        const followBody = player.ragdollBody;
+        if (followBody && followBody.boundingBox && !cctvView) {
+            const box = followBody.boundingBox;
+            x = (box.minX + box.maxX) * 0.5;
+            y = (box.minY + box.maxY) * 0.5 + 0.4;
+            z = (box.minZ + box.maxZ) * 0.5;
+        }
+
+        const now = performance.now();
+        const elapsed = this.lastOrientTime > 0
+            ? Math.min(0.1, (now - this.lastOrientTime) / 1000)
+            : 0;
+        this.lastOrientTime = now;
 
         let mode = cctvView ? 0 : this.minecraft.settings.thirdPersonView;
         if (mode !== 0) {
-            let distance = WorldRenderer.THIRD_PERSON_DISTANCE;
+            if (player.isDead && followBody && !cctvView) {
+                this.deathZoom = Math.min(6, this.deathZoom + elapsed * 3);
+            } else {
+                this.deathZoom = 0;
+            }
+
+            let distance = WorldRenderer.THIRD_PERSON_DISTANCE + this.deathZoom;
             let frontView = mode === 2;
 
             let vector = player.getVectorForRotation(pitch, yaw);
@@ -954,7 +1120,14 @@ export default class WorldRenderer {
 
         stack.position.set(x, y, z);
 
-        if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing) {
+        const hurtProgress = Math.max(0, player.hurtTime - partialTicks) / 10;
+        if (hurtProgress > 0) {
+            const tilt = Math.sin(hurtProgress * Math.PI);
+            stack.rotation.z = -tilt * 0.12;
+        }
+
+        if (mode === 0 && !cctvView && this.minecraft.settings.viewBobbing
+            && player.isSitting?.() !== true) {
             this.bobbingAnimation(player, stack, partialTicks);
         }
 
@@ -1143,7 +1316,14 @@ export default class WorldRenderer {
         this.backgroundCenter.position.copy(this.camera.position);
 
         let angle = this.minecraft.world.getCelestialAngle(partialTicks);
-        this.cycleGroup.rotation.set(angle * Math.PI * 2 + Math.PI / 2, 0, 0);
+        const celestialRotation = angle * Math.PI * 2 + Math.PI / 2;
+
+        if (this.minecraft.creditsScene?.active) {
+            this.cycleGroup.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+                .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), celestialRotation));
+        } else {
+            this.cycleGroup.rotation.set(celestialRotation, 0, 0);
+        }
         
         this.backgroundCenter.updateMatrixWorld(true);
 
@@ -1157,6 +1337,7 @@ export default class WorldRenderer {
             this.sun.getWorldPosition(sunWorldPos);
 
             let dir = new THREE.Vector3().subVectors(sunWorldPos, this.camera.position).normalize();
+            waterUniforms.uWaterSunDir.value.copy(dir);
 
             let dist = 100;
             this.sunLight.position.set(px + dir.x * dist, py + dir.y * dist, pz + dir.z * dist);
@@ -1177,7 +1358,6 @@ export default class WorldRenderer {
         }
     }
 
-    
     applyLinearFog(red, green, blue, near, far) {
         const fog = this.fogLinear;
         fog.color.setRGB(red, green, blue);
@@ -1186,7 +1366,6 @@ export default class WorldRenderer {
         this.scene.fog = fog;
     }
 
-    
     applyExp2Fog(red, green, blue, density) {
         const fog = this.fogExp2;
         fog.color.setRGB(red, green, blue);
@@ -1262,7 +1441,13 @@ export default class WorldRenderer {
             if (sunsetColor !== null) {
                 sunsetMesh.material.opacity = sunsetColor.w;
                 sunsetMesh.material.color.setRGB(sunsetColor.x, sunsetColor.y, sunsetColor.z);
-                sunsetMesh.rotation.x = MathHelper.toRadians(angle <= 0.5 ? 90 : 135);
+                const sunsetRotation = MathHelper.toRadians(angle <= 0.5 ? 90 : 135);
+                if (this.minecraft.creditsScene?.active) {
+                    sunsetMesh.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2)
+                        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sunsetRotation));
+                } else {
+                    sunsetMesh.rotation.x = sunsetRotation;
+                }
             }
             sunsetMesh.visible = sunsetColor !== null;
         }
@@ -1276,6 +1461,12 @@ export default class WorldRenderer {
         let world = this.minecraft.world;
         let renderDistance = this.minecraft.settings.viewDistance;
 
+        if (this.leafDistanceChunkX !== cameraChunkX || this.leafDistanceChunkZ !== cameraChunkZ) {
+            this.leafDistanceChunkX = cameraChunkX;
+            this.leafDistanceChunkZ = cameraChunkZ;
+            this.refreshLeafSectionDistances(world, cameraChunkX, cameraChunkZ);
+        }
+
         const animationNow = typeof performance !== 'undefined' && performance.now
             ? performance.now()
             : Date.now();
@@ -1284,6 +1475,9 @@ export default class WorldRenderer {
 
         let player = this.minecraft.player;
         let cameraChunkY = Math.floor(player.y) >> 4;
+
+        const shaderPackActive = !!this.shaderPackManager?.getActivePipeline?.();
+        const frustumCull = !(this.shadowsEnabled || shaderPackActive);
 
         for (let [index, chunk] of world.getChunkProvider().getChunks()) {
             let distanceX = Math.abs(cameraChunkX - chunk.x);
@@ -1296,7 +1490,7 @@ export default class WorldRenderer {
                 for (let y in chunk.sections) {
                     let chunkSection = chunk.sections[y];
 
-                    if (this.frustum.intersectsBox(chunkSection.boundingBox) && !chunkSection.isEmpty()) {
+                    if ((!frustumCull || this.frustum.intersectsBox(chunkSection.boundingBox)) && !chunkSection.isEmpty()) {
                         chunkSection.group.visible = true;
 
                         if (!chunkSection.group.userData.shadowsInit) {
@@ -1322,6 +1516,64 @@ export default class WorldRenderer {
         }
     }
 
+    refreshLeafSectionDistances(world, cameraChunkX, cameraChunkZ) {
+        if (!world || typeof world.getChunkProvider !== 'function') return;
+        const radius = ChunkSection.FANCY_LEAF_CHUNK_RADIUS;
+        const chunks = world.getChunkProvider().getChunks();
+        if (!chunks) return;
+
+        for (const chunk of chunks.values()) {
+            if (!chunk || !Array.isArray(chunk.sections)) continue;
+            const distant = Math.max(Math.abs(chunk.x - cameraChunkX), Math.abs(chunk.z - cameraChunkZ)) > radius;
+            for (const section of chunk.sections) {
+                if (!section || !section.containsFancyLeaves) continue;
+                if (section.leafDistant === distant) continue;
+                section.leafDistant = distant;
+                section.isModified = true;
+            }
+        }
+    }
+
+    isChunkVisibleAt(x, z) {
+        const world = this.minecraft.world;
+        if (!world || typeof world.getChunkProvider !== "function") {
+            return false;
+        }
+
+        const chunkX = Math.floor(x) >> 4;
+        const chunkZ = Math.floor(z) >> 4;
+        if (typeof world.chunkExists === "function" && !world.chunkExists(chunkX, chunkZ)) {
+            return false;
+        }
+
+        const provider = world.getChunkProvider();
+        if (!provider || typeof provider.getChunkAt !== "function") {
+            return false;
+        }
+
+        const chunk = provider.getChunkAt(chunkX, chunkZ);
+        return !!(chunk && chunk.group && chunk.group.visible);
+    }
+
+    updateOffGridVisibility() {
+        const world = this.minecraft.world;
+
+        const ghostRenderer = this.minecraft.offGridBlockRenderer;
+        if (ghostRenderer && typeof ghostRenderer.updateVisibility === "function") {
+            ghostRenderer.updateVisibility(world);
+        }
+
+        if (!world || typeof world.getOffGridFields !== "function") {
+            return;
+        }
+
+        for (const field of world.getOffGridFields()) {
+            if (field && typeof field.updateVisibility === "function") {
+                field.updateVisibility(this);
+            }
+        }
+    }
+
     sortTranslucentMeshes() {
         let player = this.minecraft.player;
         let cameraPos = {
@@ -1339,6 +1591,8 @@ export default class WorldRenderer {
             for (let y in chunk.sections) {
                 let section = chunk.sections[y];
                 if (!section.group.visible || section.isEmpty()) continue;
+
+                if (this.shadowsEnabled && !this.frustum.intersectsBox(section.boundingBox)) continue;
                 
                 for (let child of section.group.children) {
                     if (child.isMesh && child.userData.isTranslucent) {
@@ -1430,7 +1684,6 @@ export default class WorldRenderer {
         indexAttr.needsUpdate = true;
     }
 
-    
     applyTessellatorSettings() {
         Tessellator.setShadowsEnabled(this.shadowsEnabled);
         Tessellator.setDynamicLightsEnabled(this.dynamicLightsEnabled);
@@ -1441,7 +1694,6 @@ export default class WorldRenderer {
         return this.tessellator.getLit() ? this.translucentLitMaterial : this.translucentMaterial;
     }
 
-    
     setTranslucentTexture(texture) {
         if (!texture) return;
 
@@ -1453,9 +1705,11 @@ export default class WorldRenderer {
         }
     }
 
-    
     updateTranslucentMaterial() {
         if (!this.translucentBatcher) return;
+
+        this.translucentBatcher.mesh.castShadow = false;
+        this.translucentBatcher.mesh.receiveShadow = false;
 
         let material = this.getTranslucentMaterial();
         if (this.translucentBatcher.mesh.material === material) return;
@@ -1465,8 +1719,54 @@ export default class WorldRenderer {
         this.translucentBatcher.mesh.material = material;
     }
 
-    
+    updateWaterUniforms() {
+        let settings = this.minecraft.settings;
+        let reflectivity = settings.getWaterReflectivity
+            ? settings.getWaterReflectivity()
+            : Number(settings.waterReflectivity);
+        let waviness = settings.getWaterWaviness
+            ? settings.getWaterWaviness()
+            : Number(settings.waterWaviness);
+
+        waterUniforms.uWaterTime.value = performance.now() * 0.001;
+        waterUniforms.uWaterReflectivity.value = Number.isFinite(reflectivity) ? reflectivity : 0.4;
+        waterUniforms.uWaterWaviness.value = Number.isFinite(waviness) ? waviness : 0.5;
+        this.camera.getWorldPosition(waterUniforms.uWaterCameraPos.value);
+        waterUniforms.uWaterInside.value = this.isCameraInsideLiquid() ? 1 : 0;
+
+        if (this.backgroundColor) {
+            waterUniforms.uWaterSkyColor.value.copy(this.backgroundColor).multiplyScalar(1.3);
+        }
+    }
+
+    isCameraInsideLiquid() {
+        const world = this.minecraft?.world;
+        const pos = waterUniforms.uWaterCameraPos.value;
+        if (!world || !pos) return false;
+
+        const x = Math.floor(pos.x);
+        const y = Math.floor(pos.y);
+        const z = Math.floor(pos.z);
+        const id = world.getBlockAt(x, y, z);
+        if (id === 0) return false;
+
+        const block = Block.getById(id);
+        if (!block || typeof block.isLiquid !== "function" || !block.isLiquid()) return false;
+
+        let surfaceY = y + 1;
+        for (let cy = y; cy < y + 64; cy++) {
+            if (world.getBlockAt(x, cy, z) !== id) break;
+            if (world.getBlockAt(x, cy + 1, z) === id) continue;
+            surfaceY = cy + Math.max(0, getLiquidBlockHeight(world, x, cy, z, id));
+            break;
+        }
+
+        return pos.y < surfaceY;
+    }
+
     updateShadowBias(sunHeight) {
+        this.shadowSunHeight = sunHeight;
+
         let shadow = this.sunLight.shadow;
         let camera = shadow.camera;
 
@@ -1480,7 +1780,50 @@ export default class WorldRenderer {
         shadow.normalBias = texelSize;
     }
 
-    
+    getShadowResolution() {
+        let size = Number(this.shadowResolution);
+        if (!Number.isFinite(size) || size <= 0) {
+            size = 2048;
+        }
+
+        const maxSize = this.webRenderer?.capabilities?.maxTextureSize;
+        if (Number.isFinite(maxSize) && maxSize > 0) {
+            size = Math.min(size, maxSize);
+        }
+
+        return Math.max(256, size);
+    }
+
+    applyShadowResolution() {
+        if (!this.sunLight) return;
+
+        let shadow = this.sunLight.shadow;
+        let size = this.getShadowResolution();
+        if (shadow.mapSize.width === size && shadow.mapSize.height === size) {
+            return;
+        }
+
+        shadow.mapSize.set(size, size);
+
+        if (shadow.map) {
+            shadow.map.dispose();
+            shadow.map = null;
+        }
+
+        shadow.camera.updateProjectionMatrix();
+        this.updateShadowBias(this.shadowSunHeight);
+
+        if (this.webRenderer) {
+            this.webRenderer.shadowMap.needsUpdate = true;
+        }
+    }
+
+    setShadowResolution(resolution) {
+        let size = Number(resolution);
+        this.shadowResolution = Number.isFinite(size) && size > 0 ? size : 2048;
+        this.applyShadowResolution();
+    }
+
     setShadowsEnabled(enabled) {
         this.shadowsEnabled = !!enabled;
 
@@ -1501,7 +1844,6 @@ export default class WorldRenderer {
         this.rebuildAll();
     }
 
-    
     setDynamicLightsEnabled(enabled) {
         this.dynamicLightsEnabled = !!enabled;
 
@@ -1528,9 +1870,7 @@ export default class WorldRenderer {
         root.traverse(child => {
             if (!child.isMesh) return;
 
-            const isTranslucent = child.userData && child.userData.isTranslucent;
-            // Shadow sampling on blended meshes produces black transparent
-            // surfaces. Leave the translucent pass unlit by the shadow map.
+            const isTranslucent = this.isTranslucentObject(child);
             child.castShadow = this.shadowsEnabled && !isTranslucent;
             child.receiveShadow = this.shadowsEnabled && !isTranslucent;
 
@@ -1543,6 +1883,10 @@ export default class WorldRenderer {
         });
     }
 
+    isTranslucentObject(object) {
+        return !!(object.userData && object.userData.isTranslucent);
+    }
+
     rebuildAll() {
         let world = this.minecraft.world;
         if (!world) return;
@@ -1552,6 +1896,14 @@ export default class WorldRenderer {
                 this.queueChunkSection(section);
             }
         }
+
+        if (typeof world.getOffGridFields === "function") {
+            for (const field of world.getOffGridFields()) {
+                if (typeof field.rebuildAll === "function") {
+                    field.rebuildAll();
+                }
+            }
+        }
     }
 
     renderHand(partialTicks) {
@@ -1559,6 +1911,11 @@ export default class WorldRenderer {
         let stack = player.renderer.firstPersonGroup;
         stack.visible = false;
         this.firstPersonItemRenderer.cameraGroup.visible = false;
+        this.offhandItemRenderer.cameraGroup.visible = false;
+
+        if (player.ragdollBody) return;
+
+        if (player.isSleeping?.() === true) return;
 
         if (this.minecraft.cctvManager?.isViewing()) return;
 
@@ -1587,7 +1944,7 @@ export default class WorldRenderer {
         let pitchArm = player.prevRenderArmPitch + (player.renderArmPitch - player.prevRenderArmPitch) * partialTicks;
         let yawArm = player.prevRenderArmYaw + (player.renderArmYaw - player.prevRenderArmYaw) * partialTicks;
 
-        if (this.minecraft.settings.viewBobbing) {
+        if (this.minecraft.settings.viewBobbing && player.isSitting?.() !== true) {
             this.bobbingAnimation(player, stack, partialTicks);
         }
 
@@ -1615,13 +1972,15 @@ export default class WorldRenderer {
             stack.scale.y *= 0.4;
             stack.scale.z *= 0.4;
 
+            const heldBlock = Block.getById(this.itemToRender.getType());
+            const swingType = heldBlock?.toolType === 'knife' ? 'stab' : 'whack';
             this.firstPersonItemRenderer.update(
                 this.itemToRender,
                 player.getEntityBrightness(),
                 equipProgress,
                 swingProgress,
                 partialTicks,
-                { hand: 'main_hand', animation: { type: 'whack' } }
+                { hand: 'main_hand', animation: { type: swingType } }
             );
         } else {
             this.translate(stack, -xOffset * 0.3, yOffset * 0.4, -zOffset * 0.4);
@@ -1639,9 +1998,19 @@ export default class WorldRenderer {
 
             player.renderer.renderRightHand(player, partialTicks);
         }
+
+        const offhandStack = player.inventory.getItemInSlot(40);
+        if (offhandStack && !offhandStack.isEmpty()) {
+            this.offhandItemRenderer.update(
+                offhandStack,
+                player.getEntityBrightness(),
+                equipProgress,
+                0,
+                partialTicks
+            );
+        }
     }
 
-    
     updateStructureSelectionOutline() {
         const selection = this.minecraft.structureSelection;
         const lines = this.structureSelectionLines;
@@ -1742,7 +2111,7 @@ export default class WorldRenderer {
                 this.updateBlockHitBoxOutline(segments);
 
                 if (hitResult.fieldCell && field) {
-                    let pose = field.getPoseTransform();
+                    let pose = field.getInterpolatedPoseTransform(partialTicks);
                     this.blockHitBox.position.set(pose.position.x, pose.position.y, pose.position.z);
                     this.blockHitBox.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
                 } else {
@@ -1819,6 +2188,8 @@ export default class WorldRenderer {
 
         if (!this.minecraft.settings.showPreview) return;
 
+        if (GuiFunctions.isGuiHidden()) return;
+
         let player = this.minecraft.player;
         if (!player || player.spectator) return;
 
@@ -1847,8 +2218,11 @@ export default class WorldRenderer {
             let cellBounds = field.cellWorldBounds(x, y, z);
             if (cellBounds && cellBounds.intersects(player.boundingBox)) return;
         } else {
-            let placedBoundingBox = new BoundingBox(x, y, z, x + 1, y + 1, z + 1);
-            if (placedBoundingBox.intersects(player.boundingBox)) return;
+            let placedBoxes = Block.getPlacedCollisionBoxes(
+                world, block, x, y, z,
+                hitResult.face, player.rotationYaw
+            );
+            if (placedBoxes.some(box => box.intersects(player.boundingBox))) return;
         }
 
         let prevTypeId = queryWorld.getBlockAt(x, y, z);
@@ -1859,8 +2233,10 @@ export default class WorldRenderer {
 
         const blockData = this.getBlockPlacementData(block, hitResult);
 
+        const rotationIndex = Math.floor((player.rotationYaw * 4 / 360) + 0.5) & 3;
+
         if (!field && this.blockPreviewMeshes.length > 0
-            && this.isPreviewCurrent(world, typeId, x, y, z, hitResult.face, blockData)) {
+            && this.isPreviewCurrent(world, typeId, x, y, z, hitResult.face, blockData, rotationIndex)) {
             this.updateBlockPreviewPulse();
             this.blockPreviewGroup.visible = true;
             return;
@@ -1873,7 +2249,7 @@ export default class WorldRenderer {
         this.previewKeyValid = false;
 
         if (field) {
-            let pose = field.getPoseTransform();
+            let pose = field.getInterpolatedPoseTransform(partialTicks);
             this.blockPreviewGroup.position.set(pose.position.x, pose.position.y, pose.position.z);
             this.blockPreviewGroup.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
         } else {
@@ -1919,15 +2295,14 @@ export default class WorldRenderer {
 
         this.blockPreviewMeshes = previewMeshes;
         if (!field) {
-            this.rememberPreview(world, typeId, x, y, z, hitResult.face, blockData);
+            this.rememberPreview(world, typeId, x, y, z, hitResult.face, blockData, rotationIndex);
         }
 
         this.updateBlockPreviewPulse();
         this.blockPreviewGroup.visible = true;
     }
 
-    
-    isPreviewCurrent(world, typeId, x, y, z, face, blockData) {
+    isPreviewCurrent(world, typeId, x, y, z, face, blockData, rotationIndex) {
         const key = this.previewKey;
         if (this.previewKeyValid !== true || this.previewWorld !== world || key === null) {
             return false;
@@ -1936,13 +2311,14 @@ export default class WorldRenderer {
         if (key[0] !== typeId || key[1] !== x || key[2] !== y || key[3] !== z) {
             return false;
         }
-        if (key[4] !== face.x || key[5] !== face.y || key[6] !== face.z || key[7] !== blockData) {
+        if (key[4] !== face.x || key[5] !== face.y || key[6] !== face.z || key[7] !== blockData
+            || key[8] !== rotationIndex) {
             return false;
         }
 
         for (let i = 0; i < PREVIEW_NEIGHBOUR_OFFSETS.length; i++) {
             const offset = PREVIEW_NEIGHBOUR_OFFSETS[i];
-            if (key[8 + i] !== world.getBlockAt(x + offset[0], y + offset[1], z + offset[2])) {
+            if (key[9 + i] !== world.getBlockAt(x + offset[0], y + offset[1], z + offset[2])) {
                 return false;
             }
         }
@@ -1950,9 +2326,9 @@ export default class WorldRenderer {
         return true;
     }
 
-    rememberPreview(world, typeId, x, y, z, face, blockData) {
+    rememberPreview(world, typeId, x, y, z, face, blockData, rotationIndex) {
         if (this.previewKey === null) {
-            this.previewKey = new Float64Array(8 + PREVIEW_NEIGHBOUR_OFFSETS.length);
+            this.previewKey = new Float64Array(9 + PREVIEW_NEIGHBOUR_OFFSETS.length);
         }
 
         const key = this.previewKey;
@@ -1964,24 +2340,23 @@ export default class WorldRenderer {
         key[5] = face.y;
         key[6] = face.z;
         key[7] = blockData;
+        key[8] = rotationIndex;
 
         for (let i = 0; i < PREVIEW_NEIGHBOUR_OFFSETS.length; i++) {
             const offset = PREVIEW_NEIGHBOUR_OFFSETS[i];
-            key[8 + i] = world.getBlockAt(x + offset[0], y + offset[1], z + offset[2]);
+            key[9 + i] = world.getBlockAt(x + offset[0], y + offset[1], z + offset[2]);
         }
 
         this.previewWorld = world;
         this.previewKeyValid = true;
     }
 
-    
     invalidateBlockPreview() {
         this.previewKeyValid = false;
         this.previewWorld = null;
         this.blockPreviewMeshes.length = 0;
     }
 
-    
     updateBlockPreviewPulse() {
         let previewOpacity = Math.cos(performance.now() / 300) * 0.2 + 0.8;
         previewOpacity = Math.min(previewOpacity * 0.2 + 0.3, 0.6);
@@ -2042,6 +2417,8 @@ export default class WorldRenderer {
                         return (x, y, z, data) => { if (isTarget(x, y, z)) blockData = data; };
                     case 'setBlockAt':
                         return () => {  };
+                    case 'isPreview':
+                        return true;
                     case 'getChunkSectionAt':
                         return (cx, cy, cz) => {
                             const section = target.getChunkSectionAt(cx, cy, cz);
@@ -2099,6 +2476,58 @@ export default class WorldRenderer {
         return blockData;
     }
 
+    updateWandBeam(partialTicks) {
+        const contraption = this.minecraft.heldContraption;
+        const mesh = this.wandBeamMesh;
+        const player = this.minecraft.player;
+
+        if (!contraption || !player) {
+            mesh.visible = false;
+            return;
+        }
+
+        const blend = Number.isFinite(partialTicks)
+            ? Math.max(0.0, Math.min(1.0, partialTicks))
+            : 1.0;
+
+        const eye = player.getPositionEyes(blend);
+        const look = player.getLook(blend);
+
+        const front = new THREE.Vector3(look.x, look.y, look.z);
+        if (front.lengthSq() < 1e-6) {
+            front.set(0.0, 0.0, -1.0);
+        }
+        front.normalize();
+
+        const side = new THREE.Vector3().crossVectors(front, new THREE.Vector3(0.0, 1.0, 0.0));
+        if (side.lengthSq() < 1e-6) {
+            side.set(1.0, 0.0, 0.0);
+        } else {
+            side.normalize();
+        }
+
+        const from = new THREE.Vector3(eye.x, eye.y, eye.z)
+            .addScaledVector(front, 0.35)
+            .addScaledVector(side, 0.3);
+        from.y -= 0.25;
+
+        const body = contraption.body;
+        const to = body.prevPos.clone().lerp(body.pos, blend);
+
+        const direction = to.clone().sub(from);
+        const length = direction.length();
+
+        if (!Number.isFinite(length) || length < 1e-4) {
+            mesh.visible = false;
+            return;
+        }
+
+        mesh.visible = true;
+        mesh.position.copy(from).addScaledVector(direction, 0.5);
+        mesh.quaternion.setFromUnitVectors(this.wandBeamAxis, direction.multiplyScalar(1.0 / length));
+        mesh.scale.set(0.08, length, 0.08);
+    }
+
     updateEntityBoundingBoxes(partialTicks) {
         let show = this.minecraft.settings.showEntityBoundingBoxes;
         this.entityBBoxGroup.visible = show;
@@ -2116,7 +2545,8 @@ export default class WorldRenderer {
         for (let entity of entities) {
             if (!entity) continue;
 
-            if (entity === player && (viewingCamera || this.minecraft.settings.thirdPersonView === 0)) {
+            if (entity === player && (viewingCamera || player.ragdollBody
+                || this.minecraft.settings.thirdPersonView === 0)) {
                 continue;
             }
 
@@ -2208,17 +2638,45 @@ export default class WorldRenderer {
             this.blockBreakMaterial.map.needsUpdate = true;
         }
 
-        let width = 1.01;
-        let height = 1.01;
-        let depth = 1.01;
+        let world = this.minecraft.world;
+        let boxes = world.getBlockCollisionBoxesAt(x, y, z);
+        if (boxes.length === 0) {
+            let bbox = block.getBoundingBox(world, x, y, z);
+            if (bbox) {
+                boxes = [{ minX: x + bbox.minX, minY: y + bbox.minY, minZ: z + bbox.minZ,
+                    maxX: x + bbox.maxX, maxY: y + bbox.maxY, maxZ: z + bbox.maxZ }];
+            }
+        }
 
-        this.blockBreakMesh.scale.set(width, height, depth);
-        this.blockBreakMesh.position.set(
-            x + 0.5,
-            y + 0.5,
-            z + 0.5
-        );
-        this.blockBreakMesh.visible = true;
+        let boxesKey = `${x},${y},${z},${typeId}:` + boxes.map(box =>
+            `${box.minX},${box.minY},${box.minZ},${box.maxX},${box.maxY},${box.maxZ}`
+        ).join(';');
+        if (this.blockBreakMeshBoxesKey !== boxesKey) {
+            this.blockBreakMeshBoxesKey = boxesKey;
+            for (let i = this.blockBreakMesh.children.length - 1; i >= 0; i--) {
+                let child = this.blockBreakMesh.children[i];
+                this.blockBreakMesh.remove(child);
+                child.geometry?.dispose();
+            }
+            for (let box of boxes) {
+                let width = box.maxX - box.minX;
+                let height = box.maxY - box.minY;
+                let depth = box.maxZ - box.minZ;
+                if (width <= 0 || height <= 0 || depth <= 0) continue;
+                let geometry = new THREE.BoxGeometry(width + 0.01, height + 0.01, depth + 0.01);
+                let mesh = new THREE.Mesh(geometry, this.blockBreakMaterial);
+                mesh.position.set(
+                    (box.minX + box.maxX) / 2,
+                    (box.minY + box.maxY) / 2,
+                    (box.minZ + box.maxZ) / 2
+                );
+                mesh.renderOrder = 10000;
+                this.blockBreakMesh.add(mesh);
+            }
+        }
+
+        this.blockBreakMesh.position.set(0, 0, 0);
+        this.blockBreakMesh.visible = this.blockBreakMesh.children.length > 0;
     }
 
     translate(stack, x, y, z) {
@@ -2247,6 +2705,9 @@ export default class WorldRenderer {
     reset() {
         if (this.signTextRenderer) {
             this.signTextRenderer.clear();
+        }
+        if (this.tvRenderer) {
+            this.tvRenderer.clear();
         }
 
         if (this.minecraft.world !== null) {
@@ -2279,6 +2740,12 @@ export default class WorldRenderer {
         this.blockPreviewGroup.visible = false;
         if (this.weatherRenderer && !this.scene.children.includes(this.weatherRenderer.mesh)) {
             this.scene.add(this.weatherRenderer.mesh);
+        }
+        if (this.ropeRenderer) {
+            this.ropeRenderer.clear();
+            if (!this.scene.children.includes(this.ropeRenderer.group)) {
+                this.scene.add(this.ropeRenderer.group);
+            }
         }
         if (!this.overlay.children.includes(this.blockBreakMesh)) {
             this.overlay.add(this.blockBreakMesh);

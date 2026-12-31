@@ -9,6 +9,7 @@ import GuiTextField from "../widgets/GuiTextField.js";
 import GuiTooltip from "../widgets/GuiTooltip.js";
 import GuiControls from "./GuiControls.js";
 import GuiSound from "./GuiSound.js";
+import GuiShaderPacks from "./GuiShaderPacks.js";
 import I18n from "../../i18n/I18n.js";
 import BlockLeave from "../../world/block/type/BlockLeave.js";
 
@@ -150,11 +151,53 @@ export default class GuiOptions extends GuiScreen {
                         tooltip: "Modern: Gradual fog\nClassic: Exponential fog"
                     },
                     {
+                        id: "shaders",
+                        name: "Shaders...",
+                        type: "action",
+                        tooltip: "Load an Iris shaderpack from a .zip or a folder",
+                        action: () => this.minecraft.displayScreen(new GuiShaderPacks(this))
+                    },
+                    {
                         name: "Shadows",
                         settingKey: "shadows",
                         type: "toggle",
                         tooltip: "This feature can cause lag and\nis still in development.",
                         onchange: (_v, mc) => mc.worldRenderer.setShadowsEnabled(_v)
+                    },
+                    {
+                        name: "Shadow Resolution",
+                        settingKey: "shadowResolution",
+                        type: "list",
+                        options: [
+                            { key: "512", name: "512x512" },
+                            { key: "1024", name: "1024x1024" },
+                            { key: "2048", name: "2048x2048" },
+                            { key: "4096", name: "4096x4096" }
+                        ],
+                        tooltip: "Higher resolutions give sharper shadows\nbut cost more memory and performance.",
+                        onchange: (value, mc) => mc.worldRenderer.setShadowResolution(value)
+                    },
+                    {
+                        name: "Water Reflectivity",
+                        settingKey: "waterReflectivity",
+                        type: "slider",
+                        min: 0,
+                        max: 100,
+                        toSlider: (value) => Math.round((Number.isFinite(Number(value)) ? Math.min(1, Math.max(0, Number(value))) : 0.4) * 100),
+                        fromSlider: (value) => value / 100,
+                        display: (name, value) => `${name}: ${Math.round(value)}%`,
+                        tooltip: "How much of the sky water mirrors.\nGrazing angles reflect the most."
+                    },
+                    {
+                        name: "Water Waviness",
+                        settingKey: "waterWaviness",
+                        type: "slider",
+                        min: 0,
+                        max: 100,
+                        toSlider: (value) => Math.round((Number.isFinite(Number(value)) ? Math.min(1, Math.max(0, Number(value))) : 0.5) * 100),
+                        fromSlider: (value) => value / 100,
+                        display: (name, value) => `${name}: ${Math.round(value)}%`,
+                        tooltip: "How strongly water ripples and drifts."
                     },
                 ]
             },
@@ -185,7 +228,13 @@ export default class GuiOptions extends GuiScreen {
                         type: "slider",
                         min: 10,
                         max: 200
-                    }
+                    },
+                    {
+                        name: "Pointerlock Delay",
+                        settingKey: "pointerLockDelay",
+                        type: "toggle",
+                        tooltip: "Wait for pointerlock before looking around in-game"
+                    },
                 ]
             },
             {
@@ -268,6 +317,12 @@ export default class GuiOptions extends GuiScreen {
         super.init();
 
         const settings = this.minecraft.settings;
+
+        const shaderItem = this.items.find(item => item.id === "shaders");
+        if (shaderItem) {
+            const activeName = this.minecraft.worldRenderer?.shaderPackManager?.getActiveName();
+            shaderItem.name = activeName ? `Shaders: ${activeName}` : "Shaders...";
+        }
 
         this.listWidth = Math.min(200, this.width - 20);
         this.listX = Math.floor((this.width - this.listWidth) / 2);

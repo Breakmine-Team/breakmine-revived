@@ -6,7 +6,6 @@ export default class BlockPushBlock extends Block {
 
     static PUSH_DURATION_MS = 220;
 
-    // Keeps the client from asking the server to push the same block every tick.
     static lastPushRequest = new Map();
 
     constructor(id, textureSlotId) {
@@ -36,8 +35,6 @@ export default class BlockPushBlock extends Block {
 
         const minecraft = world.minecraft;
 
-        // Online sessions let the server move the block, so every client sees it
-        // in the same place.
         if (minecraft && typeof minecraft.isSingleplayer === "function" && !minecraft.isSingleplayer()) {
             const controller = minecraft.playerController;
             if (!controller || typeof controller.sendJson !== "function") return false;
@@ -67,7 +64,6 @@ export default class BlockPushBlock extends Block {
             BlockPushBlock.PUSH_DURATION_MS);
     }
 
-    // Walking into the block shoves it one cell in the direction of travel.
     onPushedByEntity(world, x, y, z, dirX, dirZ) {
         return this.tryPush(world, x, y, z, dirX, dirZ);
     }

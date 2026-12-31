@@ -59,8 +59,7 @@ export default class BlockLiquid extends Block {
             return false;
         }
         if (world.getBlockAt(x, y - 1, z) === oppositeId) {
-            world.setBlockAt(x, y - 1, z, cobbleId);
-            return true;
+            return this.solidifyAt(world, x, y - 1, z, cobbleId);
         }
         const directions = [
             { x: 1, z: 0 },
@@ -70,11 +69,19 @@ export default class BlockLiquid extends Block {
         ];
         for (const dir of directions) {
             if (world.getBlockAt(x + dir.x, y, z + dir.z) === oppositeId) {
-                world.setBlockAt(x + dir.x, y, z + dir.z, cobbleId);
-                return true;
+                return this.solidifyAt(world, x + dir.x, y, z + dir.z, cobbleId);
             }
         }
         return false;
+    }
+
+    solidifyAt(world, x, y, z, blockId) {
+        if (!this.canSpreadTo(world, x, y, z, null)) {
+            return false;
+        }
+
+        world.setBlockAt(x, y, z, blockId);
+        return true;
     }
 
     isReplaceable(world, x, y, z) {
@@ -122,7 +129,6 @@ export default class BlockLiquid extends Block {
         return box;
     }
 
-    
     onBlockTick(world, x, y, z) {
         if (!this.isFlowEnabled(world)) {
             return;
@@ -146,7 +152,7 @@ export default class BlockLiquid extends Block {
 
         const targetY = y - 1;
         if (this.canFlowInto(world, x, targetY, z)) {
-            this.flowInto(world, x, targetY, z, BlockLiquid.FALLING_FLAG);
+            this.flowInto(world, x, targetY, z, BlockLiquid.FALLING_FLAG, { x, y, z });
             
             return;
         }
@@ -165,14 +171,13 @@ export default class BlockLiquid extends Block {
                     const existingLevel = existingData & 7;
 
                     if (existingTypeId !== this.id || existingLevel > nextLevel) {
-                        this.flowInto(world, nx, y, nz, nextLevel);
+                        this.flowInto(world, nx, y, nz, nextLevel, { x, y, z });
                     }
                 }
             }
         }
     }
 
-    
     isSourceData(data) {
         return (data & BlockLiquid.FALLING_FLAG) === 0
             && (data & BlockLiquid.MAX_LEVEL) === 0;
@@ -195,12 +200,46 @@ export default class BlockLiquid extends Block {
         return block.isReplaceable(world, x, y, z);
     }
 
-    flowInto(world, x, y, z, levelData) {
+    flowInto(world, x, y, z, levelData, source = null) {
+        if (world && world.isFieldLocalWorld === true) {
+            return;
+        }
+
+        if (!this.canSpreadTo(world, x, y, z, source)) {
+            return;
+        }
+
         world.setBlockAt(x, y, z, this.id, levelData);
         world.scheduleBlockTick(x, y, z, this.tickRate);
     }
 
-    
+    canSpreadTo(world, x, y, z, source = null) {
+        if (!world) {
+            return true;
+        }
+
+        const options = {
+            world,
+            currentBlockId: this.id,
+            face: null,
+            offGrid: world.isFieldLocalWorld === true,
+            liquidFlow: true,
+            sourcePos: source
+        };
+
+        if (typeof world.canChangeBlockAt === 'function') {
+            return world.canChangeBlockAt(x, y, z, this.id, options);
+        }
+
+        const minecraft = world.minecraft;
+        if (!minecraft || typeof minecraft.emitBlockAction !== 'function') {
+            return true;
+        }
+
+        const action = minecraft.emitBlockAction('place', x, y, z, options);
+        return !action || !action.canceled;
+    }
+
     getOptimalFlowDirections(world, x, y, z) {
         const directions = [
             { x: 1, z: 0 },
@@ -233,7 +272,6 @@ export default class BlockLiquid extends Block {
         return this.getDistanceToDrop(world, x + dir.x, y, z + dir.z, distance + 1, dir);
     }
 
-    
     decay(world, x, y, z, currentLevel) {
         const nextLevel = currentLevel + 1;
 
@@ -249,7 +287,6 @@ export default class BlockLiquid extends Block {
         }
     }
 
-    
     hasSourceSupply(world, x, y, z) {
         const directions = [
             { x: 1, z: 0 },

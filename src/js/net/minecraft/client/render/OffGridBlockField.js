@@ -1,8 +1,10 @@
 import * as THREE from "../../../../../../libraries/three.module.js";
 import Block from "../world/block/Block.js";
 import World from "../world/World.js";
+import PaintPalette from "../world/block/PaintPalette.js";
 import { BlockRegistry } from "../world/block/BlockRegistry.js";
 import BoundingBox from "../../util/BoundingBox.js";
+import PosedCollisionBox from "../../util/PosedCollisionBox.js";
 import EnumBlockFace from "../../util/EnumBlockFace.js";
 import MovingObjectPosition from "../../util/MovingObjectPosition.js";
 import Vector3 from "../../util/Vector3.js";
@@ -14,18 +16,26 @@ import {
 
 export default class OffGridBlockField {
 
-    
     static MAX_DIM = OFF_GRID_MAX_DIM;
     static MAX_CELLS = OFF_GRID_MAX_CELLS;
 
-    
     static COLLISION_STEP = 1 / 6;
 
-    
     static COLLISION_STEP_FINE = 1 / 12;
 
-    
     static COLLISION_BOX_CAP = 1200;
+
+    static animationTick() {
+        const now = typeof performance !== "undefined" && performance.now
+            ? performance.now()
+            : Date.now();
+        return Math.floor(now / 50);
+    }
+
+    static interpolateAngle(from, to, blend) {
+        const delta = ((to - from) % 360 + 540) % 360 - 180;
+        return from + delta * blend;
+    }
 
     constructor(minecraft) {
         this.minecraft = minecraft;
@@ -40,12 +50,19 @@ export default class OffGridBlockField {
         this.group.matrixAutoUpdate = false;
 
         this.rotation = { x: 0, y: 0, z: 0 };
+        this.previousRotation = { x: 0, y: 0, z: 0 };
         this.offset = { x: 0, y: 0, z: 0 };
+
+        this.previousOffset = null;
 
         this.posedBoxCache = new Map();
         this._poseContext = null;
 
+        this.wheelAngles = new Map();
+
         this.pivot = null;
+
+        this.exactCollision = false;
 
         this.regionCells = new Map();
 
@@ -58,12 +75,13 @@ export default class OffGridBlockField {
 
         this._suppressCellSync = false;
 
+        this.acceptsRemoteWrites = true;
+
         this.isolateNeighbors = false;
 
         this.onCellEdit = null;
     }
 
-    
     bind(world, extra = false) {
         if (this.world !== null && this.world !== world) {
             this.unbindFromWorld();
@@ -106,7 +124,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     dispose() {
         this.clear();
         this.unbindFromWorld();
@@ -124,12 +141,11 @@ export default class OffGridBlockField {
         }
     }
 
-
     covers(x, y, z) {
+        if (this.cells.size === 0) return false;
         return this.cells.has(x + "," + y + "," + z);
     }
 
-    
     regionKeyOf(x, y, z) {
         return ((x >> 4) << 4) + "," + ((y >> 4) << 4) + "," + ((z >> 4) << 4);
     }
@@ -153,7 +169,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     markWorldSectionsDirty(minX, minY, minZ, maxX, maxY, maxZ) {
         const world = this.world || (this.minecraft && this.minecraft.world);
         if (world && typeof world.setModified === "function") {
@@ -161,19 +176,31 @@ export default class OffGridBlockField {
         }
     }
 
-    
     getBlockAt(x, y, z) {
+        if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.typeId;
     }
 
-    
     getBlockDataAt(x, y, z) {
+        if (this.cells.size === 0) return -1;
         const cell = this.cells.get(x + "," + y + "," + z);
         return cell === undefined ? -1 : cell.data;
     }
 
-    
+    wheelAngleAt(x, y, z) {
+        return this.wheelAngles.get(x + "," + y + "," + z) || 0.0;
+    }
+
+    advanceWheelAngle(x, y, z, degrees) {
+        if (!Number.isFinite(degrees)) return;
+
+        const key = x + "," + y + "," + z;
+        const angle = (this.wheelAngles.get(key) || 0.0) + degrees;
+
+        this.wheelAngles.set(key, ((angle % 360.0) + 360.0) % 360.0);
+    }
+
     applyWrite(xRaw, yRaw, zRaw, typeId, data = 0, fromNetwork = false) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -190,7 +217,8 @@ export default class OffGridBlockField {
             if (existing && existing.typeId === typeId && existing.data === nextData) {
                 return false;
             }
-            this.cells.set(key, { x, y, z, typeId, data: nextData });
+            const paint = existing && existing.typeId === typeId ? (existing.paint || 0) : 0;
+            this.cells.set(key, { x, y, z, typeId, data: nextData, paint: paint });
             this.addToRegionIndex(x, y, z);
         }
 
@@ -217,14 +245,16 @@ export default class OffGridBlockField {
         return true;
     }
 
-    
     applyRemoteWrite(x, y, z, typeId, data = 0) {
+        if (this.acceptsRemoteWrites === false) {
+            return false;
+        }
+
         const changed = this.applyWrite(x, y, z, typeId, data, true);
         if (changed) this.initializeBlockState(Math.floor(x), Math.floor(y), Math.floor(z));
         return changed;
     }
 
-    
     initializeBlockState(xRaw, yRaw, zRaw) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -255,15 +285,14 @@ export default class OffGridBlockField {
         }
     }
 
-    
     initializeBlockStates() {
         for (const cell of this.cells.values()) {
             this.initializeBlockState(cell.x, cell.y, cell.z);
         }
     }
 
-    
     applyNetworkSnapshot(cells, rotation, offset, pivot) {
+        const previousRotation = { x: this.rotation.x, y: this.rotation.y, z: this.rotation.z };
         this.clear();
 
         const list = Array.isArray(cells) ? cells : [];
@@ -281,11 +310,16 @@ export default class OffGridBlockField {
             if (!Block.getById(typeId) && !BlockRegistry.get(typeId)) continue;
 
             const data = Number.isInteger(cell.data) ? (cell.data & 0xF) : 0;
-            this.cells.set(x + "," + y + "," + z, { x, y, z, typeId, data });
+            const paint = Math.trunc(Number(cell.paint) || 0);
+            this.cells.set(x + "," + y + "," + z, {
+                x, y, z, typeId, data,
+                paint: paint > 0 && paint < PaintPalette.size ? paint : 0
+            });
             this.addToRegionIndex(x, y, z);
         }
 
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
+        this.previousRotation = previousRotation;
         this.rotation = {
             x: numberOrZero(rotation && rotation.x),
             y: numberOrZero(rotation && rotation.y),
@@ -316,11 +350,11 @@ export default class OffGridBlockField {
         this.initializeBlockStates();
     }
 
-    
     setRotation(rotation) {
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
         const wasPosed = this.isPosed();
 
+        this.previousRotation = { x: this.rotation.x, y: this.rotation.y, z: this.rotation.z };
         this.rotation = {
             x: numberOrZero(rotation && rotation.x),
             y: numberOrZero(rotation && rotation.y),
@@ -339,11 +373,11 @@ export default class OffGridBlockField {
         }
     }
 
-    
     setPose(rotation, offset, pivot) {
         const bounds = this.getBounds();
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
+        this.previousRotation = { x: this.rotation.x, y: this.rotation.y, z: this.rotation.z };
         this.rotation = {
             x: numberOrZero(rotation && rotation.x),
             y: numberOrZero(rotation && rotation.y),
@@ -371,14 +405,11 @@ export default class OffGridBlockField {
         }
     }
 
-
-    
     mapLocalToWorldInt(x, y, z) {
         const w = this.localToWorld({ x, y, z });
         return { x: Math.floor(w.x), y: Math.floor(w.y), z: Math.floor(w.z) };
     }
 
-    
     readLocal(x, y, z, kind = "block") {
         const cell = this.cells.get(x + "," + y + "," + z);
         if (cell) return kind === "data" ? cell.data : cell.typeId;
@@ -392,7 +423,32 @@ export default class OffGridBlockField {
             : world.getBlockAt(w.x, w.y, w.z);
     }
 
-    
+    getCellTint(x, y, z) {
+        const cell = this.cells.get(x + "," + y + "," + z);
+        return cell && cell.paint ? PaintPalette.getColor(cell.paint) : 0xffffff;
+    }
+
+    setCellTint(xRaw, yRaw, zRaw, index) {
+        const x = Math.floor(xRaw);
+        const y = Math.floor(yRaw);
+        const z = Math.floor(zRaw);
+        const cell = this.cells.get(x + "," + y + "," + z);
+        if (cell === undefined) {
+            return false;
+        }
+
+        const paint = index === undefined || index === null || PaintPalette.isUndyed(index)
+            ? 0
+            : PaintPalette.normalize(index);
+        if ((cell.paint || 0) === paint) {
+            return false;
+        }
+
+        cell.paint = paint;
+        this.rebuildAround(x, y, z);
+        return true;
+    }
+
     setLocalBlock(xRaw, yRaw, zRaw, type, data = 0, events = true) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -437,7 +493,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     setLocalData(xRaw, yRaw, zRaw, data) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -447,7 +502,6 @@ export default class OffGridBlockField {
         this.applyWrite(x, y, z, cell.typeId, data);
     }
 
-    
     notifyNeighbors(xRaw, yRaw, zRaw, recursive) {
         const localWorld = this.createLocalWorld();
         if (!localWorld) return;
@@ -494,7 +548,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     scheduleLocalTick(xRaw, yRaw, zRaw, delay) {
         const world = this.minecraft && this.minecraft.world;
         if (!world) return;
@@ -505,7 +558,6 @@ export default class OffGridBlockField {
         this.localTicks.set(x + "," + y + "," + z, { x, y, z, time: world.time + delay });
     }
 
-    
     scheduleLocalNeighborTicks(xRaw, yRaw, zRaw) {
         const x = Math.floor(xRaw);
         const y = Math.floor(yRaw);
@@ -528,7 +580,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     tickBlocks() {
         if (this.localTicks.size === 0) return;
 
@@ -560,7 +611,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     fill(minXRaw, minYRaw, minZRaw, sizeX, sizeY, sizeZ, typeId, data = 0) {
         const minX = Math.floor(minXRaw);
         const minY = Math.floor(minYRaw);
@@ -593,7 +643,6 @@ export default class OffGridBlockField {
         return sizeX * sizeY * sizeZ;
     }
 
-    
     clear() {
         const clearedBounds = this.getBounds();
         if (clearedBounds) {
@@ -614,7 +663,9 @@ export default class OffGridBlockField {
         this._localWorldWorld = null;
 
         this.rotation = { x: 0, y: 0, z: 0 };
+        this.previousRotation = { x: 0, y: 0, z: 0 };
         this.offset = { x: 0, y: 0, z: 0 };
+        this.previousOffset = null;
         this.group.position.set(0, 0, 0);
         this.group.rotation.set(0, 0, 0);
         this.group.updateMatrix();
@@ -625,8 +676,6 @@ export default class OffGridBlockField {
         this.pivot = null;
     }
 
-
-    
     getBounds() {
         let minX = Infinity;
         let minY = Infinity;
@@ -647,7 +696,6 @@ export default class OffGridBlockField {
         return minX > maxX ? null : { minX, minY, minZ, maxX, maxY, maxZ };
     }
 
-    
     move(dx, dy, dz, world) {
         const boundsBefore = this.getBounds();
         const deltas = { x: dx, y: dy, z: dz };
@@ -691,17 +739,13 @@ export default class OffGridBlockField {
         return { shifted };
     }
 
-    
     rotate(degrees, axis) {
         const wasPosed = this.isPosed();
 
+        this.previousRotation[axis] = this.rotation[axis] || 0;
         this.rotation[axis] = (this.rotation[axis] || 0) + degrees;
         this.applyTransform();
 
-        // World chunk meshes skip posed fields entirely (World.getBlockAt), so
-        // a chunk's geometry only depends on the field while it sits flush with
-        // the world. Re-marking every rotation tick re-meshed whole chunks 20
-        // times a second for nothing.
         if (wasPosed !== this.isPosed()) {
             const bounds = this.getBounds();
             if (bounds) {
@@ -712,8 +756,7 @@ export default class OffGridBlockField {
         }
     }
 
-    
-    applyTransform() {
+    applyTransform(clearCaches = true) {
         const pose = this.computePose();
         this.group.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
         this.group.position.set(pose.position.x, pose.position.y, pose.position.z);
@@ -721,13 +764,56 @@ export default class OffGridBlockField {
         this.group.updateMatrix();
         this.group.updateMatrixWorld(true);
 
+        if (!clearCaches) {
+            return;
+        }
+
         this.posedBoxCache.clear();
         this._poseContext = null;
         this._localWorld = null;
         this._localWorldWorld = null;
     }
 
-    
+    static interpolateDegrees(from, to, blend) {
+        const delta = ((to - from) % 360 + 540) % 360 - 180;
+        return from + delta * blend;
+    }
+
+    interpolateRotation(partialTicks) {
+        if (!this.isPosed()) {
+            return;
+        }
+
+        const pose = this.getInterpolatedPoseTransform(partialTicks);
+
+        this.group.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
+        this.group.position.set(pose.position.x, pose.position.y, pose.position.z);
+        this.group.updateMatrix();
+        this.group.updateMatrixWorld(true);
+    }
+
+    getInterpolatedPoseTransform(partialTicks) {
+        if (!this.isPosed()) {
+            return this.computePose();
+        }
+
+        const blend = Number.isFinite(partialTicks)
+            ? Math.max(0, Math.min(1, partialTicks))
+            : 1;
+
+        const previous = this.previousOffset || this.offset;
+
+        return this.computePose({
+            x: OffGridBlockField.interpolateDegrees(this.previousRotation.x, this.rotation.x, blend),
+            y: OffGridBlockField.interpolateDegrees(this.previousRotation.y, this.rotation.y, blend),
+            z: OffGridBlockField.interpolateDegrees(this.previousRotation.z, this.rotation.z, blend)
+        }, {
+            x: previous.x + (this.offset.x - previous.x) * blend,
+            y: previous.y + (this.offset.y - previous.y) * blend,
+            z: previous.z + (this.offset.z - previous.z) * blend
+        });
+    }
+
     getPivot() {
         if (this.pivot !== null) return this.pivot;
         const bounds = this.getBounds();
@@ -740,8 +826,7 @@ export default class OffGridBlockField {
         return this.pivot;
     }
 
-    
-    computePose() {
+    computePose(rotation = this.rotation, offset = this.offset) {
         const pivot = this.getPivot();
         const pivotX = pivot.x;
         const pivotY = pivot.y;
@@ -749,18 +834,18 @@ export default class OffGridBlockField {
 
         const toRad = Math.PI / 180;
         const euler = new THREE.Euler(
-            this.rotation.x * toRad,
-            this.rotation.y * toRad,
-            this.rotation.z * toRad,
+            rotation.x * toRad,
+            rotation.y * toRad,
+            rotation.z * toRad,
             "XYZ"
         );
 
         const rotatedPivot = new THREE.Vector3(pivotX, pivotY, pivotZ).applyEuler(euler);
         return {
             position: {
-                x: pivotX + this.offset.x - rotatedPivot.x,
-                y: pivotY + this.offset.y - rotatedPivot.y,
-                z: pivotZ + this.offset.z - rotatedPivot.z
+                x: pivotX + offset.x - rotatedPivot.x,
+                y: pivotY + offset.y - rotatedPivot.y,
+                z: pivotZ + offset.z - rotatedPivot.z
             },
             rotation: { x: euler.x, y: euler.y, z: euler.z }
         };
@@ -770,7 +855,6 @@ export default class OffGridBlockField {
         return this.computePose();
     }
 
-    
     shiftCellsAlongAxis(axis, amount, world) {
         const bounds = this.getBounds();
         if (!bounds) return null;
@@ -816,8 +900,6 @@ export default class OffGridBlockField {
         return new Set([...oldRegions, ...newRegions]);
     }
 
-
-    
     rebuildAround(x, y, z) {
         const regionKeys = new Set();
         for (let dx = -1; dx <= 1; dx++) {
@@ -837,7 +919,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     rebuildRegion(rx, ry, rz) {
         const world = this.minecraft && this.minecraft.world;
         const worldRenderer = this.minecraft && this.minecraft.worldRenderer;
@@ -866,14 +947,18 @@ export default class OffGridBlockField {
         this.attachToScene();
 
         if (region) {
-            for (const mesh of region.meshes) {
+            for (const mesh of [...region.meshes, ...(region.rotatingMeshes || [])]) {
                 region.group.remove(mesh);
                 mesh.geometry.dispose();
                 mesh.material.dispose();
             }
             region.meshes = [];
+            region.rotatingMeshes = [];
         } else {
-            region = { group: new THREE.Object3D(), meshes: [] };
+            region = {
+                group: new THREE.Object3D(), meshes: [], rotatingMeshes: [],
+                rx, ry, rz
+            };
             this.regions.set(regionKey, region);
             this.group.add(region.group);
         }
@@ -882,6 +967,7 @@ export default class OffGridBlockField {
         const tessellator = blockRenderer.tessellator;
         const ambientOcclusion = !!world.minecraft.settings.ambientOcclusion;
         const localWorld = this.createLocalWorld() || world;
+        const animationTick = OffGridBlockField.animationTick();
 
         let cameraLocal = null;
         const player = world.minecraft.player;
@@ -901,9 +987,27 @@ export default class OffGridBlockField {
             blockRenderer.beginModelPass();
 
             const blocksToRender = [];
+            const rotatingBlocks = [];
             for (const cell of cellsInRegion) {
                 const block = Block.getById(cell.typeId) || BlockRegistry.get(cell.typeId);
                 if (!block || block.isTranslucent() !== translucentPass) continue;
+
+                const rotation = blockRenderer.getBlockRotation(
+                    localWorld, block, cell.x, cell.y, cell.z, animationTick
+                );
+
+                if (rotation !== null) {
+                    rotatingBlocks.push({
+                        cell,
+                        block,
+                        staticParts: blockRenderer.getStaticParts(block, localWorld,
+                            cell.x, cell.y, cell.z),
+                        groups: blockRenderer.getRotatingGroups(block, localWorld,
+                            cell.x, cell.y, cell.z)
+                    });
+                    continue;
+                }
+
                 blocksToRender.push({ cell, block });
             }
 
@@ -919,6 +1023,14 @@ export default class OffGridBlockField {
                     const distBSq = bx * bx + by * by + bz * bz;
                     return distBSq - distASq;
                 });
+            }
+
+            for (const entry of rotatingBlocks) {
+                if (entry.staticParts !== null) {
+                    blockRenderer.renderParts(localWorld, entry.staticParts,
+                        entry.cell.x, entry.cell.y, entry.cell.z,
+                        false, true, entry.block, ambientOcclusion);
+                }
             }
 
             for (const blockData of blocksToRender) {
@@ -940,9 +1052,72 @@ export default class OffGridBlockField {
                 modelMesh.position.set(rx, ry, rz);
                 region.meshes.push(modelMesh);
             }
+
+            for (const entry of rotatingBlocks) {
+                const groups = entry.groups;
+                const partGroups = groups !== null ? groups.map((group) => group.parts) : [null];
+
+                const meshes = [];
+                for (let i = 0; i < partGroups.length; i++) {
+                    const mesh = blockRenderer.buildRotatingMesh(
+                        localWorld, entry.block, ambientOcclusion,
+                        entry.cell.x, entry.cell.y, entry.cell.z, translucentPass, partGroups[i],
+                        groups !== null ? i : -1
+                    );
+                    if (mesh === null) {
+                        meshes.length = 0;
+                        break;
+                    }
+                    meshes.push(mesh);
+                }
+
+                if (meshes.length === 0) {
+                    continue;
+                }
+
+                const centerX = entry.cell.x + 0.5;
+                const centerY = entry.cell.y + 0.5;
+                const centerZ = entry.cell.z + 0.5;
+
+                for (let i = 0; i < meshes.length; i++) {
+                    const mesh = meshes[i];
+
+                    const offset = blockRenderer.getGroupOffset(
+                        entry.block, groups !== null ? i : -1
+                    );
+                    const pivotX = centerX + (offset === null ? 0.0 : offset.x);
+                    const pivotY = centerY + (offset === null ? 0.0 : offset.y);
+                    const pivotZ = centerZ + (offset === null ? 0.0 : offset.z);
+
+                    mesh.geometry.translate(
+                        -(pivotX - rx), -(pivotY - ry), -(pivotZ - rz)
+                    );
+                    mesh.geometry.computeBoundingSphere();
+                    mesh.position.set(pivotX, pivotY, pivotZ);
+                    mesh.userData.rotatingBlock = {
+                        block: entry.block,
+                        world: localWorld,
+                        x: entry.cell.x,
+                        y: entry.cell.y,
+                        z: entry.cell.z,
+                        group: groups !== null ? i : -1,
+                        previous: null,
+                        current: null,
+                        tick: -1
+                    };
+
+                    if (translucentPass) {
+                        mesh.userData.isTranslucent = true;
+                        mesh.visible = false;
+                    }
+
+                    region.group.add(mesh);
+                    region.rotatingMeshes.push(mesh);
+                }
+            }
         }
 
-        if (region.meshes.length === 0) {
+        if (region.meshes.length === 0 && region.rotatingMeshes.length === 0) {
             this.disposeRegion(region);
             this.regions.delete(regionKey);
         }
@@ -950,14 +1125,103 @@ export default class OffGridBlockField {
         this.group.updateMatrixWorld(true);
     }
 
+    updateVisibility(worldRenderer) {
+        if (!worldRenderer || typeof worldRenderer.isChunkVisibleAt !== "function") {
+            return;
+        }
 
-    
+        for (const region of this.regions.values()) {
+            region.group.visible = this.regionInVisibleChunk(region, worldRenderer);
+        }
+    }
+
+    regionInVisibleChunk(region, worldRenderer) {
+        const rx = Number.isFinite(region.rx) ? region.rx : 0;
+        const ry = Number.isFinite(region.ry) ? region.ry : 0;
+        const rz = Number.isFinite(region.rz) ? region.rz : 0;
+
+        for (let corner = 0; corner < 8; corner++) {
+            const point = this.localToWorld({
+                x: rx + ((corner & 1) ? 16 : 0),
+                y: ry + ((corner & 2) ? 16 : 0),
+                z: rz + ((corner & 4) ? 16 : 0)
+            });
+
+            if (worldRenderer.isChunkVisibleAt(point.x, point.z)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    rebuildAll() {
+        for (const key of [...this.regionCells.keys()]) {
+            const parts = key.split(",");
+            this.rebuildRegion(
+                parseInt(parts[0], 10),
+                parseInt(parts[1], 10),
+                parseInt(parts[2], 10)
+            );
+        }
+    }
+
+    updateRotatingBlocks(renderer, partialTicks) {
+        if (this.regions.size === 0) {
+            return;
+        }
+
+        const blockRenderer = renderer && renderer.blockRenderer ? renderer.blockRenderer : renderer;
+        if (!blockRenderer) {
+            return;
+        }
+
+        const tick = OffGridBlockField.animationTick();
+        const blend = Number.isFinite(partialTicks)
+            ? Math.max(0, Math.min(1, partialTicks))
+            : 1;
+        const radians = Math.PI / 180;
+
+        for (const region of this.regions.values()) {
+            if (region.group.visible === false) {
+                continue;
+            }
+
+            for (const mesh of region.rotatingMeshes || []) {
+                const info = mesh.userData.rotatingBlock;
+                if (!info) continue;
+
+                const rotation = info.group >= 0
+                    ? blockRenderer.getGroupRotation(
+                        info.block, info.group, info.world, info.x, info.y, info.z, tick)
+                    : blockRenderer.getBlockRotation(
+                        info.world, info.block, info.x, info.y, info.z, tick);
+
+                if (rotation === null) {
+                    mesh.rotation.set(0, 0, 0);
+                    continue;
+                }
+
+                if (info.current === null || info.tick !== tick) {
+                    info.previous = info.current === null ? rotation : info.current;
+                    info.current = rotation;
+                    info.tick = tick;
+                }
+
+                mesh.rotation.set(
+                    OffGridBlockField.interpolateAngle(info.previous.x, info.current.x, blend) * radians,
+                    OffGridBlockField.interpolateAngle(info.previous.y, info.current.y, blend) * radians,
+                    OffGridBlockField.interpolateAngle(info.previous.z, info.current.z, blend) * radians
+                );
+            }
+        }
+    }
+
     isPosed() {
         return this.rotation.x !== 0 || this.rotation.y !== 0 || this.rotation.z !== 0 ||
             this.offset.x !== 0 || this.offset.y !== 0 || this.offset.z !== 0;
     }
 
-    
     getParticlePose() {
         if (!this.isPosed()) return null;
 
@@ -973,18 +1237,32 @@ export default class OffGridBlockField {
         };
     }
 
-    
     localToWorld(v) {
         return new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(this.group.matrix);
     }
 
-    
     worldToLocal(v) {
         const inverse = this.group.matrix.clone().invert();
         return new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(inverse);
     }
 
-    
+    localYaw(worldYaw) {
+        const yaw = Number(worldYaw);
+        if (!Number.isFinite(yaw)) return 0;
+        if (!this.isPosed()) return yaw;
+
+        const radians = Math.PI / 180;
+        const direction = new THREE.Vector3(
+            -Math.sin(yaw * radians), 0.0, Math.cos(yaw * radians)
+        ).applyQuaternion(this.group.quaternion.clone().invert());
+
+        if (direction.x * direction.x + direction.z * direction.z < 1e-6) {
+            return yaw + this.rotation.y;
+        }
+
+        return Math.atan2(-direction.x, direction.z) / radians;
+    }
+
     cellWorldBounds(lx, ly, lz) {
         let minX = Infinity;
         let minY = Infinity;
@@ -1010,7 +1288,6 @@ export default class OffGridBlockField {
         return new BoundingBox(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    
     addCollisionBoxes(region, out) {
         if (this.cells.size === 0) return;
 
@@ -1056,7 +1333,6 @@ export default class OffGridBlockField {
         }
     }
 
-    
     localCollisionBoxes(lx, ly, lz, localWorld) {
         const cell = this.cells.get(lx + "," + ly + "," + lz);
         if (cell === undefined) return [];
@@ -1107,48 +1383,65 @@ export default class OffGridBlockField {
         return [];
     }
 
-    
     pushPosedBox(box, out, region) {
         const rotated = this.rotation.x !== 0 || this.rotation.y !== 0 || this.rotation.z !== 0;
-        let posed;
 
         if (!this.isPosed()) {
-            posed = [box];
-        } else if (!rotated) {
-            posed = [new BoundingBox(
-                box.minX + this.offset.x,
-                box.minY + this.offset.y,
-                box.minZ + this.offset.z,
-                box.maxX + this.offset.x,
-                box.maxY + this.offset.y,
-                box.maxZ + this.offset.z
-            )];
-        } else {
-            posed = this.posedRotatedBoxes(box);
+            this.emitCollisionBox(box, out, region, false);
+            return;
         }
 
-        for (const b of posed) {
-            const emit = rotated
-                ? new BoundingBox(
-                    b.minX + this.offset.x,
-                    b.minY + this.offset.y,
-                    b.minZ + this.offset.z,
-                    b.maxX + this.offset.x,
-                    b.maxY + this.offset.y,
-                    b.maxZ + this.offset.z)
-                : b;
+        if (!rotated) {
+            this.emitCollisionBox(box, out, region, true);
+            return;
+        }
 
-            if (emit.minX > region.maxX + 1e-6 || emit.maxX < region.minX - 1e-6 ||
-                emit.minY > region.maxY + 1e-6 || emit.maxY < region.minY - 1e-6 ||
-                emit.minZ > region.maxZ + 1e-6 || emit.maxZ < region.minZ - 1e-6) {
-                continue;
+        if (this.exactCollision) {
+            const corners = [];
+
+            for (let i = 0; i < 8; i++) {
+                corners.push(this.posePointNoOffset({
+                    x: (i & 1) ? box.maxX : box.minX,
+                    y: (i & 2) ? box.maxY : box.minY,
+                    z: (i & 4) ? box.maxZ : box.minZ
+                }));
             }
-            emit.epsilon = World.COLLISION_EPSILON;
-            out.push(emit);
+
+            this.emitCollisionBox(new PosedCollisionBox(corners), out, region, true);
+            return;
+        }
+
+        for (const posed of this.posedRotatedBoxes(box)) {
+            this.emitCollisionBox(posed, out, region, true);
         }
     }
 
-    
+    emitCollisionBox(box, out, region, shifted) {
+        let emit = box;
+
+        if (shifted) {
+            emit = box instanceof PosedCollisionBox
+                ? box.offsetBox(this.offset.x, this.offset.y, this.offset.z)
+                : new BoundingBox(
+                    box.minX + this.offset.x,
+                    box.minY + this.offset.y,
+                    box.minZ + this.offset.z,
+                    box.maxX + this.offset.x,
+                    box.maxY + this.offset.y,
+                    box.maxZ + this.offset.z
+                );
+        }
+
+        if (emit.minX > region.maxX + 1e-6 || emit.maxX < region.minX - 1e-6 ||
+            emit.minY > region.maxY + 1e-6 || emit.maxY < region.minY - 1e-6 ||
+            emit.minZ > region.maxZ + 1e-6 || emit.maxZ < region.minZ - 1e-6) {
+            return;
+        }
+
+        emit.epsilon = World.COLLISION_EPSILON;
+        out.push(emit);
+    }
+
     hasExactRotation() {
         const skewed = (deg) => {
             const norm = ((deg % 90) + 90) % 90;
@@ -1157,7 +1450,6 @@ export default class OffGridBlockField {
         return !skewed(this.rotation.x) && !skewed(this.rotation.y) && !skewed(this.rotation.z);
     }
 
-    
     getPoseContext() {
         const bounds = this.getBounds();
         if (!bounds) return null;
@@ -1192,7 +1484,6 @@ export default class OffGridBlockField {
         return this._poseContext;
     }
 
-    
     posePointNoOffset(v) {
         const ctx = this.getPoseContext();
         if (!ctx) return { x: v.x, y: v.y, z: v.z };
@@ -1210,7 +1501,6 @@ export default class OffGridBlockField {
         };
     }
 
-    
     posedRotatedBoxes(box) {
         const ctx = this.getPoseContext();
         if (!ctx) return [box];
@@ -1367,7 +1657,6 @@ export default class OffGridBlockField {
         return boxes;
     }
 
-    
     createLocalWorld() {
         const realWorld = this.minecraft && this.minecraft.world;
         if (!realWorld) return null;
@@ -1385,6 +1674,53 @@ export default class OffGridBlockField {
         const cellAt = (x, y, z) => field.cells.get(x + "," + y + "," + z);
         const outOfWorld = (w) => w.y < 0 || w.y >= World.TOTAL_HEIGHT;
 
+        let localPlayerSource = null;
+        let localPlayer = null;
+        let cachedYawKey = null;
+        let cachedLocalYaw = 0;
+
+        const readLocalPlayer = (player) => {
+            if (!player || typeof player !== "object") return player;
+            if (localPlayer !== null && localPlayerSource === player) return localPlayer;
+
+            localPlayerSource = player;
+            localPlayer = new Proxy(player, {
+                get(target, prop) {
+                    if (prop === "rotationYaw") {
+                        const yaw = Number(target.rotationYaw);
+                        if (!Number.isFinite(yaw)) return yaw;
+
+                        const pose = field.rotation;
+                        const key = yaw + "|" + pose.x + "|" + pose.y + "|" + pose.z;
+                        if (key !== cachedYawKey) {
+                            cachedYawKey = key;
+                            cachedLocalYaw = field.localYaw(yaw);
+                        }
+                        return cachedLocalYaw;
+                    }
+                    return target[prop];
+                }
+            });
+            return localPlayer;
+        };
+
+        let localMinecraftSource = null;
+        let localMinecraft = null;
+
+        const readLocalMinecraft = (minecraft) => {
+            if (!minecraft || typeof minecraft !== "object") return minecraft;
+            if (localMinecraft !== null && localMinecraftSource === minecraft) return localMinecraft;
+
+            localMinecraftSource = minecraft;
+            localMinecraft = new Proxy(minecraft, {
+                get(target, prop) {
+                    if (prop === "player") return readLocalPlayer(target.player);
+                    return target[prop];
+                }
+            });
+            return localMinecraft;
+        };
+
         const readLocalBlock = (x, y, z) => {
             const cell = cellAt(x, y, z);
             if (cell) return cell.typeId;
@@ -1400,10 +1736,23 @@ export default class OffGridBlockField {
             return outOfWorld(w) ? 0 : realWorld.getBlockDataAt(w.x, w.y, w.z);
         };
         const readLocalLight = (x, y, z) => {
-            const cell = cellAt(x, y, z);
-            if (cell) return 15;
             const w = toWorldInt(x, y, z);
-            return outOfWorld(w) ? 15 : realWorld.getTotalLightAt(w.x, w.y, w.z);
+            if (outOfWorld(w)) return 15;
+
+            let light = realWorld.getTotalLightAt(w.x, w.y, w.z);
+
+            const cell = cellAt(x, y, z);
+            if (cell) {
+                const cellBlock = Block.getById(cell.typeId) || BlockRegistry.get(cell.typeId);
+                if (cellBlock && typeof cellBlock.getLightValue === "function") {
+                    const emitted = cellBlock.getLightValue(realWorld, w.x, w.y, w.z);
+                    if (Number.isFinite(emitted) && emitted > light) {
+                        light = emitted;
+                    }
+                }
+            }
+
+            return light;
         };
         const isSolidLocal = (x, y, z) => {
             const cell = cellAt(x, y, z);
@@ -1462,6 +1811,12 @@ export default class OffGridBlockField {
                         return isTranslucentLocal;
                     case "getBlockDataAt":
                         return readLocalData;
+                    case "getBlockTint":
+                        return (x, y, z) => field.getCellTint(x, y, z);
+                    case "setBlockTint":
+                        return (x, y, z, index) => field.setCellTint(x, y, z, index);
+                    case "clearBlockTint":
+                        return (x, y, z) => field.setCellTint(x, y, z, 0);
                     case "getTotalLightAt":
                         return readLocalLight;
                     case "isSolidBlockAt":
@@ -1508,8 +1863,12 @@ export default class OffGridBlockField {
                                 target.onBlockChanged(w.x, w.y, w.z);
                             }
                         };
+                    case "minecraft":
+                        return readLocalMinecraft(realWorld.minecraft);
                     case "isFieldLocalWorld":
                         return true;
+                    case "cellField":
+                        return field;
                 }
                 return target[prop];
             }
@@ -1519,7 +1878,6 @@ export default class OffGridBlockField {
         return this._localWorld;
     }
 
-    
     traceCell(x, y, z, lFrom, lTo, localWorld) {
         const cell = this.cells.get(x + "," + y + "," + z);
         if (cell === undefined) return null;
@@ -1530,7 +1888,6 @@ export default class OffGridBlockField {
         return block.collisionRayTrace(localWorld, x, y, z, lFrom, lTo);
     }
 
-    
     rayTrace(from, to, slab = false) {
         if (this.cells.size === 0) return null;
 
@@ -1604,12 +1961,13 @@ export default class OffGridBlockField {
     }
 
     disposeRegion(region) {
-        for (const mesh of region.meshes) {
+        for (const mesh of [...region.meshes, ...(region.rotatingMeshes || [])]) {
             region.group.remove(mesh);
             mesh.geometry.dispose();
             mesh.material.dispose();
         }
         region.meshes = [];
+        region.rotatingMeshes = [];
         if (region.group.parent) {
             region.group.parent.remove(region.group);
         }

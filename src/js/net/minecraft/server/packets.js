@@ -3,8 +3,10 @@ import { writeLongBE } from './binary.js';
 import { makePacket, writeVarInt, writeString, broadcast, varIntSize } from './protocol.js';
 import { getPlayers, getPlayerCount } from './players.js';
 import { generateFlatChunkColumn, getWorldType, getSpawnPosition, getDimensionType } from './world.js';
+import { getWorldSeedText, getFlatBlockId } from './WorldGen.js';
 import config from './config.js';
 import { readServerMods } from './serverMods.js';
+import { RADIO_SOURCE_BLOCK, RADIO_STATE_PACKET_ID } from '../util/RadioConstants.js';
 import {
     OFF_GRID_PROTOCOL_VERSION,
     OFF_GRID_STATE_PACKET_ID,
@@ -51,9 +53,6 @@ function sendJoinGame(player) {
     player.ws.send(makePacket(0x01, data.subarray(0, offset)));
 }
 
-
-
-
 function sendServerRules(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
         return;
@@ -61,12 +60,10 @@ function sendServerRules(player) {
     player.ws.send(JSON.stringify({
         type: 'serverRules',
         allowTNT: config.allowTNT !== false,
-        allowLiquidFlow: config.allowLiquidFlow !== false
+        allowLiquidFlow: config.allowLiquidFlow !== false,
+        allowMobGriefing: config.allowMobGriefing !== false
     }));
 }
-
-
-
 
 function sendServerMods(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
@@ -107,8 +104,91 @@ function sendSpawnPosition(player) {
     player.ws.send(makePacket(0x05, data));
 }
 
+const CLIENT_TERRAIN_VIEW_DISTANCE = 4;
+
+let flatTerrainLayers = null;
+
+function buildFlatTerrainLayers() {
+    if (flatTerrainLayers !== null) {
+        return flatTerrainLayers;
+    }
+
+    const layers = [];
+    let start = 0;
+    let current = getFlatBlockId(0);
+
+    for (let y = 1; y <= 255; y++) {
+        const id = getFlatBlockId(y);
+        if (id === current) continue;
+
+        if (current !== 0) {
+            layers.push({ from: start, to: y - 1, block: current });
+        }
+        current = id;
+        start = y;
+    }
+
+    if (current !== 0) {
+        layers.push({ from: start, to: 255, block: current });
+    }
+
+    flatTerrainLayers = layers;
+    return layers;
+}
+
+function getClientTerrain(player) {
+    if (config.clientWorldGen === false || player?.clientWorldGen !== true) {
+        return null;
+    }
+
+    const dimension = player?.dimension ?? 0;
+    if (dimension !== 0 && dimension !== 1) {
+        return null;
+    }
+
+    const worldType = getDimensionType(dimension);
+    if (worldType !== 'flat' && worldType !== 'normal' && worldType !== 'hellish') {
+        return null;
+    }
+
+    const descriptor = {
+        type: 'terrain',
+        generator: worldType,
+        viewDistance: CLIENT_TERRAIN_VIEW_DISTANCE
+    };
+
+    if (worldType === 'flat') {
+        descriptor.layers = buildFlatTerrainLayers();
+    } else {
+        descriptor.seed = getWorldSeedText();
+    }
+
+    return descriptor;
+}
+
+function announceClientTerrain(player) {
+    const descriptor = getClientTerrain(player);
+    if (descriptor === null) {
+        player.clientTerrainKey = null;
+        return null;
+    }
+
+    const key = `${descriptor.generator}:${descriptor.seed ?? ''}:${descriptor.viewDistance}`;
+    if (player.clientTerrainKey !== key && player.ws && player.ws.readyState === 1) {
+        player.clientTerrainKey = key;
+        player.ws.send(JSON.stringify(descriptor));
+    }
+
+    return descriptor;
+}
+
 function sendChunks(player) {
     const dimension = player.dimension ?? 0;
+    if (announceClientTerrain(player) !== null) {
+        sendPlayerPositionLook(player);
+        return;
+    }
+
     for (let cx = -2; cx <= 2; cx++) {
         for (let cz = -2; cz <= 2; cz++) {
             sendSingleChunk(player, cx, cz, dimension);
@@ -200,9 +280,8 @@ function sendBlockChange(ws, x, y, z, blockState) {
 const BLOCK_EFFECT_PACKET_ID = 0x24;
 const BLOCK_EFFECT_BREAK = 0;
 const BLOCK_EFFECT_PLACE = 1;
+const BLOCK_EFFECT_INTERACT = 2;
 
-// Another player's break/place, so nearby clients can replay its particles and
-// block sound (the block change itself carries no effects).
 function createBlockEffectPacket(x, y, z, blockId, action) {
     const data = Buffer.alloc(16);
     let offset = 0;
@@ -234,6 +313,35 @@ function sendSignTextUpdate(ws, x, y, z, text) {
     offset += writeString(data, text, offset);
 
     ws.send(makePacket(0x49, data.subarray(0, offset)));
+}
+
+function createRadioStatePacket(source) {
+    const kind = source && source.kind === RADIO_SOURCE_BLOCK ? RADIO_SOURCE_BLOCK : 0;
+    const str = String((source && source.station) || '');
+    const data = Buffer.alloc(1 + 4 + 5 + 4 + 5 + Buffer.byteLength(str));
+    let offset = 0;
+
+    data.writeUInt8(kind, offset); offset += 1;
+
+    if (kind === RADIO_SOURCE_BLOCK) {
+        data.writeInt32BE((source.x | 0), offset); offset += 4;
+        offset += writeVarInt(data, (source.y | 0) >>> 0, offset);
+        data.writeInt32BE((source.z | 0), offset); offset += 4;
+    } else {
+        offset += writeVarInt(data, (source.eid | 0) >>> 0, offset);
+    }
+
+    offset += writeString(data, str, offset);
+
+    return makePacket(RADIO_STATE_PACKET_ID, data.subarray(0, offset));
+}
+
+function formatServerMessage(text) {
+    const raw = String(text ?? '');
+    if (raw.startsWith('{Server} ')) {
+        return raw;
+    }
+    return '{Server} ' + raw;
 }
 
 function sendChatMessage(text) {
@@ -300,6 +408,30 @@ function createDestroyEntityPacket(eid) {
     offset += writeVarInt(data, 1, offset);
     offset += writeVarInt(data, eid, offset);
     return makePacket(0x13, data.subarray(0, offset));
+}
+
+const ENTITY_EQUIPMENT_PACKET_ID = 0x04;
+
+function createEntityEquipmentPacket(player) {
+    const data = Buffer.alloc(32);
+    const inventory = player.inventory;
+    const slot = Number(inventory?.selectedSlotIndex) || 0;
+    const item = inventory?.items?.[slot];
+    const typeId = item?.typeId || 0;
+
+    let offset = 0;
+    offset += writeVarInt(data, player.eid, offset);
+    data.writeInt16BE(slot, offset); offset += 2;
+
+    if (typeId > 0) {
+        data.writeInt16BE(typeId, offset); offset += 2;
+        data.writeUInt8(Math.max(1, Math.min(64, item.count || 1)), offset); offset += 1;
+        data.writeInt16BE(0, offset); offset += 2;   
+    } else {
+        data.writeInt16BE(-1, offset); offset += 2;
+    }
+
+    return makePacket(ENTITY_EQUIPMENT_PACKET_ID, data.subarray(0, offset));
 }
 
 function createEntityMetadataPacket(player) {
@@ -413,9 +545,6 @@ function sendPlayerListEntry(players, action = 0) {
 
     return makePacket(0x38, data.subarray(0, offset));
 }
-
-
-
 
 class PacketDataWriter {
     constructor() {
@@ -574,6 +703,7 @@ export {
     sendRespawn,
     sendSpawnPosition,
     sendChunks,
+    announceClientTerrain,
     sendSingleChunk,
     unloadChunk,
     sendResetWorldPacket,
@@ -584,11 +714,15 @@ export {
     createBlockEffectPacket,
     BLOCK_EFFECT_BREAK,
     BLOCK_EFFECT_PLACE,
+    BLOCK_EFFECT_INTERACT,
     sendSignTextUpdate,
+    createRadioStatePacket,
     sendChatMessage,
+    formatServerMessage,
     createSpawnPlayerPacket,
     createEntityTeleportPacket,
     createDestroyEntityPacket,
+    createEntityEquipmentPacket,
     createEntityMetadataPacket,
     createAnimationPacket,
     createSpawnObjectPacket,

@@ -90,9 +90,6 @@ export default class NetworkLoginHandler extends PacketHandler {
         }
         this.disconnectScreenShown = true;
 
-        // A failure before login completed (tunnel gone, server unreachable,
-        // connection dropped) still needs a screen; otherwise the join hangs
-        // on "Connecting to server..." with nothing to tell the player.
         const message = this.disconnectReason || reason || "Disconnected from server";
         this.networkManager.minecraft.displayScreen(new GuiDisconnected(message));
     }

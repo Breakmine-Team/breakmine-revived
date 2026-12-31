@@ -6,16 +6,12 @@ import GuiYesNo from "./GuiYesNo.js";
 import GuiModBrowser from "./GuiModBrowser.js";
 import GuiIde from "./GuiIde.js";
 
-// The IDE and .jph patch packages are still experimental; they only appear
-// with ?expui=1 or once turned on in the Experiments screen, so ordinary
-// players just see .zip mods.
 const EXPERIMENTAL_UI_PARAM = "expui";
 
 function isExperimentalUiEnabled(minecraft) {
     try {
         if (new URLSearchParams(window.location.search).get(EXPERIMENTAL_UI_PARAM) === "1") return true;
     } catch (error) {
-        // No window (tests).
     }
     return !!(minecraft && minecraft.settings && minecraft.settings.experimentalUi);
 }
@@ -302,7 +298,6 @@ export default class GuiMods extends GuiScreen {
         input.click();
     }
 
-
     getIconImage(mod) {
         if (!mod.icon) return null;
         let image = this.iconImages.get(mod.icon);
@@ -414,8 +409,6 @@ export default class GuiMods extends GuiScreen {
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
     }
 
-
-    
     wrapText(stack, text, maxWidth) {
         const lines = [];
 
@@ -452,7 +445,6 @@ export default class GuiMods extends GuiScreen {
         }
         return result + '\u2026';
     }
-
 
     mouseClicked(mouseX, mouseY, mouseButton) {
         if (this.modSlotContainer) {

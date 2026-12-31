@@ -1,5 +1,4 @@
 
-
 const nodeFs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -9,10 +8,7 @@ const Logger = require('./logger.js').default;
 
 const log = Logger;
 
-
-
 const ADMIN_PASSCODE = process.env.ADMIN_PASSCODE;
-
 
 const sessions = new Map();
 const SESSION_TTL = 12 * 60 * 60 * 1000; 
@@ -226,8 +222,6 @@ async function handleFileUpload(req, res, worldName, backup) {
     log.info('Admin', `World data uploaded for "${name}" (${data.length} bytes, backup=${!!backup})`);
     send(res, 200, 'World uploaded for "' + name + '". It will load on the next server start/world load.', 'text/plain');
 }
-
-
 
 function attachAdminPanel(server) {
     server.on('request', (req, res) => {

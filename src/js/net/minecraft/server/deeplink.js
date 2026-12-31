@@ -2,11 +2,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { app, dialog } = require('electron');
 
-
 const SCHEME = 'breakmine-game';
 const ACTION_INSTALL = 'install';
-
-
 
 const ALLOWED_HOSTS = new Set([
     'mods.breakmine.com',
@@ -16,12 +13,9 @@ const ALLOWED_HOSTS = new Set([
     '127.0.0.1'
 ]);
 
-
 const MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024;
 const MAX_FILENAME_LENGTH = 200;
 const MAX_NAME_LENGTH = 120;
-
-
 
 const INSTALL_MARKER = '.from-wiki';
 

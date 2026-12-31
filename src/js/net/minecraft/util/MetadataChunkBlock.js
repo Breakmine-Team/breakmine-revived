@@ -64,10 +64,6 @@ export default class MetadataChunkBlock {
             const stack = this.stack;
 
         if (isFullChunk && this.type === EnumSkyBlock.SKY) {
-            // Seed every block that is open but sits below its column's surface.
-            // The straight-down pass cannot light air under overhangs or the empty
-            // space below floating terrain, so that light has to flood in from the
-            // lit columns beside it.
             for (let lx = 0; lx < centerX; lx++) {
                 for (let lz = 0; lz < centerZ; lz++) {
                     const x = this.x1 + lx;
@@ -81,10 +77,6 @@ export default class MetadataChunkBlock {
                 }
             }
 
-            // Seed one block past each chunk border too. A chunk that was lit
-            // while its neighbour was still missing could not see that
-            // neighbour's light, so the neighbour pushes it in again once it
-            // arrives and the seam stops being black.
             for (let i = 0; i < centerX; i++) {
                 seedColumn(stack, world, this.x1 - 1, this.z1 + i);
                 seedColumn(stack, world, this.x2 + 1, this.z1 + i);
@@ -233,9 +225,6 @@ export default class MetadataChunkBlock {
             return false;
         }
 
-        // Only swallow a region that this pending update already covers. A
-        // region that merely overlaps it still needs its own pass, otherwise its
-        // blocks are never lit and stay black until something else touches them.
         return x1 >= this.x1 && y1 >= this.y1 && z1 >= this.z1
             && x2 <= this.x2 && y2 <= this.y2 && z2 <= this.z2;
     }

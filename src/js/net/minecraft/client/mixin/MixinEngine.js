@@ -21,7 +21,6 @@ export default class MixinEngine {
         return this.registry.get(key);
     }
 
-    
     registerFunction(key, fn) {
         if (!key.includes(':')) {
             console.warn(`Function key '${key}' should follow 'namespace:name' format.`);
@@ -35,7 +34,6 @@ export default class MixinEngine {
         return (...args) => this.callFunction(key, ...args);
     }
 
-    
     callFunction(key, ...args) {
         const fn = this.functions.get(key);
         if (!fn) {
@@ -58,7 +56,6 @@ export default class MixinEngine {
         this.lockedFunctions.get(target).add(methodName);
     }
 
-    
     apply(targetKey, mixinDef) {
         if (typeof targetKey === 'string' && this.functions.has(targetKey)) {
             if (this.lockedGlobalFunctions.has(targetKey)) {
@@ -221,6 +218,5 @@ export default class MixinEngine {
         }
     }
 }
-
 
 globalThis.Mixin = new MixinEngine();

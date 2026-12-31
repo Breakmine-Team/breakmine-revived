@@ -1,5 +1,7 @@
 import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import Block from "./block/Block.js";
+import BlockLeave from "./block/type/BlockLeave.js";
+import createChunkMeshWorld from "./ChunkMeshWorld.js";
 import * as THREE from "../../../../../../libraries/three.module.js";
 
 const FACE_SOLID_INDEX = {
@@ -14,6 +16,7 @@ const FACE_SOLID_INDEX = {
 export default class ChunkSection {
 
     static SIZE = 16;
+    static FANCY_LEAF_CHUNK_RADIUS = 1;
 
     constructor(world, chunk, x, y, z) {
         this.world = world;
@@ -52,6 +55,8 @@ export default class ChunkSection {
         this.faceSolidCache = new Array(6).fill(null);
         
         this.translucentMesh = null;
+        this.containsFancyLeaves = false;
+        this.leafDistant = false;
     }
 
     render() {
@@ -134,8 +139,6 @@ export default class ChunkSection {
 
         this.isModified = false;
 
-        // group.clear() drops the old meshes but not their GPU buffers, so
-        // every rebuild would leak a section's worth of vertex data.
         for (const child of this.group.children) {
             child.traverse(node => {
                 if (!node.isMesh) return;
@@ -162,7 +165,11 @@ export default class ChunkSection {
         const up    = this.world.getChunkAtBlock(wx, wy + 16, wz);
         const down  = this.world.getChunkAtBlock(wx, wy - 1, wz);
 
-        if (north && south && east && west && up && down &&
+        const creditsScene = this.world.minecraft?.creditsScene;
+        const creditsStrip = creditsScene?.active === true && creditsScene.stripBlockX !== null
+            && wx <= creditsScene.stripBlockX + 1 && wx + 15 >= creditsScene.stripBlockX - 1;
+
+        if (!creditsStrip && north && south && east && west && up && down &&
             north.isFaceSolid('south') &&
             south.isFaceSolid('north') &&
             east.isFaceSolid('west')   &&
@@ -181,6 +188,19 @@ export default class ChunkSection {
                 z: player.z
             };
         }
+
+        const playerChunkX = player ? Math.floor(player.x) >> 4 : this.x;
+        const playerChunkZ = player ? Math.floor(player.z) >> 4 : this.z;
+        const distantLeaves = Math.max(Math.abs(this.x - playerChunkX), Math.abs(this.z - playerChunkZ))
+            > ChunkSection.FANCY_LEAF_CHUNK_RADIUS;
+        const previousSolidLeaves = BlockLeave.solidLeaves;
+        BlockLeave.setSolidLeaves(distantLeaves);
+        this.leafDistant = distantLeaves;
+        this.containsFancyLeaves = false;
+
+        try {
+
+        const meshWorld = createChunkMeshWorld(this, this.world);
 
         const animationTick = ChunkSection.animationTick();
         const overlays = typeof this.world.getOffGridFields === "function"
@@ -219,9 +239,13 @@ export default class ChunkSection {
                         continue;
                     }
 
+                    if (block.isLeavesBlock === true && BlockLeave.fancyLeaves) {
+                        this.containsFancyLeaves = true;
+                    }
+
                     const translucent = block.isTranslucent();
                     const rotation = renderer.blockRenderer.getBlockRotation(
-                        this.world, block, absoluteX, absoluteY, absoluteZ, animationTick
+                        meshWorld, block, absoluteX, absoluteY, absoluteZ, animationTick
                     );
 
                     if (rotation !== null) {
@@ -230,10 +254,10 @@ export default class ChunkSection {
                             block,
                             translucent,
                             staticParts: renderer.blockRenderer.getStaticParts(
-                                block, this.world, absoluteX, absoluteY, absoluteZ
+                                block, meshWorld, absoluteX, absoluteY, absoluteZ
                             ),
                             groups: renderer.blockRenderer.getRotatingGroups(
-                                block, this.world, absoluteX, absoluteY, absoluteZ
+                                block, meshWorld, absoluteX, absoluteY, absoluteZ
                             )
                         };
                         (translucent ? translucentRotating : opaqueRotating).push(entry);
@@ -256,7 +280,7 @@ export default class ChunkSection {
                     const absoluteY = sectionY + blockData.y;
                     const absoluteZ = sectionZ + blockData.z;
                     renderer.blockRenderer.renderParts(
-                        this.world, blockData.staticParts,
+                        meshWorld, blockData.staticParts,
                         absoluteX, absoluteY, absoluteZ, false, true, blockData.block, ambientOcclusion
                     );
                 }
@@ -289,7 +313,7 @@ export default class ChunkSection {
                 const absoluteZ = sectionZ + blockData.z;
 
                 renderer.blockRenderer.renderBlock(
-                    this.world, blockData.block, ambientOcclusion,
+                    meshWorld, blockData.block, ambientOcclusion,
                     absoluteX, absoluteY, absoluteZ, null
                 );
             }
@@ -303,10 +327,11 @@ export default class ChunkSection {
                 const partGroups = groups !== null ? groups.map((group) => group.parts) : [null];
 
                 let meshes = [];
-                for (const parts of partGroups) {
+                for (let i = 0; i < partGroups.length; i++) {
                     const mesh = renderer.blockRenderer.buildRotatingMesh(
-                        this.world, blockData.block, ambientOcclusion,
-                        absoluteX, absoluteY, absoluteZ, isTranslucentRenderPhase, parts
+                        meshWorld, blockData.block, ambientOcclusion,
+                        absoluteX, absoluteY, absoluteZ, isTranslucentRenderPhase, partGroups[i],
+                        groups !== null ? i : -1
                     );
                     if (mesh === null) {
                         meshes = [];
@@ -322,7 +347,7 @@ export default class ChunkSection {
                         );
                     }
                     renderer.blockRenderer.renderBlock(
-                        this.world, blockData.block, ambientOcclusion,
+                        meshWorld, blockData.block, ambientOcclusion,
                         absoluteX, absoluteY, absoluteZ
                     );
                     continue;
@@ -334,9 +359,17 @@ export default class ChunkSection {
 
                 for (let i = 0; i < meshes.length; i++) {
                     const mesh = meshes[i];
-                    mesh.geometry.translate(-centerX, -centerY, -centerZ);
+
+                    const offset = renderer.blockRenderer.getGroupOffset(
+                        blockData.block, groups !== null ? i : -1
+                    );
+                    const pivotX = centerX + (offset === null ? 0.0 : offset.x);
+                    const pivotY = centerY + (offset === null ? 0.0 : offset.y);
+                    const pivotZ = centerZ + (offset === null ? 0.0 : offset.z);
+
+                    mesh.geometry.translate(-pivotX, -pivotY, -pivotZ);
                     mesh.geometry.computeBoundingSphere();
-                    mesh.position.set(centerX, centerY, centerZ);
+                    mesh.position.set(pivotX, pivotY, pivotZ);
                     mesh.userData.rotatingBlock = {
                         block: blockData.block,
                         worldX: absoluteX,
@@ -368,8 +401,10 @@ export default class ChunkSection {
 
         renderPass(opaqueBlocks, opaqueRotating, false);
         renderPass(translucentBlocks, translucentRotating, true);
+        } finally {
+            BlockLeave.setSolidLeaves(previousSolidLeaves);
+        }
     }
-    
     
     updateTranslucentRenderOrder(cameraPos) {
         if (!this.translucentMesh || !cameraPos) {
@@ -388,7 +423,6 @@ export default class ChunkSection {
         this.translucentMesh.renderOrder = -distSq;
     }
 
-    
     static hasFinitePositions(mesh) {
         const array = mesh?.geometry?.attributes?.position?.array;
         if (!array) return false;
@@ -400,7 +434,6 @@ export default class ChunkSection {
         return true;
     }
 
-    
     static animationTick() {
         const now = typeof performance !== 'undefined' && performance.now
             ? performance.now()
@@ -408,13 +441,11 @@ export default class ChunkSection {
         return Math.floor(now / 50);
     }
 
-    
     static interpolateAngle(from, to, t) {
         const delta = ((to - from) % 360 + 540) % 360 - 180;
         return from + delta * t;
     }
 
-    
     updateRotatingBlocks(renderer, tick, partialTicks) {
         if (this.rotatingMeshes.length === 0) {
             return;

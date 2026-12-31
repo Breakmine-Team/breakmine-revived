@@ -5,6 +5,8 @@ import GuiPlayerTexture from "../screens/container/GuiPlayerTexture.js";
 import MathHelper from "../../../util/MathHelper.js";
 import * as AuthLib from "../../network/AuthLib.js";
 import { createCapeGeometry } from "../../render/CapeGeometry.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../render/model/ArmorModel.js";
+import { getSkinMeta } from "../../render/SkinLayout.js";
 
 export default class GuiPlayerPreview {
 
@@ -18,7 +20,8 @@ export default class GuiPlayerPreview {
     constructor(minecraft) {
         this.minecraft = minecraft;
 
-        this.model = new ModelPlayer();
+        this.slim = Boolean(minecraft?.settings?.isSlimSkin?.());
+        this.model = new ModelPlayer(this.slim);
         this.modelGroup = new THREE.Object3D();
         this.modelReady = false;
 
@@ -44,9 +47,12 @@ export default class GuiPlayerPreview {
         this.capeTexture = null;
         this.capeUsername = null;
         this.baseYaw = 0;
+
+        this.armorMeshes = [];
+        this.lastArmorSignature = null;
     }
 
-    init() {
+    init(skinImage = null) {
         this.dispose();
 
         const rs = GuiPlayerPreview.RENDER_SCALE;
@@ -58,10 +64,13 @@ export default class GuiPlayerPreview {
         this.renderCanvas.height = ch;
 
         try {
-            this.skinImage = this.minecraft.resources['char.png'] || null;
+            this.skinImage = skinImage || this.minecraft.resources['char.png'] || null;
             const texture = GuiPlayerTexture.createSharpTexture(this.minecraft.resources, this.skinImage);
             if (!texture) return;
             this.previewTexture = texture;
+
+            const meta = getSkinMeta(this.skinImage);
+            this.model.setSkinLayout(meta.modern, this.slim, meta.scale);
 
             this.tessellator = new Tessellator();
             this.tessellator.setColor(1, 1, 1);
@@ -70,6 +79,12 @@ export default class GuiPlayerPreview {
             this.modelGroup.traverse(child => {
                 if (child.isMesh) {
                     child.material = this.tessellator.unlitMaterial.clone();
+                    if (child.userData.overlay) {
+                        child.material.alphaTest = 0.01;
+                        child.material.transparent = true;
+                        child.material.depthWrite = false;
+                        child.renderOrder = 1;
+                    }
                     this.playerMeshes.push(child);
                 }
             });
@@ -78,8 +93,6 @@ export default class GuiPlayerPreview {
             this.glRenderer = new THREE.WebGLRenderer({
                 canvas: this.renderCanvas,
                 alpha: true,
-                // The preview is blitted at 120x170, so MSAA in the offscreen
-                // buffer costs a resolve pass without visible benefit.
                 antialias: false
             });
             this.glRenderer.setClearColor(0x000000, 0);
@@ -94,6 +107,8 @@ export default class GuiPlayerPreview {
             this.scene.add(this.modelGroup);
             this.modelReady = true;
             this.lastRenderTime = -Infinity;
+            this.armorMeshes = [];
+            this.lastArmorSignature = null;
 
             this.modelOffsetY = this.measureSilhouetteOffset();
         } catch (e) {
@@ -106,7 +121,6 @@ export default class GuiPlayerPreview {
         this.loadCape();
     }
 
-    
     measureSilhouetteOffset() {
         try {
             this.modelGroup.position.set(0, GuiPlayerPreview.MODEL_BASE_Y, 0);
@@ -188,6 +202,13 @@ export default class GuiPlayerPreview {
     applySkinImage(image) {
         if (!this.modelReady || !image || image === this.skinImage) return;
 
+        const meta = getSkinMeta(image);
+        if (meta.modern !== this.model.modern || meta.scale !== this.model.skinScale) {
+            this.skinImage = image;
+            this.init(image);
+            return;
+        }
+
         let texture;
         try {
             texture = GuiPlayerTexture.createSharpTexture(this.minecraft.resources, image);
@@ -245,7 +266,6 @@ export default class GuiPlayerPreview {
         }
     }
 
-    
     reloadCape() {
         this.loadCape();
     }
@@ -265,13 +285,14 @@ export default class GuiPlayerPreview {
         const geometry = createCapeGeometry(image.width, image.height);
         const material = new THREE.MeshBasicMaterial({
             map: texture,
+            vertexColors: true,
             transparent: true,
             alphaTest: 0.5,
             side: THREE.DoubleSide
         });
 
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(0, 0, 2.1);
+        mesh.position.set(0, 0, 2.05);
         mesh.castShadow = false;
         mesh.receiveShadow = false;
 
@@ -295,6 +316,20 @@ export default class GuiPlayerPreview {
         this.capeUsername = null;
     }
 
+    setSlim(slim) {
+        slim = Boolean(slim);
+        if (slim === this.slim) return this;
+
+        this.slim = slim;
+        this.model.setSlim(slim);
+
+        if (this.modelReady) {
+            this.init(this.skinImage);
+        }
+
+        return this;
+    }
+
     setAnimationMode(mode) {
         if (mode === "normal" || mode === "walk" || mode === "run") {
             this.animationMode = mode;
@@ -302,13 +337,11 @@ export default class GuiPlayerPreview {
         return this;
     }
 
-    
     setBaseYaw(degrees) {
         this.baseYaw = Math.max(-60, Math.min(60, Number(degrees) || 0));
         return this;
     }
 
-    
     getHeadTopY(y, height) {
         if (!this.modelReady || !this.camera) return y + 8;
 
@@ -319,7 +352,6 @@ export default class GuiPlayerPreview {
         return y + height / 2 - headTop * pixelsPerModelUnit;
     }
 
-    
     draw(stack, x, y, mouseX, mouseY, partialTicks = 0, scale = 1) {
         if (!this.modelReady || !this.glRenderer) return;
 
@@ -344,9 +376,13 @@ export default class GuiPlayerPreview {
         const width = GuiPlayerPreview.WIDTH * scale;
         const height = GuiPlayerPreview.HEIGHT * scale;
 
-        // Rendering the preview is a second WebGL pass every frame. Cap it at
-        // 30 Hz and reuse the previous frame in between: the menu redraws the
-        // 2D canvas anyway, so the blit below still runs every frame.
+        const inventory = this.minecraft?.player?.inventory;
+        const armorSignature = getArmorSignature(inventory);
+        if (armorSignature !== this.lastArmorSignature) {
+            this.lastArmorSignature = armorSignature;
+            attachArmor(this.model, inventory, 1, this.armorMeshes, this.minecraft);
+        }
+
         const now = performance.now();
         if (now - this.lastRenderTime >= GuiPlayerPreview.FRAME_INTERVAL_MS) {
             this.lastRenderTime = now;
@@ -399,6 +435,8 @@ export default class GuiPlayerPreview {
         }
 
         this.clearCape();
+        clearArmor(this.armorMeshes);
+        this.lastArmorSignature = null;
         this.modelGroup.clear();
         this.playerMeshes = [];
         this.scene = null;

@@ -1,5 +1,4 @@
 
-
 function toVirtualEntry(relPath) {
     const normalized = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
     const segments = normalized.split('/');
@@ -32,7 +31,6 @@ export class BridgeFilesystem {
     #index = null;
     #indexPromise = null;
 
-    
     constructor({ bridge, modDataParser = null } = {}) {
         this.#bridge = bridge;
         this.#parseModDataSource = modDataParser;
@@ -42,7 +40,6 @@ export class BridgeFilesystem {
         return typeof window !== 'undefined' && !!window.modsBridge;
     }
 
-    
     async #ensureIndex() {
         if (this.#index) return this.#index;
         if (this.#indexPromise) return this.#indexPromise;
@@ -62,14 +59,12 @@ export class BridgeFilesystem {
         return this.#indexPromise;
     }
 
-    
     async refresh() {
         this.#index = null;
         this.#indexPromise = null;
         return this.#ensureIndex();
     }
 
-    
     async getModIds() {
         const index = await this.#ensureIndex();
         const ids = new Set();
@@ -81,7 +76,6 @@ export class BridgeFilesystem {
         return [...ids];
     }
 
-    
     async isWikiInstalled(modId) {
         const index = await this.#ensureIndex();
         return index.has(`mods/${modId}/${BridgeFilesystem.INSTALL_MARKER}`);

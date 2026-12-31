@@ -7,5 +7,4 @@ export default class ContainerPlayer extends Container {
 
     }
 
-
 }

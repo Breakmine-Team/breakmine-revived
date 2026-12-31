@@ -6,6 +6,8 @@ import MathHelper from "../../../../util/MathHelper.js";
 import Block from "../../../world/block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../../render/model/ArmorModel.js";
+import { getSkinMeta } from "../../../render/SkinLayout.js";
 
 export default class GuiPlayerInventory extends GuiContainerSurvival {
 
@@ -29,6 +31,8 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
 
         this.itemGroup = null;
         this.lastHeldItemId = -1;
+        this.lastArmorSignature = null;
+        this.armorMeshes = [];
     }
 
     init() {
@@ -54,10 +58,18 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
                 const t = new Tessellator();
                 t.setColor(1, 1, 1);
                 t.bindTexture(tex);
+                const meta = getSkinMeta(this.skinImage);
+                this.model.setSkinLayout(meta.modern, this.minecraft.settings.isSlimSkin(), meta.scale);
                 this.model.rebuild(t, this.modelGroup);
                 this.modelGroup.traverse(child => {
                     if (child.isMesh) {
                         child.material = t.unlitMaterial.clone();
+                        if (child.userData.overlay) {
+                            child.material.alphaTest = 0.01;
+                            child.material.transparent = true;
+                            child.material.depthWrite = false;
+                            child.renderOrder = 1;
+                        }
                         this.playerMeshes.push(child);
                     }
                 });
@@ -113,6 +125,12 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
         if (skinImage === this.skinImage) return;
         this.skinImage = skinImage;
 
+        const meta = getSkinMeta(skinImage);
+        if (meta.modern !== this.model.modern || meta.scale !== this.model.skinScale) {
+            this.rebuildModelForSkin(skinImage, meta);
+            return;
+        }
+
         const tex = GuiPlayerTexture.createSharpTexture(this.minecraft.resources, skinImage);
         if (!tex) return;
         if (this.previewTexture) this.previewTexture.dispose();
@@ -126,6 +144,41 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
         }
     }
 
+    rebuildModelForSkin(skinImage, meta) {
+        const tex = GuiPlayerTexture.createSharpTexture(this.minecraft.resources, skinImage);
+        if (!tex) return;
+        if (this.previewTexture) this.previewTexture.dispose();
+        this.previewTexture = tex;
+
+        this.modelGroup.clear();
+        this.playerMeshes = [];
+        this.itemGroup = null;
+        this.lastHeldItemId = -1;
+        this.lastArmorSignature = null;
+        clearArmor(this.armorMeshes);
+
+        const t = new Tessellator();
+        t.setColor(1, 1, 1);
+        t.bindTexture(tex);
+        this.model.setSkinLayout(meta.modern, this.minecraft.settings.isSlimSkin(), meta.scale);
+        this.model.rebuild(t, this.modelGroup);
+        this.modelGroup.traverse(child => {
+            if (child.isMesh) {
+                child.material = t.unlitMaterial.clone();
+                if (child.userData.overlay) {
+                    child.material.alphaTest = 0.01;
+                    child.material.transparent = true;
+                    child.material.depthWrite = false;
+                    child.renderOrder = 1;
+                }
+                this.playerMeshes.push(child);
+            }
+        });
+        this.itemGroup = new THREE.Object3D();
+        this.model.rightArm.bone.add(this.itemGroup);
+        this.modelGroup.position.set(0, 8, 0);
+    }
+
     renderPlayerPreview(stack, mouseX, mouseY, partialTicks) {
         const r = GuiPlayerInventory.rect;
         if (!r || !this.glRenderer) return;
@@ -136,6 +189,12 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
 
         const player = this.minecraft.player;
         if (!player || !this.itemGroup) return;
+
+        const armorSignature = getArmorSignature(player.inventory);
+        if (armorSignature !== this.lastArmorSignature) {
+            this.lastArmorSignature = armorSignature;
+            attachArmor(this.model, player.inventory, 1, this.armorMeshes, this.minecraft);
+        }
 
         const itemStack = player.inventory.getItemInSelectedSlot();
         const itemId = itemStack.getType();
@@ -154,9 +213,7 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
                     for (let child of this.itemGroup.children) {
                         if (child.isMesh) {
                             child.material = child.material.clone();
-                            if (child.geometry?.getAttribute('aTileRect')) {
-                                Tessellator.applyTileWrap(child.material);
-                            }
+                            Tessellator.applyTileWrap(child.material);
                             child.material.depthTest = false;
                             child.material.depthWrite = false;
                             child.material.side = isBlock ? THREE.DoubleSide : THREE.FrontSide;
@@ -229,6 +286,8 @@ export default class GuiPlayerInventory extends GuiContainerSurvival {
 
     onClose() {
         super.onClose();
+        clearArmor(this.armorMeshes);
+        this.lastArmorSignature = null;
         if (this.glRenderer) {
             this.glRenderer.dispose();
         }

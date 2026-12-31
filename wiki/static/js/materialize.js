@@ -1,8 +1,4 @@
-/*!
- * Materialize v1.0.0 (http://materializecss.com)
- * Copyright 2014-2017 Materialize
- * MIT License (https://raw.githubusercontent.com/Dogfalo/materialize/master/LICENSE)
- */
+
 var _get = function get(object, property, receiver) { if (object === null) object = Function.prototype; var desc = Object.getOwnPropertyDescriptor(object, property); if (desc === undefined) { var parent = Object.getPrototypeOf(object); if (parent === null) { return undefined; } else { return get(parent, property, receiver); } } else if ("value" in desc) { return desc.value; } else { var getter = desc.get; if (getter === undefined) { return undefined; } return getter.call(receiver); } };
 
 var _createClass = function () { function defineProperties(target, props) { for (var i = 0; i < props.length; i++) { var descriptor = props[i]; descriptor.enumerable = descriptor.enumerable || false; descriptor.configurable = true; if ("value" in descriptor) descriptor.writable = true; Object.defineProperty(target, descriptor.key, descriptor); } } return function (Constructor, protoProps, staticProps) { if (protoProps) defineProperties(Constructor.prototype, protoProps); if (staticProps) defineProperties(Constructor, staticProps); return Constructor; }; }();
@@ -13,7 +9,6 @@ function _inherits(subClass, superClass) { if (typeof superClass !== "function" 
 
 function _classCallCheck(instance, Constructor) { if (!(instance instanceof Constructor)) { throw new TypeError("Cannot call a class as a function"); } }
 
-/*! cash-dom 1.3.5, https://github.com/kenwheeler/cash @license MIT */
 (function (factory) {
   window.cash = factory();
 })(function () {
@@ -26,7 +21,6 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
 
   var noop = function () {},
       isFunction = function (item) {
-    // @see https://crbug.com/568448
     return typeof item === typeof noop && item.call;
   },
       isString = function (item) {
@@ -71,7 +65,6 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
       return this;
     }
 
-    // If already a cash collection, don't do any further processing
     if (selector.cash && selector !== win) {
       return selector;
     }
@@ -82,14 +75,10 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
 
     if (isString(selector)) {
       elems = idMatch.test(selector) ?
-      // If an ID use the faster getElementById check
       doc.getElementById(selector.slice(1)) : htmlMatch.test(selector) ?
-      // If HTML, parse it into real elements
       parseHTML(selector) :
-      // else use `find`
       find(selector, context);
 
-      // If function, use as shortcut for DOM ready
     } else if (isFunction(selector)) {
       onReady(selector);return this;
     }
@@ -98,12 +87,10 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
       return this;
     }
 
-    // If a single DOM element is passed in or received via ID, return the single element
     if (elems.nodeType || elems === win) {
       this[0] = elems;
       this.length = 1;
     } else {
-      // Treat like an array and loop through each item.
       length = this.length = elems.length;
       for (; i < length; i++) {
         this[i] = elems[i];
@@ -117,7 +104,7 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
     return new Init(selector, context);
   }
 
-  var fn = cash.fn = cash.prototype = Init.prototype = { // jshint ignore:line
+  var fn = cash.fn = cash.prototype = Init.prototype = { 
     cash: true,
     length: 0,
     push: push,
@@ -177,13 +164,13 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
 
   function getCompareFunction(selector) {
     return (
-      /* Use browser's `matches` function if string */
+      
       isString(selector) ? matches :
-      /* Match a cash element */
+      
       selector.cash ? function (el) {
         return selector.is(el);
       } :
-      /* Direct comparison */
+      
       function (el, selector) {
         return el === selector;
       }
@@ -572,7 +559,6 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
     },
 
     on: function (eventName, delegate, callback, runOnce) {
-      // jshint ignore:line
       var originalCallback;
       if (!isString(eventName)) {
         for (var key in eventName) {
@@ -627,12 +613,6 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
 
     ready: onReady,
 
-    /**
-     * Modified
-     * Triggers browser event
-     * @param String eventName
-     * @param Object data - Add properties to event object
-     */
     trigger: function (eventName, data) {
       if (document.createEvent) {
         var evt = document.createEvent('HTMLEvents');
@@ -1005,21 +985,14 @@ function _classCallCheck(instance, Constructor) { if (!(instance instanceof Cons
 });
 ;
 var Component = function () {
-  /**
-   * Generic constructor for all components
-   * @constructor
-   * @param {Element} el
-   * @param {Object} options
-   */
+  
   function Component(classDef, el, options) {
     _classCallCheck(this, Component);
 
-    // Display error if el is valid HTML Element
     if (!(el instanceof Element)) {
       console.error(Error(el + ' is not an HTML Element'));
     }
 
-    // If exists, destroy and reinitialize in child
     var ins = classDef.getInstance(el);
     if (!!ins) {
       ins.destroy();
@@ -1028,14 +1001,6 @@ var Component = function () {
     this.el = el;
     this.$el = cash(el);
   }
-
-  /**
-   * Initializes components
-   * @param {class} classDef
-   * @param {Element | NodeList | jQuery} els
-   * @param {Object} options
-   */
-
 
   _createClass(Component, null, [{
     key: "init",
@@ -1058,7 +1023,7 @@ var Component = function () {
   return Component;
 }();
 
-; // Required for Meteor package, the use of window prevents export by Meteor
+; 
 (function (window) {
   if (window.Package) {
     M = {};
@@ -1066,17 +1031,14 @@ var Component = function () {
     window.M = {};
   }
 
-  // Check for jQuery
   M.jQueryLoaded = !!window.jQuery;
 })(window);
 
-// AMD
 if (typeof define === 'function' && define.amd) {
   define('M', [], function () {
     return M;
   });
 
-  // Common JS
 } else if (typeof exports !== 'undefined' && !exports.nodeType) {
   if (typeof module !== 'undefined' && !module.nodeType && module.exports) {
     exports = module.exports = M;
@@ -1094,9 +1056,6 @@ M.keys = {
   ARROW_DOWN: 40
 };
 
-/**
- * TabPress Keydown handler
- */
 M.tabPressed = false;
 M.keyDown = false;
 var docHandleKeydown = function (e) {
@@ -1124,47 +1083,31 @@ document.addEventListener('keyup', docHandleKeyup, true);
 document.addEventListener('focus', docHandleFocus, true);
 document.addEventListener('blur', docHandleBlur, true);
 
-/**
- * Initialize jQuery wrapper for plugin
- * @param {Class} plugin  javascript class
- * @param {string} pluginName  jQuery plugin name
- * @param {string} classRef  Class reference name
- */
 M.initializeJqueryWrapper = function (plugin, pluginName, classRef) {
   jQuery.fn[pluginName] = function (methodOrOptions) {
-    // Call plugin method if valid method name is passed in
     if (plugin.prototype[methodOrOptions]) {
       var params = Array.prototype.slice.call(arguments, 1);
 
-      // Getter methods
       if (methodOrOptions.slice(0, 3) === 'get') {
         var instance = this.first()[0][classRef];
         return instance[methodOrOptions].apply(instance, params);
       }
 
-      // Void methods
       return this.each(function () {
         var instance = this[classRef];
         instance[methodOrOptions].apply(instance, params);
       });
 
-      // Initialize plugin if options or no argument is passed in
     } else if (typeof methodOrOptions === 'object' || !methodOrOptions) {
       plugin.init(this, arguments[0]);
       return this;
     }
 
-    // Return error if an unrecognized  method name is passed in
     jQuery.error("Method " + methodOrOptions + " does not exist on jQuery." + pluginName);
   };
 };
 
-/**
- * Automatically initialize components
- * @param {Element} context  DOM Element to search within for components
- */
 M.AutoInit = function (context) {
-  // Use document.body if no context is given
   var root = !!context ? context : document.body;
 
   var registry = {
@@ -1194,11 +1137,6 @@ M.AutoInit = function (context) {
   }
 };
 
-/**
- * Generate approximated selector string for a jQuery object
- * @param {jQuery} obj  jQuery object to be parsed
- * @returns {string}
- */
 M.objectSelectorString = function (obj) {
   var tagStr = obj.prop('tagName') || '';
   var idStr = obj.attr('id') || '';
@@ -1206,7 +1144,6 @@ M.objectSelectorString = function (obj) {
   return (tagStr + idStr + classStr).replace(/\s/g, '');
 };
 
-// Unique Random ID
 M.guid = function () {
   function s4() {
     return Math.floor((1 + Math.random()) * 0x10000).toString(16).substring(1);
@@ -1216,11 +1153,6 @@ M.guid = function () {
   };
 }();
 
-/**
- * Escapes hash from special characters
- * @param {string} hash  String returned from this.hash
- * @returns {string}
- */
 M.escapeHash = function (hash) {
   return hash.replace(/(:|\.|\[|\]|,|=|\/)/g, '\\$1');
 };
@@ -1238,29 +1170,6 @@ M.elementOrParentIsFixed = function (element) {
   return isFixed;
 };
 
-/**
- * @typedef {Object} Edges
- * @property {Boolean} top  If the top edge was exceeded
- * @property {Boolean} right  If the right edge was exceeded
- * @property {Boolean} bottom  If the bottom edge was exceeded
- * @property {Boolean} left  If the left edge was exceeded
- */
-
-/**
- * @typedef {Object} Bounding
- * @property {Number} left  left offset coordinate
- * @property {Number} top  top offset coordinate
- * @property {Number} width
- * @property {Number} height
- */
-
-/**
- * Escapes hash from special characters
- * @param {Element} container  Container element that acts as the boundary
- * @param {Bounding} bounding  element bounding that is being checked
- * @param {Number} offset  offset from edge that counts as exceeding
- * @returns {Edges}
- */
 M.checkWithinContainer = function (container, bounding, offset) {
   var edges = {
     top: false,
@@ -1270,7 +1179,6 @@ M.checkWithinContainer = function (container, bounding, offset) {
   };
 
   var containerRect = container.getBoundingClientRect();
-  // If body element is smaller than viewport, use viewport height instead.
   var containerBottom = container === document.body ? Math.max(containerRect.bottom, window.innerHeight) : containerRect.bottom;
 
   var scrollLeft = container.scrollLeft;
@@ -1279,7 +1187,6 @@ M.checkWithinContainer = function (container, bounding, offset) {
   var scrolledX = bounding.left - scrollLeft;
   var scrolledY = bounding.top - scrollTop;
 
-  // Check for container and viewport for each edge
   if (scrolledX < containerRect.left + offset || scrolledX < offset) {
     edges.left = true;
   }
@@ -1324,25 +1231,21 @@ M.checkPossibleAlignments = function (el, container, bounding, offset) {
   var scrolledYTopEdge = bounding.top - scrollTop;
   var scrolledYBottomEdge = bounding.top + elOffsetRect.height - scrollTop;
 
-  // Check for container and viewport for left
   canAlign.spaceOnRight = !containerAllowsOverflow ? containerWidth - (scrolledX + bounding.width) : window.innerWidth - (elOffsetRect.left + bounding.width);
   if (canAlign.spaceOnRight < 0) {
     canAlign.left = false;
   }
 
-  // Check for container and viewport for Right
   canAlign.spaceOnLeft = !containerAllowsOverflow ? scrolledX - bounding.width + elOffsetRect.width : elOffsetRect.right - bounding.width;
   if (canAlign.spaceOnLeft < 0) {
     canAlign.right = false;
   }
 
-  // Check for container and viewport for Top
   canAlign.spaceOnBottom = !containerAllowsOverflow ? containerHeight - (scrolledYTopEdge + bounding.height + offset) : window.innerHeight - (elOffsetRect.top + bounding.height + offset);
   if (canAlign.spaceOnBottom < 0) {
     canAlign.top = false;
   }
 
-  // Check for container and viewport for Bottom
   canAlign.spaceOnTop = !containerAllowsOverflow ? scrolledYBottomEdge - (bounding.height - offset) : elOffsetRect.bottom - (bounding.height + offset);
   if (canAlign.spaceOnTop < 0) {
     canAlign.bottom = false;
@@ -1363,11 +1266,6 @@ M.getOverflowParent = function (element) {
   return M.getOverflowParent(element.parentElement);
 };
 
-/**
- * Gets id of component from a trigger
- * @param {Element} trigger  trigger
- * @returns {string}
- */
 M.getIdFromTrigger = function (trigger) {
   var id = trigger.getAttribute('data-target');
   if (!id) {
@@ -1381,60 +1279,18 @@ M.getIdFromTrigger = function (trigger) {
   return id;
 };
 
-/**
- * Multi browser support for document scroll top
- * @returns {Number}
- */
 M.getDocumentScrollTop = function () {
   return window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
 };
 
-/**
- * Multi browser support for document scroll left
- * @returns {Number}
- */
 M.getDocumentScrollLeft = function () {
   return window.pageXOffset || document.documentElement.scrollLeft || document.body.scrollLeft || 0;
 };
 
-/**
- * @typedef {Object} Edges
- * @property {Boolean} top  If the top edge was exceeded
- * @property {Boolean} right  If the right edge was exceeded
- * @property {Boolean} bottom  If the bottom edge was exceeded
- * @property {Boolean} left  If the left edge was exceeded
- */
-
-/**
- * @typedef {Object} Bounding
- * @property {Number} left  left offset coordinate
- * @property {Number} top  top offset coordinate
- * @property {Number} width
- * @property {Number} height
- */
-
-/**
- * Get time in ms
- * @license https://raw.github.com/jashkenas/underscore/master/LICENSE
- * @type {function}
- * @return {number}
- */
 var getTime = Date.now || function () {
   return new Date().getTime();
 };
 
-/**
- * Returns a function, that, when invoked, will only be triggered at most once
- * during a given window of time. Normally, the throttled function will run
- * as much as it can, without ever going more than once per `wait` duration;
- * but if you'd like to disable the execution on the leading edge, pass
- * `{leading: false}`. To disable execution on the trailing edge, ditto.
- * @license https://raw.github.com/jashkenas/underscore/master/LICENSE
- * @param {function} func
- * @param {number} wait
- * @param {Object=} options
- * @returns {Function}
- */
 M.throttle = function (func, wait, options) {
   var context = void 0,
       args = void 0,
@@ -1466,11 +1322,7 @@ M.throttle = function (func, wait, options) {
     return result;
   };
 };
-; /*
-  v2.2.0
-  2017 Julian Garnier
-  Released under the MIT license
-  */
+; 
 var $jscomp = { scope: {} };$jscomp.defineProperty = "function" == typeof Object.defineProperties ? Object.defineProperty : function (e, r, p) {
   if (p.get || p.set) throw new TypeError("ES3 does not support getters and setters.");e != Array.prototype && e != Object.prototype && (e[r] = p.value);
 };$jscomp.getGlobal = function (e) {
@@ -1896,20 +1748,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     outDuration: 300
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Collapsible = function (_Component) {
     _inherits(Collapsible, _Component);
 
-    /**
-     * Construct Collapsible instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Collapsible(el, options) {
       _classCallCheck(this, Collapsible);
 
@@ -1917,32 +1758,17 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this3.el.M_Collapsible = _this3;
 
-      /**
-       * Options for the collapsible
-       * @member Collapsible#options
-       * @prop {Boolean} [accordion=false] - Type of the collapsible
-       * @prop {Function} onOpenStart - Callback function called before collapsible is opened
-       * @prop {Function} onOpenEnd - Callback function called after collapsible is opened
-       * @prop {Function} onCloseStart - Callback function called before collapsible is closed
-       * @prop {Function} onCloseEnd - Callback function called after collapsible is closed
-       * @prop {Number} inDuration - Transition in duration in milliseconds.
-       * @prop {Number} outDuration - Transition duration in milliseconds.
-       */
       _this3.options = $.extend({}, Collapsible.defaults, options);
 
-      // Setup tab indices
       _this3.$headers = _this3.$el.children('li').children('.collapsible-header');
       _this3.$headers.attr('tabindex', 0);
 
       _this3._setupEventHandlers();
 
-      // Open first active
       var $activeBodies = _this3.$el.children('li.active').children('.collapsible-body');
       if (_this3.options.accordion) {
-        // Handle Accordion
         $activeBodies.first().css('display', 'block');
       } else {
-        // Handle Expandables
         $activeBodies.css('display', 'block');
       }
       return _this3;
@@ -1951,18 +1777,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Collapsible, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.M_Collapsible = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -1977,10 +1795,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -1991,11 +1805,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           header.removeEventListener('keydown', _this5._handleCollapsibleKeydownBound);
         });
       }
-
-      /**
-       * Handle Collapsible Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleCollapsibleClick",
@@ -2018,11 +1827,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Collapsible Keydown
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleCollapsibleKeydown",
       value: function _handleCollapsibleKeydown(e) {
@@ -2030,11 +1834,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._handleCollapsibleClickBound(e);
         }
       }
-
-      /**
-       * Animate in collapsible slide
-       * @param {Number} index - 0th index of slide
-       */
 
     }, {
       key: "_animateIn",
@@ -2077,7 +1876,6 @@ $jscomp.polyfill = function (e, r, p, m) {
                 height: ''
               });
 
-              // onOpenEnd callback
               if (typeof _this6.options.onOpenEnd === 'function') {
                 _this6.options.onOpenEnd.call(_this6, $collapsibleLi[0]);
               }
@@ -2085,11 +1883,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
         }
       }
-
-      /**
-       * Animate out collapsible slide
-       * @param {Number} index - 0th index of slide to open
-       */
 
     }, {
       key: "_animateOut",
@@ -2116,7 +1909,6 @@ $jscomp.polyfill = function (e, r, p, m) {
                 display: ''
               });
 
-              // onCloseEnd callback
               if (typeof _this7.options.onCloseEnd === 'function') {
                 _this7.options.onCloseEnd.call(_this7, $collapsibleLi[0]);
               }
@@ -2125,11 +1917,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Open Collapsible
-       * @param {Number} index - 0th index of slide
-       */
-
     }, {
       key: "open",
       value: function open(index) {
@@ -2137,12 +1924,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         var $collapsibleLi = this.$el.children('li').eq(index);
         if ($collapsibleLi.length && !$collapsibleLi[0].classList.contains('active')) {
-          // onOpenStart callback
           if (typeof this.options.onOpenStart === 'function') {
             this.options.onOpenStart.call(this, $collapsibleLi[0]);
           }
 
-          // Handle accordion behavior
           if (this.options.accordion) {
             var $collapsibleLis = this.$el.children('li');
             var $activeLis = this.$el.children('li.active');
@@ -2152,28 +1937,20 @@ $jscomp.polyfill = function (e, r, p, m) {
             });
           }
 
-          // Animate in
           $collapsibleLi[0].classList.add('active');
           this._animateIn(index);
         }
       }
-
-      /**
-       * Close Collapsible
-       * @param {Number} index - 0th index of slide
-       */
 
     }, {
       key: "close",
       value: function close(index) {
         var $collapsibleLi = this.$el.children('li').eq(index);
         if ($collapsibleLi.length && $collapsibleLi[0].classList.contains('active')) {
-          // onCloseStart callback
           if (typeof this.options.onCloseStart === 'function') {
             this.options.onCloseStart.call(this, $collapsibleLi[0]);
           }
 
-          // Animate out
           $collapsibleLi[0].classList.remove('active');
           this._animateOut(index);
         }
@@ -2183,10 +1960,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Collapsible.__proto__ || Object.getPrototypeOf(Collapsible), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -2230,10 +2003,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     onItemClick: null
   };
 
-  /**
-   * @class
-   */
-
   var Dropdown = function (_Component2) {
     _inherits(Dropdown, _Component2);
 
@@ -2249,47 +2018,17 @@ $jscomp.polyfill = function (e, r, p, m) {
       _this9.dropdownEl = document.getElementById(_this9.id);
       _this9.$dropdownEl = $(_this9.dropdownEl);
 
-      /**
-       * Options for the dropdown
-       * @member Dropdown#options
-       * @prop {String} [alignment='left'] - Edge which the dropdown is aligned to
-       * @prop {Boolean} [autoFocus=true] - Automatically focus dropdown el for keyboard
-       * @prop {Boolean} [constrainWidth=true] - Constrain width to width of the button
-       * @prop {Element} container - Container element to attach dropdown to (optional)
-       * @prop {Boolean} [coverTrigger=true] - Place dropdown over trigger
-       * @prop {Boolean} [closeOnClick=true] - Close on click of dropdown item
-       * @prop {Boolean} [hover=false] - Open dropdown on hover
-       * @prop {Number} [inDuration=150] - Duration of open animation in ms
-       * @prop {Number} [outDuration=250] - Duration of close animation in ms
-       * @prop {Function} onOpenStart - Function called when dropdown starts opening
-       * @prop {Function} onOpenEnd - Function called when dropdown finishes opening
-       * @prop {Function} onCloseStart - Function called when dropdown starts closing
-       * @prop {Function} onCloseEnd - Function called when dropdown finishes closing
-       */
       _this9.options = $.extend({}, Dropdown.defaults, options);
 
-      /**
-       * Describes open/close state of dropdown
-       * @type {Boolean}
-       */
       _this9.isOpen = false;
 
-      /**
-       * Describes if dropdown content is scrollable
-       * @type {Boolean}
-       */
       _this9.isScrollable = false;
 
-      /**
-       * Describes if touch moving on dropdown content
-       * @type {Boolean}
-       */
       _this9.isTouchMoving = false;
 
       _this9.focusedIndex = -1;
       _this9.filterQuery = [];
 
-      // Move dropdown-content after dropdown-trigger
       if (!!_this9.options.container) {
         $(_this9.options.container).append(_this9.dropdownEl);
       } else {
@@ -2310,10 +2049,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Dropdown, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._resetDropdownStyles();
         this._removeEventHandlers();
@@ -2321,20 +2056,13 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.M_Dropdown = undefined;
       }
 
-      /**
-       * Setup Event Handlers
-       */
-
     }, {
       key: "_setupEventHandlers",
       value: function _setupEventHandlers() {
-        // Trigger keydown handler
         this.el.addEventListener('keydown', this._handleTriggerKeydownBound);
 
-        // Item click handler
         this.dropdownEl.addEventListener('click', this._handleDropdownClickBound);
 
-        // Hover event handlers
         if (this.options.hover) {
           this._handleMouseEnterBound = this._handleMouseEnter.bind(this);
           this.el.addEventListener('mouseenter', this._handleMouseEnterBound);
@@ -2342,16 +2070,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.el.addEventListener('mouseleave', this._handleMouseLeaveBound);
           this.dropdownEl.addEventListener('mouseleave', this._handleMouseLeaveBound);
 
-          // Click event handlers
         } else {
           this._handleClickBound = this._handleClick.bind(this);
           this.el.addEventListener('click', this._handleClickBound);
         }
       }
-
-      /**
-       * Remove Event Handlers
-       */
 
     }, {
       key: "_removeEventHandlers",
@@ -2370,7 +2093,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_setupTemporaryEventHandlers",
       value: function _setupTemporaryEventHandlers() {
-        // Use capture phase event handler to prevent click
         document.body.addEventListener('click', this._handleDocumentClickBound, true);
         document.body.addEventListener('touchend', this._handleDocumentClickBound);
         document.body.addEventListener('touchmove', this._handleDocumentTouchmoveBound);
@@ -2379,7 +2101,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_removeTemporaryEventHandlers",
       value: function _removeTemporaryEventHandlers() {
-        // Use capture phase event handler to prevent click
         document.body.removeEventListener('click', this._handleDocumentClickBound, true);
         document.body.removeEventListener('touchend', this._handleDocumentClickBound);
         document.body.removeEventListener('touchmove', this._handleDocumentTouchmoveBound);
@@ -2408,7 +2129,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           leaveToActiveDropdownTrigger = true;
         }
 
-        // Close hover dropdown if mouse did not leave to either active dropdown-trigger or dropdown-content
         if (!leaveToActiveDropdownTrigger && !leaveToDropdownContent) {
           this.close();
         }
@@ -2420,7 +2140,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         var $target = $(e.target);
         if (this.options.closeOnClick && $target.closest('.dropdown-content').length && !this.isTouchMoving) {
-          // isTouchMoving to check if scrolling on mobile.
           setTimeout(function () {
             _this10.close();
           }, 0);
@@ -2434,17 +2153,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_handleTriggerKeydown",
       value: function _handleTriggerKeydown(e) {
-        // ARROW DOWN OR ENTER WHEN SELECT IS CLOSED - open Dropdown
         if ((e.which === M.keys.ARROW_DOWN || e.which === M.keys.ENTER) && !this.isOpen) {
           e.preventDefault();
           this.open();
         }
       }
-
-      /**
-       * Handle Document Touchmove
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleDocumentTouchmove",
@@ -2455,25 +2168,14 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Dropdown Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleDropdownClick",
       value: function _handleDropdownClick(e) {
-        // onItemClick callback
         if (typeof this.options.onItemClick === 'function') {
           var itemEl = $(e.target).closest('li')[0];
           this.options.onItemClick.call(this, itemEl);
         }
       }
-
-      /**
-       * Handle Dropdown Keydown
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleDropdownKeydown",
@@ -2482,7 +2184,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           e.preventDefault();
           this.close();
 
-          // Navigate down dropdown list
         } else if ((e.which === M.keys.ARROW_DOWN || e.which === M.keys.ARROW_UP) && this.isOpen) {
           e.preventDefault();
           var direction = e.which === M.keys.ARROW_DOWN ? 1 : -1;
@@ -2502,26 +2203,21 @@ $jscomp.polyfill = function (e, r, p, m) {
             this._focusFocusedItem();
           }
 
-          // ENTER selects choice on focused item
         } else if (e.which === M.keys.ENTER && this.isOpen) {
-          // Search for <a> and <button>
           var focusedElement = this.dropdownEl.children[this.focusedIndex];
           var $activatableElement = $(focusedElement).find('a, button').first();
 
-          // Click a or button tag if exists, otherwise click li tag
           if (!!$activatableElement.length) {
             $activatableElement[0].click();
           } else if (!!focusedElement) {
             focusedElement.click();
           }
 
-          // Close dropdown on ESC
         } else if (e.which === M.keys.ESC && this.isOpen) {
           e.preventDefault();
           this.close();
         }
 
-        // CASE WHEN USER TYPE LETTERS
         var letter = String.fromCharCode(e.which).toLowerCase(),
             nonLetters = [9, 13, 27, 38, 40];
         if (letter && nonLetters.indexOf(e.which) === -1) {
@@ -2540,10 +2236,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this.filterTimeout = setTimeout(this._resetFilterQueryBound, 1000);
       }
-
-      /**
-       * Setup dropdown
-       */
 
     }, {
       key: "_resetFilterQuery",
@@ -2567,10 +2259,8 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_makeDropdownFocusable",
       value: function _makeDropdownFocusable() {
-        // Needed for arrow key navigation
         this.dropdownEl.tabIndex = 0;
 
-        // Only set tabindex if it hasn't been set by user
         $(this.dropdownEl).children().each(function (el) {
           if (!el.getAttribute('tabindex')) {
             el.setAttribute('tabindex', 0);
@@ -2603,7 +2293,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           width: idealWidth
         };
 
-        // Countainer here will be closest ancestor with overflow: hidden
         var closestOverflowParent = !!this.dropdownEl.offsetParent ? this.dropdownEl.offsetParent : this.dropdownEl.parentNode;
 
         var alignments = M.checkPossibleAlignments(this.el, closestOverflowParent, dropdownBounds, this.options.coverTrigger ? 0 : triggerBRect.height);
@@ -2612,7 +2301,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         var horizontalAlignment = this.options.alignment;
         idealYPos += this.options.coverTrigger ? 0 : triggerBRect.height;
 
-        // Reset isScrollable
         this.isScrollable = false;
 
         if (!alignments.top) {
@@ -2621,7 +2309,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           } else {
             this.isScrollable = true;
 
-            // Determine which side has most space and cutoff at correct height
             if (alignments.spaceOnTop > alignments.spaceOnBottom) {
               verticalAlignment = 'bottom';
               idealHeight += alignments.spaceOnTop;
@@ -2632,13 +2319,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // If preferred horizontal alignment is possible
         if (!alignments[horizontalAlignment]) {
           var oppositeAlignment = horizontalAlignment === 'left' ? 'right' : 'left';
           if (alignments[oppositeAlignment]) {
             horizontalAlignment = oppositeAlignment;
           } else {
-            // Determine which side has most space and cutoff at correct height
             if (alignments.spaceOnLeft > alignments.spaceOnRight) {
               horizontalAlignment = 'right';
               idealWidth += alignments.spaceOnLeft;
@@ -2666,10 +2351,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         };
       }
 
-      /**
-       * Animate in dropdown
-       */
-
     }, {
       key: "_animateIn",
       value: function _animateIn() {
@@ -2691,17 +2372,12 @@ $jscomp.polyfill = function (e, r, p, m) {
               _this11.dropdownEl.focus();
             }
 
-            // onOpenEnd callback
             if (typeof _this11.options.onOpenEnd === 'function') {
               _this11.options.onOpenEnd.call(_this11, _this11.el);
             }
           }
         });
       }
-
-      /**
-       * Animate out dropdown
-       */
 
     }, {
       key: "_animateOut",
@@ -2722,7 +2398,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           complete: function (anim) {
             _this12._resetDropdownStyles();
 
-            // onCloseEnd callback
             if (typeof _this12.options.onCloseEnd === 'function') {
               _this12.options.onCloseEnd.call(_this12, _this12.el);
             }
@@ -2730,14 +2405,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Place dropdown
-       */
-
     }, {
       key: "_placeDropdown",
       value: function _placeDropdown() {
-        // Set width before calculating positionInfo
         var idealWidth = this.options.constrainWidth ? this.el.getBoundingClientRect().width : this.dropdownEl.getBoundingClientRect().width;
         this.dropdownEl.style.width = idealWidth + 'px';
 
@@ -2749,10 +2419,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.dropdownEl.style.transformOrigin = (positionInfo.horizontalAlignment === 'left' ? '0' : '100%') + " " + (positionInfo.verticalAlignment === 'top' ? '0' : '100%');
       }
 
-      /**
-       * Open Dropdown
-       */
-
     }, {
       key: "open",
       value: function open() {
@@ -2761,12 +2427,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
         this.isOpen = true;
 
-        // onOpenStart callback
         if (typeof this.options.onOpenStart === 'function') {
           this.options.onOpenStart.call(this, this.el);
         }
 
-        // Reset styles
         this._resetDropdownStyles();
         this.dropdownEl.style.display = 'block';
 
@@ -2774,10 +2438,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._animateIn();
         this._setupTemporaryEventHandlers();
       }
-
-      /**
-       * Close Dropdown
-       */
 
     }, {
       key: "close",
@@ -2788,7 +2448,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.isOpen = false;
         this.focusedIndex = -1;
 
-        // onCloseStart callback
         if (typeof this.options.onCloseStart === 'function') {
           this.options.onCloseStart.call(this, this.el);
         }
@@ -2800,10 +2459,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.el.focus();
         }
       }
-
-      /**
-       * Recalculate dimensions
-       */
 
     }, {
       key: "recalculateDimensions",
@@ -2825,10 +2480,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Dropdown.__proto__ || Object.getPrototypeOf(Dropdown), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -2844,12 +2495,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
     return Dropdown;
   }(Component);
-
-  /**
-   * @static
-   * @memberof Dropdown
-   */
-
 
   Dropdown._dropdowns = [];
 
@@ -2876,20 +2521,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     endingTop: '10%'
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Modal = function (_Component3) {
     _inherits(Modal, _Component3);
 
-    /**
-     * Construct Modal instance and set up overlay
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Modal(el, options) {
       _classCallCheck(this, Modal);
 
@@ -2897,26 +2531,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this13.el.M_Modal = _this13;
 
-      /**
-       * Options for the modal
-       * @member Modal#options
-       * @prop {Number} [opacity=0.5] - Opacity of the modal overlay
-       * @prop {Number} [inDuration=250] - Length in ms of enter transition
-       * @prop {Number} [outDuration=250] - Length in ms of exit transition
-       * @prop {Function} onOpenStart - Callback function called before modal is opened
-       * @prop {Function} onOpenEnd - Callback function called after modal is opened
-       * @prop {Function} onCloseStart - Callback function called before modal is closed
-       * @prop {Function} onCloseEnd - Callback function called after modal is closed
-       * @prop {Boolean} [dismissible=true] - Allow modal to be dismissed by keyboard or overlay click
-       * @prop {String} [startingTop='4%'] - startingTop
-       * @prop {String} [endingTop='10%'] - endingTop
-       */
       _this13.options = $.extend({}, Modal.defaults, options);
 
-      /**
-       * Describes open/close state of modal
-       * @type {Boolean}
-       */
       _this13.isOpen = false;
 
       _this13.id = _this13.$el.attr('id');
@@ -2933,10 +2549,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Modal, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         Modal._count--;
         this._removeEventHandlers();
@@ -2944,10 +2556,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$overlay.remove();
         this.el.M_Modal = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -2962,10 +2570,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('click', this._handleModalCloseClickBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -2975,11 +2579,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$overlay[0].removeEventListener('click', this._handleOverlayClickBound);
         this.el.removeEventListener('click', this._handleModalCloseClickBound);
       }
-
-      /**
-       * Handle Trigger Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleTriggerClick",
@@ -2995,10 +2594,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Overlay Click
-       */
-
     }, {
       key: "_handleOverlayClick",
       value: function _handleOverlayClick() {
@@ -3006,11 +2601,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.close();
         }
       }
-
-      /**
-       * Handle Modal Close Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleModalCloseClick",
@@ -3021,44 +2611,27 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Keydown
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleKeydown",
       value: function _handleKeydown(e) {
-        // ESC key
         if (e.keyCode === 27 && this.options.dismissible) {
           this.close();
         }
       }
 
-      /**
-       * Handle Focus
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleFocus",
       value: function _handleFocus(e) {
-        // Only trap focus if this modal is the last model opened (prevents loops in nested modals).
         if (!this.el.contains(e.target) && this._nthModalOpened === Modal._modalsOpen) {
           this.el.focus();
         }
       }
-
-      /**
-       * Animate in modal
-       */
 
     }, {
       key: "_animateIn",
       value: function _animateIn() {
         var _this14 = this;
 
-        // Set initial styles
         $.extend(this.el.style, {
           display: 'block',
           opacity: 0
@@ -3068,7 +2641,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           opacity: 0
         });
 
-        // Animate overlay
         anim({
           targets: this.$overlay[0],
           opacity: this.options.opacity,
@@ -3076,12 +2648,10 @@ $jscomp.polyfill = function (e, r, p, m) {
           easing: 'easeOutQuad'
         });
 
-        // Define modal animation options
         var enterAnimOptions = {
           targets: this.el,
           duration: this.options.inDuration,
           easing: 'easeOutCubic',
-          // Handle modal onOpenEnd callback
           complete: function () {
             if (typeof _this14.options.onOpenEnd === 'function') {
               _this14.options.onOpenEnd.call(_this14, _this14.el, _this14._openingTrigger);
@@ -3089,7 +2659,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         };
 
-        // Bottom sheet animation
         if (this.el.classList.contains('bottom-sheet')) {
           $.extend(enterAnimOptions, {
             bottom: 0,
@@ -3097,7 +2666,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
           anim(enterAnimOptions);
 
-          // Normal modal animation
         } else {
           $.extend(enterAnimOptions, {
             top: [this.options.startingTop, this.options.endingTop],
@@ -3109,16 +2677,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Animate out modal
-       */
-
     }, {
       key: "_animateOut",
       value: function _animateOut() {
         var _this15 = this;
 
-        // Animate overlay
         anim({
           targets: this.$overlay[0],
           opacity: 0,
@@ -3126,24 +2689,20 @@ $jscomp.polyfill = function (e, r, p, m) {
           easing: 'easeOutQuart'
         });
 
-        // Define modal animation options
         var exitAnimOptions = {
           targets: this.el,
           duration: this.options.outDuration,
           easing: 'easeOutCubic',
-          // Handle modal ready callback
           complete: function () {
             _this15.el.style.display = 'none';
             _this15.$overlay.remove();
 
-            // Call onCloseEnd callback
             if (typeof _this15.options.onCloseEnd === 'function') {
               _this15.options.onCloseEnd.call(_this15, _this15.el);
             }
           }
         };
 
-        // Bottom sheet animation
         if (this.el.classList.contains('bottom-sheet')) {
           $.extend(exitAnimOptions, {
             bottom: '-100%',
@@ -3151,7 +2710,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
           anim(exitAnimOptions);
 
-          // Normal modal animation
         } else {
           $.extend(exitAnimOptions, {
             top: [this.options.endingTop, this.options.startingTop],
@@ -3162,11 +2720,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           anim(exitAnimOptions);
         }
       }
-
-      /**
-       * Open Modal
-       * @param {cash} [$trigger]
-       */
 
     }, {
       key: "open",
@@ -3179,14 +2732,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         Modal._modalsOpen++;
         this._nthModalOpened = Modal._modalsOpen;
 
-        // Set Z-Index based on number of currently open modals
         this.$overlay[0].style.zIndex = 1000 + Modal._modalsOpen * 2;
         this.el.style.zIndex = 1000 + Modal._modalsOpen * 2 + 1;
 
-        // Set opening trigger, undefined indicates modal was opened by javascript
         this._openingTrigger = !!$trigger ? $trigger[0] : undefined;
 
-        // onOpenStart callback
         if (typeof this.options.onOpenStart === 'function') {
           this.options.onOpenStart.call(this, this.el, this._openingTrigger);
         }
@@ -3209,15 +2759,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim.remove(this.$overlay[0]);
         this._animateIn();
 
-        // Focus modal
         this.el.focus();
 
         return this;
       }
-
-      /**
-       * Close Modal
-       */
 
     }, {
       key: "close",
@@ -3230,14 +2775,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         Modal._modalsOpen--;
         this._nthModalOpened = 0;
 
-        // Call onCloseStart callback
         if (typeof this.options.onCloseStart === 'function') {
           this.options.onCloseStart.call(this, this.el);
         }
 
         this.el.classList.remove('open');
 
-        // Enable body scrolling only if there are no more modals open.
         if (Modal._modalsOpen === 0) {
           document.body.style.overflow = '';
         }
@@ -3258,10 +2801,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Modal.__proto__ || Object.getPrototypeOf(Modal), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -3278,18 +2817,8 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Modal;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Modal
-   */
-
-
   Modal._modalsOpen = 0;
 
-  /**
-   * @static
-   * @memberof Modal
-   */
   Modal._count = 0;
 
   M.Modal = Modal;
@@ -3310,20 +2839,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     onCloseEnd: null
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Materialbox = function (_Component4) {
     _inherits(Materialbox, _Component4);
 
-    /**
-     * Construct Materialbox instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Materialbox(el, options) {
       _classCallCheck(this, Materialbox);
 
@@ -3331,16 +2849,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this16.el.M_Materialbox = _this16;
 
-      /**
-       * Options for the modal
-       * @member Materialbox#options
-       * @prop {Number} [inDuration=275] - Length in ms of enter transition
-       * @prop {Number} [outDuration=200] - Length in ms of exit transition
-       * @prop {Function} onOpenStart - Callback function called before materialbox is opened
-       * @prop {Function} onOpenEnd - Callback function called after materialbox is opened
-       * @prop {Function} onCloseStart - Callback function called before materialbox is closed
-       * @prop {Function} onCloseEnd - Callback function called after materialbox is closed
-       */
       _this16.options = $.extend({}, Materialbox.defaults, options);
 
       _this16.overlayActive = false;
@@ -3351,7 +2859,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       _this16.originInlineStyles = _this16.$el.attr('style');
       _this16.caption = _this16.el.getAttribute('data-caption') || '';
 
-      // Wrap
       _this16.$el.before(_this16.placeholder);
       _this16.placeholder.append(_this16.$el);
 
@@ -3362,23 +2869,14 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Materialbox, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.M_Materialbox = undefined;
 
-        // Unwrap image
         $(this.placeholder).after(this.el).remove();
 
         this.$el.removeAttr('style');
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -3387,35 +2885,21 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('click', this._handleMaterialboxClickBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
         this.el.removeEventListener('click', this._handleMaterialboxClickBound);
       }
 
-      /**
-       * Handle Materialbox Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleMaterialboxClick",
       value: function _handleMaterialboxClick(e) {
-        // If already modal, return to original
         if (this.doneAnimating === false || this.overlayActive && this.doneAnimating) {
           this.close();
         } else {
           this.open();
         }
       }
-
-      /**
-       * Handle Window Scroll
-       */
 
     }, {
       key: "_handleWindowScroll",
@@ -3425,10 +2909,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Window Resize
-       */
-
     }, {
       key: "_handleWindowResize",
       value: function _handleWindowResize() {
@@ -3437,23 +2917,13 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Window Resize
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleWindowEscape",
       value: function _handleWindowEscape(e) {
-        // ESC key
         if (e.keyCode === 27 && this.doneAnimating && this.overlayActive) {
           this.close();
         }
       }
-
-      /**
-       * Find ancestors with overflow: hidden; and make visible
-       */
 
     }, {
       key: "_makeAncestorsOverflowVisible",
@@ -3474,10 +2944,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Animate image in
-       */
-
     }, {
       key: "_animateImageIn",
       value: function _animateImageIn() {
@@ -3494,14 +2960,12 @@ $jscomp.polyfill = function (e, r, p, m) {
           complete: function () {
             _this17.doneAnimating = true;
 
-            // onOpenEnd callback
             if (typeof _this17.options.onOpenEnd === 'function') {
               _this17.options.onOpenEnd.call(_this17, _this17.el);
             }
           }
         };
 
-        // Override max-width or max-height if needed
         this.maxWidth = this.$el.css('max-width');
         this.maxHeight = this.$el.css('max-height');
         if (this.maxWidth !== 'none') {
@@ -3513,10 +2977,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         anim(animOptions);
       }
-
-      /**
-       * Animate image out
-       */
 
     }, {
       key: "_animateImageOut",
@@ -3540,7 +3000,6 @@ $jscomp.polyfill = function (e, r, p, m) {
               left: ''
             });
 
-            // Revert to width or height attribute
             if (_this18.attrWidth) {
               _this18.$el.attr('width', _this18.attrWidth);
             }
@@ -3551,16 +3010,13 @@ $jscomp.polyfill = function (e, r, p, m) {
             _this18.$el.removeAttr('style');
             _this18.originInlineStyles && _this18.$el.attr('style', _this18.originInlineStyles);
 
-            // Remove class
             _this18.$el.removeClass('active');
             _this18.doneAnimating = true;
 
-            // Remove overflow overrides on ancestors
             if (_this18.ancestorsChanged.length) {
               _this18.ancestorsChanged.css('overflow', '');
             }
 
-            // onCloseEnd callback
             if (typeof _this18.options.onCloseEnd === 'function') {
               _this18.options.onCloseEnd.call(_this18, _this18.el);
             }
@@ -3570,10 +3026,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim(animOptions);
       }
 
-      /**
-       * Update open and close vars
-       */
-
     }, {
       key: "_updateVars",
       value: function _updateVars() {
@@ -3581,10 +3033,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.windowHeight = window.innerHeight;
         this.caption = this.el.getAttribute('data-caption') || '';
       }
-
-      /**
-       * Open Materialbox
-       */
 
     }, {
       key: "open",
@@ -3595,17 +3043,14 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.originalWidth = this.el.getBoundingClientRect().width;
         this.originalHeight = this.el.getBoundingClientRect().height;
 
-        // Set states
         this.doneAnimating = false;
         this.$el.addClass('active');
         this.overlayActive = true;
 
-        // onOpenStart callback
         if (typeof this.options.onOpenStart === 'function') {
           this.options.onOpenStart.call(this, this.el);
         }
 
-        // Set positioning for placeholder
         this.placeholder.css({
           width: this.placeholder[0].getBoundingClientRect().width + 'px',
           height: this.placeholder[0].getBoundingClientRect().height + 'px',
@@ -3616,14 +3061,12 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this._makeAncestorsOverflowVisible();
 
-        // Set css on origin
         this.$el.css({
           position: 'absolute',
           'z-index': 1000,
           'will-change': 'left, top, width, height'
         });
 
-        // Change from width or height attribute to css
         this.attrWidth = this.$el.attr('width');
         this.attrHeight = this.$el.attr('height');
         if (this.attrWidth) {
@@ -3635,7 +3078,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.$el.removeAttr('height');
         }
 
-        // Add overlay
         this.$overlay = $('<div id="materialbox-overlay"></div>').css({
           opacity: 0
         }).one('click', function () {
@@ -3644,10 +3086,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         });
 
-        // Put before in origin image to preserve z-index layering.
         this.$el.before(this.$overlay);
 
-        // Set dimensions if needed
         var overlayOffset = this.$overlay[0].getBoundingClientRect();
         this.$overlay.css({
           width: this.windowWidth + 'px',
@@ -3659,7 +3099,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim.remove(this.el);
         anim.remove(this.$overlay[0]);
 
-        // Animate Overlay
         anim({
           targets: this.$overlay[0],
           opacity: 1,
@@ -3667,7 +3106,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           easing: 'easeOutQuad'
         });
 
-        // Add and animate caption if it exists
         if (this.caption !== '') {
           if (this.$photocaption) {
             anim.remove(this.$photoCaption[0]);
@@ -3685,7 +3123,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
         }
 
-        // Resize Image
         var ratio = 0;
         var widthPercent = this.originalWidth / this.windowWidth;
         var heightPercent = this.originalHeight / this.windowHeight;
@@ -3704,7 +3141,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this._animateImageIn();
 
-        // Handle Exit triggers
         this._handleWindowScrollBound = this._handleWindowScroll.bind(this);
         this._handleWindowResizeBound = this._handleWindowResize.bind(this);
         this._handleWindowEscapeBound = this._handleWindowEscape.bind(this);
@@ -3714,10 +3150,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         window.addEventListener('keyup', this._handleWindowEscapeBound);
       }
 
-      /**
-       * Close Materialbox
-       */
-
     }, {
       key: "close",
       value: function close() {
@@ -3726,7 +3158,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._updateVars();
         this.doneAnimating = false;
 
-        // onCloseStart callback
         if (typeof this.options.onCloseStart === 'function') {
           this.options.onCloseStart.call(this, this.el);
         }
@@ -3738,7 +3169,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           anim.remove(this.$photoCaption[0]);
         }
 
-        // disable exit handlers
         window.removeEventListener('scroll', this._handleWindowScrollBound);
         window.removeEventListener('resize', this._handleWindowResizeBound);
         window.removeEventListener('keyup', this._handleWindowEscapeBound);
@@ -3756,7 +3186,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this._animateImageOut();
 
-        // Remove Caption + reset css settings on image
         if (this.caption !== '') {
           anim({
             targets: this.$photoCaption[0],
@@ -3774,10 +3203,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Materialbox.__proto__ || Object.getPrototypeOf(Materialbox), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -3805,7 +3230,7 @@ $jscomp.polyfill = function (e, r, p, m) {
   'use strict';
 
   var _defaults = {
-    responsiveThreshold: 0 // breakpoint for swipeable
+    responsiveThreshold: 0 
   };
 
   var Parallax = function (_Component5) {
@@ -3818,11 +3243,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this21.el.M_Parallax = _this21;
 
-      /**
-       * Options for the Parallax
-       * @member Parallax#options
-       * @prop {Number} responsiveThreshold
-       */
       _this21.options = $.extend({}, Parallax.defaults, options);
       _this21._enabled = window.innerWidth > _this21.options.responsiveThreshold;
 
@@ -3843,10 +3263,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Parallax, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         Parallax._parallaxes.splice(Parallax._parallaxes.indexOf(this), 1);
         this.$img[0].style.transform = '';
@@ -3914,10 +3330,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Parallax.__proto__ || Object.getPrototypeOf(Parallax), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -3950,12 +3362,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Parallax;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Parallax
-   */
-
-
   Parallax._parallaxes = [];
 
   M.Parallax = Parallax;
@@ -3971,23 +3377,12 @@ $jscomp.polyfill = function (e, r, p, m) {
     duration: 300,
     onShow: null,
     swipeable: false,
-    responsiveThreshold: Infinity // breakpoint for swipeable
+    responsiveThreshold: Infinity 
   };
-
-  /**
-   * @class
-   *
-   */
 
   var Tabs = function (_Component6) {
     _inherits(Tabs, _Component6);
 
-    /**
-     * Construct Tabs instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Tabs(el, options) {
       _classCallCheck(this, Tabs);
 
@@ -3995,29 +3390,18 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this22.el.M_Tabs = _this22;
 
-      /**
-       * Options for the Tabs
-       * @member Tabs#options
-       * @prop {Number} duration
-       * @prop {Function} onShow
-       * @prop {Boolean} swipeable
-       * @prop {Number} responsiveThreshold
-       */
       _this22.options = $.extend({}, Tabs.defaults, options);
 
-      // Setup
       _this22.$tabLinks = _this22.$el.children('li.tab').children('a');
       _this22.index = 0;
       _this22._setupActiveTabLink();
 
-      // Setup tabs content
       if (_this22.options.swipeable) {
         _this22._setupSwipeableTabs();
       } else {
         _this22._setupNormalTabs();
       }
 
-      // Setup tabs indicator after content to ensure accurate widths
       _this22._setTabsAndTabWidth();
       _this22._createIndicator();
 
@@ -4028,10 +3412,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Tabs, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this._indicator.parentNode.removeChild(this._indicator);
@@ -4045,10 +3425,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$el[0].M_Tabs = undefined;
       }
 
-      /**
-       * Setup Event Handlers
-       */
-
     }, {
       key: "_setupEventHandlers",
       value: function _setupEventHandlers() {
@@ -4059,20 +3435,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('click', this._handleTabClickBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
         window.removeEventListener('resize', this._handleWindowResizeBound);
         this.el.removeEventListener('click', this._handleTabClickBound);
       }
-
-      /**
-       * Handle window Resize
-       */
 
     }, {
       key: "_handleWindowResize",
@@ -4085,11 +3453,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle tab click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleTabClick",
       value: function _handleTabClick(e) {
@@ -4098,7 +3461,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         var tab = $(e.target).closest('li.tab');
         var tabLink = $(e.target).closest('a');
 
-        // Handle click on tab link only
         if (!tabLink.length || !tabLink.parent().hasClass('tab')) {
           return;
         }
@@ -4108,26 +3470,21 @@ $jscomp.polyfill = function (e, r, p, m) {
           return;
         }
 
-        // Act as regular link if target attribute is specified.
         if (!!tabLink.attr('target')) {
           return;
         }
 
-        // Make the old tab inactive.
         this.$activeTabLink.removeClass('active');
         var $oldContent = this.$content;
 
-        // Update the variables with the new link and content
         this.$activeTabLink = tabLink;
         this.$content = $(M.escapeHash(tabLink[0].hash));
         this.$tabLinks = this.$el.children('li.tab').children('a');
 
-        // Make the tab active.
         this.$activeTabLink.addClass('active');
         var prevIndex = this.index;
         this.index = Math.max(this.$tabLinks.index(tabLink), 0);
 
-        // Swap content
         if (this.options.swipeable) {
           if (this._tabsCarousel) {
             this._tabsCarousel.set(this.index, function () {
@@ -4151,19 +3508,12 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // Update widths after content is swapped (scrollbar bugfix)
         this._setTabsAndTabWidth();
 
-        // Update indicator
         this._animateIndicator(prevIndex);
 
-        // Prevent the anchor's default click action
         e.preventDefault();
       }
-
-      /**
-       * Generate elements for tab indicator.
-       */
 
     }, {
       key: "_createIndicator",
@@ -4182,17 +3532,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }, 0);
       }
 
-      /**
-       * Setup first active tab link.
-       */
-
     }, {
       key: "_setupActiveTabLink",
       value: function _setupActiveTabLink() {
-        // If the location.hash matches one of the links, use that as the active tab.
         this.$activeTabLink = $(this.$tabLinks.filter('[href="' + location.hash + '"]'));
 
-        // If no match is found, use the first link or any with class 'active' as the initial active tab.
         if (this.$activeTabLink.length === 0) {
           this.$activeTabLink = this.$el.children('li.tab').children('a.active').first();
         }
@@ -4211,16 +3555,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Setup swipeable tabs
-       */
-
     }, {
       key: "_setupSwipeableTabs",
       value: function _setupSwipeableTabs() {
         var _this25 = this;
 
-        // Change swipeable according to responsive threshold
         if (window.innerWidth > this.options.responsiveThreshold) {
           this.options.swipeable = false;
         }
@@ -4237,7 +3576,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         $tabsWrapper.append($tabsContent);
         $tabsContent[0].style.display = '';
 
-        // Keep active tab index to set initial carousel slide
         var activeTabIndex = this.$activeTabLink.closest('.tab').index();
 
         this._tabsCarousel = M.Carousel.init($tabsWrapper[0], {
@@ -4256,13 +3594,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         });
 
-        // Set initial carousel slide to active tab
         this._tabsCarousel.set(activeTabIndex);
       }
-
-      /**
-       * Teardown normal tabs.
-       */
 
     }, {
       key: "_teardownSwipeableTabs",
@@ -4270,19 +3603,13 @@ $jscomp.polyfill = function (e, r, p, m) {
         var $tabsWrapper = this._tabsCarousel.$el;
         this._tabsCarousel.destroy();
 
-        // Unwrap
         $tabsWrapper.after($tabsWrapper.children());
         $tabsWrapper.remove();
       }
 
-      /**
-       * Setup normal tabs.
-       */
-
     }, {
       key: "_setupNormalTabs",
       value: function _setupNormalTabs() {
-        // Hide Tabs Content
         this.$tabLinks.not(this.$activeTabLink).each(function (link) {
           if (!!link.hash) {
             var $currContent = $(M.escapeHash(link.hash));
@@ -4293,14 +3620,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Teardown normal tabs.
-       */
-
     }, {
       key: "_teardownNormalTabs",
       value: function _teardownNormalTabs() {
-        // show Tabs Content
         this.$tabLinks.each(function (link) {
           if (!!link.hash) {
             var $currContent = $(M.escapeHash(link.hash));
@@ -4311,10 +3633,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * set tabs and tab width
-       */
-
     }, {
       key: "_setTabsAndTabWidth",
       value: function _setTabsAndTabWidth() {
@@ -4322,21 +3640,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.tabWidth = Math.max(this.tabsWidth, this.el.scrollWidth) / this.$tabLinks.length;
       }
 
-      /**
-       * Finds right attribute for indicator based on active tab.
-       * @param {cash} el
-       */
-
     }, {
       key: "_calcRightPos",
       value: function _calcRightPos(el) {
         return Math.ceil(this.tabsWidth - el.position().left - el[0].getBoundingClientRect().width);
       }
-
-      /**
-       * Finds left attribute for indicator based on active tab.
-       * @param {cash} el
-       */
 
     }, {
       key: "_calcLeftPos",
@@ -4350,11 +3658,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._animateIndicator(this.index);
       }
 
-      /**
-       * Animates Indicator to active tab.
-       * @param {Number} prevIndex
-       */
-
     }, {
       key: "_animateIndicator",
       value: function _animateIndicator(prevIndex) {
@@ -4367,7 +3670,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           rightDelay = 90;
         }
 
-        // Animate
         var animOptions = {
           targets: this._indicator,
           left: {
@@ -4385,11 +3687,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim(animOptions);
       }
 
-      /**
-       * Select tab.
-       * @param {String} tabId
-       */
-
     }, {
       key: "select",
       value: function select(tabId) {
@@ -4403,10 +3700,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Tabs.__proto__ || Object.getPrototypeOf(Tabs), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -4444,20 +3737,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     transitionMovement: 10
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Tooltip = function (_Component7) {
     _inherits(Tooltip, _Component7);
 
-    /**
-     * Construct Tooltip instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Tooltip(el, options) {
       _classCallCheck(this, Tooltip);
 
@@ -4477,10 +3759,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Tooltip, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         $(this.tooltipEl).remove();
         this._removeEventHandlers();
@@ -4530,9 +3808,8 @@ $jscomp.polyfill = function (e, r, p, m) {
         if (this.isOpen) {
           return;
         }
-        isManual = isManual === undefined ? true : undefined; // Default value true
+        isManual = isManual === undefined ? true : undefined; 
         this.isOpen = true;
-        // Update tooltip content with HTML attribute options
         this.options = $.extend({}, this.options, this._getAttributeOptions());
         this._updateTooltipContent();
         this._setEnterDelayTimeout(isManual);
@@ -4550,10 +3827,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._setExitDelayTimeout();
       }
 
-      /**
-       * Create timeout which delays when the tooltip closes
-       */
-
     }, {
       key: "_setExitDelayTimeout",
       value: function _setExitDelayTimeout() {
@@ -4569,10 +3842,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           _this27._animateOut();
         }, this.options.exitDelay);
       }
-
-      /**
-       * Create timeout which delays when the toast closes
-       */
 
     }, {
       key: "_setEnterDelayTimeout",
@@ -4699,14 +3968,14 @@ $jscomp.polyfill = function (e, r, p, m) {
       key: "_handleMouseEnter",
       value: function _handleMouseEnter() {
         this.isHovered = true;
-        this.isFocused = false; // Allows close of tooltip when opened by focus.
+        this.isFocused = false; 
         this.open(false);
       }
     }, {
       key: "_handleMouseLeave",
       value: function _handleMouseLeave() {
         this.isHovered = false;
-        this.isFocused = false; // Allows close of tooltip when opened by focus.
+        this.isFocused = false; 
         this.close();
       }
     }, {
@@ -4745,10 +4014,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Tooltip.__proto__ || Object.getPrototypeOf(Tooltip), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -4771,14 +4036,7 @@ $jscomp.polyfill = function (e, r, p, m) {
     M.initializeJqueryWrapper(Tooltip, 'tooltip', 'M_Tooltip');
   }
 })(cash, M.anime);
-; /*!
-  * Waves v0.6.4
-  * http://fian.my.id/Waves
-  *
-  * Copyright 2014 Alfiana E. Sibuea and other contributors
-  * Released under the MIT license
-  * https://github.com/fians/Waves/blob/master/LICENSE
-  */
+; 
 
 ;(function (window) {
   'use strict';
@@ -4786,7 +4044,6 @@ $jscomp.polyfill = function (e, r, p, m) {
   var Waves = Waves || {};
   var $$ = document.querySelectorAll.bind(document);
 
-  // Find exact position of element
   function isWindow(obj) {
     return obj !== null && obj === obj.window;
   }
@@ -4827,42 +4084,35 @@ $jscomp.polyfill = function (e, r, p, m) {
 
   var Effect = {
 
-    // Effect delay
     duration: 750,
 
     show: function (e, element) {
 
-      // Disable right click
       if (e.button === 2) {
         return false;
       }
 
       var el = element || this;
 
-      // Create ripple
       var ripple = document.createElement('div');
       ripple.className = 'waves-ripple';
       el.appendChild(ripple);
 
-      // Get click coordinate and element witdh
       var pos = offset(el);
       var relativeY = e.pageY - pos.top;
       var relativeX = e.pageX - pos.left;
       var scale = 'scale(' + el.clientWidth / 100 * 10 + ')';
 
-      // Support for touch devices
       if ('touches' in e) {
         relativeY = e.touches[0].pageY - pos.top;
         relativeX = e.touches[0].pageX - pos.left;
       }
 
-      // Attach data to element
       ripple.setAttribute('data-hold', Date.now());
       ripple.setAttribute('data-scale', scale);
       ripple.setAttribute('data-x', relativeX);
       ripple.setAttribute('data-y', relativeY);
 
-      // Set ripple position
       var rippleStyle = {
         'top': relativeY + 'px',
         'left': relativeX + 'px'
@@ -4872,7 +4122,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       ripple.setAttribute('style', convertStyle(rippleStyle));
       ripple.className = ripple.className.replace('waves-notransition', '');
 
-      // Scale the ripple
       rippleStyle['-webkit-transform'] = scale;
       rippleStyle['-moz-transform'] = scale;
       rippleStyle['-ms-transform'] = scale;
@@ -4899,7 +4148,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       var el = this;
       var width = el.clientWidth * 1.4;
 
-      // Get first ripple
       var ripple = null;
       var ripples = el.getElementsByClassName('waves-ripple');
       if (ripples.length > 0) {
@@ -4912,7 +4160,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       var relativeY = ripple.getAttribute('data-y');
       var scale = ripple.getAttribute('data-scale');
 
-      // Get delay beetween mousedown and mouse leave
       var diff = Date.now() - Number(ripple.getAttribute('data-hold'));
       var delay = 350 - diff;
 
@@ -4920,14 +4167,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         delay = 0;
       }
 
-      // Fade out ripple after delay
       setTimeout(function () {
         var style = {
           'top': relativeY + 'px',
           'left': relativeX + 'px',
           'opacity': '0',
 
-          // Duration
           '-webkit-transition-duration': Effect.duration + 'ms',
           '-moz-transition-duration': Effect.duration + 'ms',
           '-o-transition-duration': Effect.duration + 'ms',
@@ -4951,7 +4196,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       }, delay);
     },
 
-    // Little hack to make <input> can perform waves effect
     wrapInput: function (elements) {
       for (var a = 0; a < elements.length; a++) {
         var el = elements[a];
@@ -4959,12 +4203,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         if (el.tagName.toLowerCase() === 'input') {
           var parent = el.parentNode;
 
-          // If input already have parent just pass through
           if (parent.tagName.toLowerCase() === 'i' && parent.className.indexOf('waves-effect') !== -1) {
             continue;
           }
 
-          // Put element class and style to the specified parent
           var wrapper = document.createElement('i');
           wrapper.className = el.className + ' waves-input-wrapper';
 
@@ -4979,7 +4221,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           el.className = 'waves-button-input';
           el.removeAttribute('style');
 
-          // Put element as child
           parent.replaceChild(wrapper, el);
           wrapper.appendChild(el);
         }
@@ -4987,24 +4228,18 @@ $jscomp.polyfill = function (e, r, p, m) {
     }
   };
 
-  /**
-   * Disable mousedown event for 500ms during and after touch
-   */
   var TouchHandler = {
-    /* uses an integer rather than bool so there's no issues with
-     * needing to clear timeouts if another touch event occurred
-     * within the 500ms. Cannot mouseup between touchstart and
-     * touchend, nor in the 500ms after touchend. */
+    
     touches: 0,
     allowEvent: function (e) {
       var allow = true;
 
       if (e.type === 'touchstart') {
-        TouchHandler.touches += 1; //push
+        TouchHandler.touches += 1; 
       } else if (e.type === 'touchend' || e.type === 'touchcancel') {
         setTimeout(function () {
           if (TouchHandler.touches > 0) {
-            TouchHandler.touches -= 1; //pop after 500ms
+            TouchHandler.touches -= 1; 
           }
         }, 500);
       } else if (e.type === 'mousedown' && TouchHandler.touches > 0) {
@@ -5018,10 +4253,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }
   };
 
-  /**
-   * Delegated click handler for .waves-effect element.
-   * returns null when .waves-effect element not in "click tree"
-   */
   function getWavesEffectElement(e) {
     if (TouchHandler.allowEvent(e) === false) {
       return null;
@@ -5040,9 +4271,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return element;
   }
 
-  /**
-   * Bubble the click and show effect if .waves-effect elem was found
-   */
   function showEffect(e) {
     var element = getWavesEffectElement(e);
 
@@ -5067,7 +4295,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       Effect.duration = options.duration;
     }
 
-    //Wrap input inside <i> tag
     Effect.wrapInput($$('.waves-effect'));
 
     if ('ontouchstart' in window) {
@@ -5077,15 +4304,7 @@ $jscomp.polyfill = function (e, r, p, m) {
     document.body.addEventListener('mousedown', showEffect, false);
   };
 
-  /**
-   * Attach Waves to an input element (or any element which doesn't
-   * bubble mouseup/mousedown events).
-   *   Intended to be used with dynamically loaded forms/inputs, or
-   * where the user doesn't want a delegated click handler.
-   */
   Waves.attach = function (element) {
-    //FUTURE: automatically add waves classes and allow users
-    // to specify them with an options param? Eg. light/classic/button
     if (element.tagName.toLowerCase() === 'input') {
       Effect.wrapInput([element]);
       element = element.parentNode;
@@ -5121,29 +4340,17 @@ $jscomp.polyfill = function (e, r, p, m) {
     function Toast(options) {
       _classCallCheck(this, Toast);
 
-      /**
-       * Options for the toast
-       * @member Toast#options
-       */
       this.options = $.extend({}, Toast.defaults, options);
       this.message = this.options.html;
 
-      /**
-       * Describes current pan state toast
-       * @type {Boolean}
-       */
       this.panning = false;
 
-      /**
-       * Time remaining until toast is removed
-       */
       this.timeRemaining = this.options.displayLength;
 
       if (Toast._toasts.length === 0) {
         Toast._createContainer();
       }
 
-      // Create new toast
       Toast._toasts.push(this);
       var toastElement = this._createToast();
       toastElement.M_Toast = this;
@@ -5156,45 +4363,31 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Toast, [{
       key: "_createToast",
 
-
-      /**
-       * Create toast and append it to toast container
-       */
       value: function _createToast() {
         var toast = document.createElement('div');
         toast.classList.add('toast');
 
-        // Add custom classes onto toast
         if (!!this.options.classes.length) {
           $(toast).addClass(this.options.classes);
         }
 
-        // Set content
         if (typeof HTMLElement === 'object' ? this.message instanceof HTMLElement : this.message && typeof this.message === 'object' && this.message !== null && this.message.nodeType === 1 && typeof this.message.nodeName === 'string') {
           toast.appendChild(this.message);
 
-          // Check if it is jQuery object
         } else if (!!this.message.jquery) {
           $(toast).append(this.message[0]);
 
-          // Insert as html;
         } else {
           toast.innerHTML = this.message;
         }
 
-        // Append toasft
         Toast._container.appendChild(toast);
         return toast;
       }
 
-      /**
-       * Animate in toast
-       */
-
     }, {
       key: "_animateIn",
       value: function _animateIn() {
-        // Animate toast in
         anim({
           targets: this.el,
           top: 0,
@@ -5204,11 +4397,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Create setInterval which automatically removes toast when timeRemaining >= 0
-       * has been reached
-       */
-
     }, {
       key: "_setTimer",
       value: function _setTimer() {
@@ -5216,22 +4404,16 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         if (this.timeRemaining !== Infinity) {
           this.counterInterval = setInterval(function () {
-            // If toast is not being dragged, decrease its time remaining
             if (!_this29.panning) {
               _this29.timeRemaining -= 20;
             }
 
-            // Animate toast out
             if (_this29.timeRemaining <= 0) {
               _this29.dismiss();
             }
           }, 20);
         }
       }
-
-      /**
-       * Dismiss toast with animation
-       */
 
     }, {
       key: "dismiss",
@@ -5254,11 +4436,9 @@ $jscomp.polyfill = function (e, r, p, m) {
           duration: this.options.outDuration,
           easing: 'easeOutExpo',
           complete: function () {
-            // Call the optional callback
             if (typeof _this30.options.completeCallback === 'function') {
               _this30.options.completeCallback();
             }
-            // Remove toast from DOM
             _this30.$el.remove();
             Toast._toasts.splice(Toast._toasts.indexOf(_this30), 1);
             if (Toast._toasts.length === 0) {
@@ -5270,18 +4450,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     }], [{
       key: "getInstance",
 
-
-      /**
-       * Get Instance
-       */
       value: function getInstance(el) {
         var domElem = !!el.jquery ? el[0] : el;
         return domElem.M_Toast;
       }
-
-      /**
-       * Append toast container and add event handlers
-       */
 
     }, {
       key: "_createContainer",
@@ -5289,7 +4461,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         var container = document.createElement('div');
         container.setAttribute('id', 'toast-container');
 
-        // Add event handler
         container.addEventListener('touchstart', Toast._onDragStart);
         container.addEventListener('touchmove', Toast._onDragMove);
         container.addEventListener('touchend', Toast._onDragEnd);
@@ -5302,25 +4473,15 @@ $jscomp.polyfill = function (e, r, p, m) {
         Toast._container = container;
       }
 
-      /**
-       * Remove toast container and event handlers
-       */
-
     }, {
       key: "_removeContainer",
       value: function _removeContainer() {
-        // Add event handler
         document.removeEventListener('mousemove', Toast._onDragMove);
         document.removeEventListener('mouseup', Toast._onDragEnd);
 
         $(Toast._container).remove();
         Toast._container = null;
       }
-
-      /**
-       * Begin drag handler
-       * @param {Event} e
-       */
 
     }, {
       key: "_onDragStart",
@@ -5337,11 +4498,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           toast.xPos = Toast._xPos(e);
         }
       }
-
-      /**
-       * Drag move handler
-       * @param {Event} e
-       */
 
     }, {
       key: "_onDragMove",
@@ -5361,10 +4517,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * End drag handler
-       */
-
     }, {
       key: "_onDragEnd",
       value: function _onDragEnd() {
@@ -5377,12 +4529,10 @@ $jscomp.polyfill = function (e, r, p, m) {
           var activationDistance = toast.el.offsetWidth * toast.options.activationPercent;
           var shouldBeDismissed = Math.abs(totalDeltaX) > activationDistance || toast.velocityX > 1;
 
-          // Remove toast
           if (shouldBeDismissed) {
             toast.wasSwiped = true;
             toast.dismiss();
 
-            // Animate toast back to original position
           } else {
             toast.el.style.transition = 'transform .2s, opacity .2s';
             toast.el.style.transform = '';
@@ -5392,24 +4542,14 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Get x position of mouse or touch event
-       * @param {Event} e
-       */
-
     }, {
       key: "_xPos",
       value: function _xPos(e) {
         if (e.targetTouches && e.targetTouches.length >= 1) {
           return e.targetTouches[0].clientX;
         }
-        // mouse event
         return e.clientX;
       }
-
-      /**
-       * Remove all toasts
-       */
 
     }, {
       key: "dismissAll",
@@ -5428,26 +4568,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Toast;
   }();
 
-  /**
-   * @static
-   * @memberof Toast
-   * @type {Array.<Toast>}
-   */
-
-
   Toast._toasts = [];
 
-  /**
-   * @static
-   * @memberof Toast
-   */
   Toast._container = null;
 
-  /**
-   * @static
-   * @memberof Toast
-   * @type {Toast}
-   */
   Toast._draggedToast = null;
 
   M.Toast = Toast;
@@ -5470,19 +4594,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     preventScrolling: true
   };
 
-  /**
-   * @class
-   */
-
   var Sidenav = function (_Component8) {
     _inherits(Sidenav, _Component8);
 
-    /**
-     * Construct Sidenav instance and set up overlay
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Sidenav(el, options) {
       _classCallCheck(this, Sidenav);
 
@@ -5491,39 +4605,14 @@ $jscomp.polyfill = function (e, r, p, m) {
       _this31.el.M_Sidenav = _this31;
       _this31.id = _this31.$el.attr('id');
 
-      /**
-       * Options for the Sidenav
-       * @member Sidenav#options
-       * @prop {String} [edge='left'] - Side of screen on which Sidenav appears
-       * @prop {Boolean} [draggable=true] - Allow swipe gestures to open/close Sidenav
-       * @prop {Number} [inDuration=250] - Length in ms of enter transition
-       * @prop {Number} [outDuration=200] - Length in ms of exit transition
-       * @prop {Function} onOpenStart - Function called when sidenav starts entering
-       * @prop {Function} onOpenEnd - Function called when sidenav finishes entering
-       * @prop {Function} onCloseStart - Function called when sidenav starts exiting
-       * @prop {Function} onCloseEnd - Function called when sidenav finishes exiting
-       */
       _this31.options = $.extend({}, Sidenav.defaults, options);
 
-      /**
-       * Describes open/close state of Sidenav
-       * @type {Boolean}
-       */
       _this31.isOpen = false;
 
-      /**
-       * Describes if Sidenav is fixed
-       * @type {Boolean}
-       */
       _this31.isFixed = _this31.el.classList.contains('sidenav-fixed');
 
-      /**
-       * Describes if Sidenav is being draggeed
-       * @type {Boolean}
-       */
       _this31.isDragged = false;
 
-      // Window size variables for window resize checks
       _this31.lastWindowWidth = window.innerWidth;
       _this31.lastWindowHeight = window.innerHeight;
 
@@ -5540,10 +4629,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Sidenav, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this._enableBodyScrolling();
@@ -5590,7 +4675,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('touchend', this._handleCloseReleaseBound);
         this.el.addEventListener('click', this._handleCloseTriggerClickBound);
 
-        // Add resize for side nav fixed
         if (this.isFixed) {
           this._handleWindowResizeBound = this._handleWindowResize.bind(this);
           window.addEventListener('resize', this._handleWindowResizeBound);
@@ -5611,16 +4695,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.removeEventListener('touchend', this._handleCloseReleaseBound);
         this.el.removeEventListener('click', this._handleCloseTriggerClickBound);
 
-        // Remove resize for side nav fixed
         if (this.isFixed) {
           window.removeEventListener('resize', this._handleWindowResizeBound);
         }
       }
-
-      /**
-       * Handle Trigger Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleTriggerClick",
@@ -5636,12 +4714,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           e.preventDefault();
         }
       }
-
-      /**
-       * Set variables needed at the beggining of drag
-       * and stop any current transition.
-       * @param {Event} e
-       */
 
     }, {
       key: "_startDrag",
@@ -5659,11 +4731,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim.remove(this._overlay);
       }
 
-      /**
-       * Set variables needed at each drag move update tick
-       * @param {Event} e
-       */
-
     }, {
       key: "_dragMoveUpdate",
       value: function _dragMoveUpdate(e) {
@@ -5678,44 +4745,28 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handles Dragging of Sidenav
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleDragTargetDrag",
       value: function _handleDragTargetDrag(e) {
-        // Check if draggable
         if (!this.options.draggable || this._isCurrentlyFixed() || this._verticallyScrolling) {
           return;
         }
 
-        // If not being dragged, set initial drag start variables
         if (!this.isDragged) {
           this._startDrag(e);
         }
 
-        // Run touchmove updates
         this._dragMoveUpdate(e);
 
-        // Calculate raw deltaX
         var totalDeltaX = this._xPos - this._startingXpos;
 
-        // dragDirection is the attempted user drag direction
         var dragDirection = totalDeltaX > 0 ? 'right' : 'left';
 
-        // Don't allow totalDeltaX to exceed Sidenav width or be dragged in the opposite direction
         totalDeltaX = Math.min(this._width, Math.abs(totalDeltaX));
         if (this.options.edge === dragDirection) {
           totalDeltaX = 0;
         }
 
-        /**
-         * transformX is the drag displacement
-         * transformPrefix is the initial transform placement
-         * Invert values if Sidenav is right edge
-         */
         var transformX = totalDeltaX;
         var transformPrefix = 'translateX(-100%)';
         if (this.options.edge === 'right') {
@@ -5723,17 +4774,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           transformX = -transformX;
         }
 
-        // Calculate open/close percentage of sidenav, with open = 1 and close = 0
         this.percentOpen = Math.min(1, totalDeltaX / this._width);
 
-        // Set transform and opacity styles
         this.el.style.transform = transformPrefix + " translateX(" + transformX + "px)";
         this._overlay.style.opacity = this.percentOpen;
       }
-
-      /**
-       * Handle Drag Target Release
-       */
 
     }, {
       key: "_handleDragTargetRelease",
@@ -5750,35 +4795,24 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Close Drag
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleCloseDrag",
       value: function _handleCloseDrag(e) {
         if (this.isOpen) {
-          // Check if draggable
           if (!this.options.draggable || this._isCurrentlyFixed() || this._verticallyScrolling) {
             return;
           }
 
-          // If not being dragged, set initial drag start variables
           if (!this.isDragged) {
             this._startDrag(e);
           }
 
-          // Run touchmove updates
           this._dragMoveUpdate(e);
 
-          // Calculate raw deltaX
           var totalDeltaX = this._xPos - this._startingXpos;
 
-          // dragDirection is the attempted user drag direction
           var dragDirection = totalDeltaX > 0 ? 'right' : 'left';
 
-          // Don't allow totalDeltaX to exceed Sidenav width or be dragged in the opposite direction
           totalDeltaX = Math.min(this._width, Math.abs(totalDeltaX));
           if (this.options.edge !== dragDirection) {
             totalDeltaX = 0;
@@ -5789,18 +4823,12 @@ $jscomp.polyfill = function (e, r, p, m) {
             transformX = -transformX;
           }
 
-          // Calculate open/close percentage of sidenav, with open = 1 and close = 0
           this.percentOpen = Math.min(1, 1 - totalDeltaX / this._width);
 
-          // Set transform and opacity styles
           this.el.style.transform = "translateX(" + transformX + "px)";
           this._overlay.style.opacity = this.percentOpen;
         }
       }
-
-      /**
-       * Handle Close Release
-       */
 
     }, {
       key: "_handleCloseRelease",
@@ -5817,10 +4845,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handles closing of Sidenav when element with class .sidenav-close
-       */
-
     }, {
       key: "_handleCloseTriggerClick",
       value: function _handleCloseTriggerClick(e) {
@@ -5830,14 +4854,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Window Resize
-       */
-
     }, {
       key: "_handleWindowResize",
       value: function _handleWindowResize() {
-        // Only handle horizontal resizes
         if (this.lastWindowWidth !== window.innerWidth) {
           if (window.innerWidth > 992) {
             this.open();
@@ -5904,12 +4923,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this.isOpen = true;
 
-        // Run onOpenStart callback
         if (typeof this.options.onOpenStart === 'function') {
           this.options.onOpenStart.call(this, this.el);
         }
 
-        // Handle fixed Sidenav
         if (this._isCurrentlyFixed()) {
           anim.remove(this.el);
           anim({
@@ -5921,7 +4938,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._enableBodyScrolling();
           this._overlay.style.display = 'none';
 
-          // Handle non-fixed Sidenav
         } else {
           if (this.options.preventScrolling) {
             this._preventBodyScrolling();
@@ -5941,17 +4957,14 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this.isOpen = false;
 
-        // Run onCloseStart callback
         if (typeof this.options.onCloseStart === 'function') {
           this.options.onCloseStart.call(this, this.el);
         }
 
-        // Handle fixed Sidenav
         if (this._isCurrentlyFixed()) {
           var transformX = this.options.edge === 'left' ? '-105%' : '105%';
           this.el.style.transform = "translateX(" + transformX + ")";
 
-          // Handle non-fixed Sidenav
         } else {
           this._enableBodyScrolling();
 
@@ -5985,7 +4998,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           duration: this.options.inDuration,
           easing: 'easeOutQuad',
           complete: function () {
-            // Run onOpenEnd callback
             if (typeof _this32.options.onOpenEnd === 'function') {
               _this32.options.onOpenEnd.call(_this32, _this32.el);
             }
@@ -6036,7 +5048,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           duration: this.options.outDuration,
           easing: 'easeOutQuad',
           complete: function () {
-            // Run onOpenEnd callback
             if (typeof _this33.options.onCloseEnd === 'function') {
               _this33.options.onCloseEnd.call(_this33, _this33.el);
             }
@@ -6065,10 +5076,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Sidenav.__proto__ || Object.getPrototypeOf(Sidenav), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -6085,13 +5092,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Sidenav;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Sidenav
-   * @type {Array.<Sidenav>}
-   */
-
-
   Sidenav._sidenavs = [];
 
   M.Sidenav = Sidenav;
@@ -6105,27 +5105,16 @@ $jscomp.polyfill = function (e, r, p, m) {
 
   var _defaults = {
     throttle: 100,
-    scrollOffset: 200, // offset - 200 allows elements near bottom of page to scroll
+    scrollOffset: 200, 
     activeClass: 'active',
     getActiveElement: function (id) {
       return 'a[href="#' + id + '"]';
     }
   };
 
-  /**
-   * @class
-   *
-   */
-
   var ScrollSpy = function (_Component9) {
     _inherits(ScrollSpy, _Component9);
 
-    /**
-     * Construct ScrollSpy instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function ScrollSpy(el, options) {
       _classCallCheck(this, ScrollSpy);
 
@@ -6133,17 +5122,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this35.el.M_ScrollSpy = _this35;
 
-      /**
-       * Options for the modal
-       * @member Modal#options
-       * @prop {Number} [throttle=100] - Throttle of scroll handler
-       * @prop {Number} [scrollOffset=200] - Offset for centering element when scrolled to
-       * @prop {String} [activeClass='active'] - Class applied to active elements
-       * @prop {Function} [getActiveElement] - Used to find active element
-       */
       _this35.options = $.extend({}, ScrollSpy.defaults, options);
 
-      // setup
       ScrollSpy._elements.push(_this35);
       ScrollSpy._count++;
       ScrollSpy._increment++;
@@ -6157,10 +5137,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(ScrollSpy, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         ScrollSpy._elements.splice(ScrollSpy._elements.indexOf(this), 1);
         ScrollSpy._elementsInView.splice(ScrollSpy._elementsInView.indexOf(this), 1);
@@ -6170,10 +5146,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(this.options.getActiveElement(this.$el.attr('id'))).removeClass(this.options.activeClass);
         this.el.M_ScrollSpy = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -6188,10 +5160,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -6201,11 +5169,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           document.body.removeEventListener('click', this._handleTriggerClick);
         }
       }
-
-      /**
-       * Handle Trigger Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleTriggerClick",
@@ -6228,33 +5191,24 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Window Scroll
-       */
-
     }, {
       key: "_handleWindowScroll",
       value: function _handleWindowScroll() {
-        // unique tick id
         ScrollSpy._ticks++;
 
-        // viewport rectangle
         var top = M.getDocumentScrollTop(),
             left = M.getDocumentScrollLeft(),
             right = left + window.innerWidth,
             bottom = top + window.innerHeight;
 
-        // determine which elements are in view
         var intersections = ScrollSpy._findElements(top, right, bottom, left);
         for (var i = 0; i < intersections.length; i++) {
           var scrollspy = intersections[i];
           var lastTick = scrollspy.tickId;
           if (lastTick < 0) {
-            // entered into view
             scrollspy._enter();
           }
 
-          // update tick id
           scrollspy.tickId = ScrollSpy._ticks;
         }
 
@@ -6262,24 +5216,13 @@ $jscomp.polyfill = function (e, r, p, m) {
           var _scrollspy = ScrollSpy._elementsInView[_i];
           var _lastTick = _scrollspy.tickId;
           if (_lastTick >= 0 && _lastTick !== ScrollSpy._ticks) {
-            // exited from view
             _scrollspy._exit();
             _scrollspy.tickId = -1;
           }
         }
 
-        // remember elements in view for next tick
         ScrollSpy._elementsInView = intersections;
       }
-
-      /**
-       * Find elements that are within the boundary
-       * @param {number} top
-       * @param {number} right
-       * @param {number} bottom
-       * @param {number} left
-       * @return {Array.<ScrollSpy>}   A collection of elements
-       */
 
     }, {
       key: "_enter",
@@ -6317,7 +5260,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             return el.attr('id') != _this36.$el.attr('id');
           });
           if (ScrollSpy._visibleElements[0]) {
-            // Check if empty
             $(this.options.getActiveElement(ScrollSpy._visibleElements[0].attr('id'))).addClass(this.options.activeClass);
           }
         }
@@ -6327,10 +5269,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(ScrollSpy.__proto__ || Object.getPrototypeOf(ScrollSpy), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -6371,45 +5309,16 @@ $jscomp.polyfill = function (e, r, p, m) {
     return ScrollSpy;
   }(Component);
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   * @type {Array.<ScrollSpy>}
-   */
-
-
   ScrollSpy._elements = [];
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   * @type {Array.<ScrollSpy>}
-   */
   ScrollSpy._elementsInView = [];
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   * @type {Array.<cash>}
-   */
   ScrollSpy._visibleElements = [];
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   */
   ScrollSpy._count = 0;
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   */
   ScrollSpy._increment = 0;
 
-  /**
-   * @static
-   * @memberof ScrollSpy
-   */
   ScrollSpy._ticks = 0;
 
   M.ScrollSpy = ScrollSpy;
@@ -6422,30 +5331,18 @@ $jscomp.polyfill = function (e, r, p, m) {
   'use strict';
 
   var _defaults = {
-    data: {}, // Autocomplete data set
-    limit: Infinity, // Limit of results the autocomplete shows
-    onAutocomplete: null, // Callback for when autocompleted
-    minLength: 1, // Min characters before autocomplete starts
+    data: {}, 
+    limit: Infinity, 
+    onAutocomplete: null, 
+    minLength: 1, 
     sortFunction: function (a, b, inputString) {
-      // Sort function for sorting autocomplete results
       return a.indexOf(inputString) - b.indexOf(inputString);
     }
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Autocomplete = function (_Component10) {
     _inherits(Autocomplete, _Component10);
 
-    /**
-     * Construct Autocomplete instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Autocomplete(el, options) {
       _classCallCheck(this, Autocomplete);
 
@@ -6453,21 +5350,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this37.el.M_Autocomplete = _this37;
 
-      /**
-       * Options for the autocomplete
-       * @member Autocomplete#options
-       * @prop {Number} duration
-       * @prop {Number} dist
-       * @prop {number} shift
-       * @prop {number} padding
-       * @prop {Boolean} fullWidth
-       * @prop {Boolean} indicators
-       * @prop {Boolean} noWrap
-       * @prop {Function} onCycleTo
-       */
       _this37.options = $.extend({}, Autocomplete.defaults, options);
 
-      // Setup
       _this37.isOpen = false;
       _this37.count = 0;
       _this37.activeIndex = -1;
@@ -6484,19 +5368,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Autocomplete, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this._removeDropdown();
         this.el.M_Autocomplete = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -6522,10 +5398,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -6542,10 +5414,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.container.removeEventListener('touchend', this._handleContainerMouseupAndTouchendBound);
         }
       }
-
-      /**
-       * Setup dropdown
-       */
 
     }, {
       key: "_setupDropdown",
@@ -6567,23 +5435,14 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         });
 
-        // Sketchy removal of dropdown click handler
         this.el.removeEventListener('click', this.dropdown._handleClickBound);
       }
-
-      /**
-       * Remove dropdown
-       */
 
     }, {
       key: "_removeDropdown",
       value: function _removeDropdown() {
         this.container.parentNode.removeChild(this.container);
       }
-
-      /**
-       * Handle Input Blur
-       */
 
     }, {
       key: "_handleInputBlur",
@@ -6593,11 +5452,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._resetAutocomplete();
         }
       }
-
-      /**
-       * Handle Input Keyup and Focus
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleInputKeyupAndFocus",
@@ -6609,37 +5463,26 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.count = 0;
         var val = this.el.value.toLowerCase();
 
-        // Don't capture enter or arrow key usage.
         if (e.keyCode === 13 || e.keyCode === 38 || e.keyCode === 40) {
           return;
         }
 
-        // Check if the input isn't empty
-        // Check if focus triggered by tab
         if (this.oldVal !== val && (M.tabPressed || e.type !== 'focus')) {
           this.open();
         }
 
-        // Update oldVal
         this.oldVal = val;
       }
-
-      /**
-       * Handle Input Keydown
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleInputKeydown",
       value: function _handleInputKeydown(e) {
         Autocomplete._keydown = true;
 
-        // Arrow keys and enter key usage
         var keyCode = e.keyCode,
             liElement = void 0,
             numItems = $(this.container).children('li').length;
 
-        // select element on Enter
         if (keyCode === M.keys.ENTER && this.activeIndex >= 0) {
           liElement = $(this.container).children('li').eq(this.activeIndex);
           if (liElement.length) {
@@ -6649,7 +5492,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           return;
         }
 
-        // Capture up and down key
         if (keyCode === M.keys.ARROW_UP || keyCode === M.keys.ARROW_DOWN) {
           e.preventDefault();
 
@@ -6669,21 +5511,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Input Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleInputClick",
       value: function _handleInputClick(e) {
         this.open();
       }
-
-      /**
-       * Handle Container Mousedown and Touchstart
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleContainerMousedownAndTouchstart",
@@ -6691,20 +5523,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._mousedown = true;
       }
 
-      /**
-       * Handle Container Mouseup and Touchend
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleContainerMouseupAndTouchend",
       value: function _handleContainerMouseupAndTouchend(e) {
         this._mousedown = false;
       }
-
-      /**
-       * Highlight partial match
-       */
 
     }, {
       key: "_highlight",
@@ -6721,20 +5544,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Reset current element position
-       */
-
     }, {
       key: "_resetCurrentElement",
       value: function _resetCurrentElement() {
         this.activeIndex = -1;
         this.$active.removeClass('active');
       }
-
-      /**
-       * Reset autocomplete elements
-       */
 
     }, {
       key: "_resetAutocomplete",
@@ -6746,11 +5561,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._mousedown = false;
       }
 
-      /**
-       * Select autocomplete option
-       * @param {Element} el  Autocomplete option list item element
-       */
-
     }, {
       key: "selectOption",
       value: function selectOption(el) {
@@ -6760,17 +5570,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._resetAutocomplete();
         this.close();
 
-        // Handle onAutocomplete callback.
         if (typeof this.options.onAutocomplete === 'function') {
           this.options.onAutocomplete.call(this, text);
         }
       }
-
-      /**
-       * Render dropdown content
-       * @param {Object} data  data set
-       * @param {String} val  current input value
-       */
 
     }, {
       key: "_renderDropdown",
@@ -6781,10 +5584,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         var matchingData = [];
 
-        // Gather all matching data
         for (var key in data) {
           if (data.hasOwnProperty(key) && key.toLowerCase().indexOf(val) !== -1) {
-            // Break if past limit
             if (this.count >= this.options.limit) {
               break;
             }
@@ -6799,7 +5600,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // Sort
         if (this.options.sortFunction) {
           var sortFunctionBound = function (a, b) {
             return _this39.options.sortFunction(a.key.toLowerCase(), b.key.toLowerCase(), val.toLowerCase());
@@ -6807,7 +5607,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           matchingData.sort(sortFunctionBound);
         }
 
-        // Render
         for (var i = 0; i < matchingData.length; i++) {
           var _entry = matchingData[i];
           var $autocompleteOption = $('<li></li>');
@@ -6822,10 +5621,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Open Autocomplete Dropdown
-       */
-
     }, {
       key: "open",
       value: function open() {
@@ -6838,29 +5633,18 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._renderDropdown(this.options.data, val);
         }
 
-        // Open dropdown
         if (!this.dropdown.isOpen) {
           this.dropdown.open();
         } else {
-          // Recalculate dropdown when its already open
           this.dropdown.recalculateDimensions();
         }
       }
-
-      /**
-       * Close Autocomplete Dropdown
-       */
 
     }, {
       key: "close",
       value: function close() {
         this.dropdown.close();
       }
-
-      /**
-       * Update Data
-       * @param {Object} data
-       */
 
     }, {
       key: "updateData",
@@ -6878,10 +5662,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(Autocomplete.__proto__ || Object.getPrototypeOf(Autocomplete), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -6898,12 +5678,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Autocomplete;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Autocomplete
-   */
-
-
   Autocomplete._keydown = false;
 
   M.Autocomplete = Autocomplete;
@@ -6913,7 +5687,6 @@ $jscomp.polyfill = function (e, r, p, m) {
   }
 })(cash);
 ;(function ($) {
-  // Function to update labels of text fields
   M.updateTextFields = function () {
     var input_selector = 'input[type=text], input[type=password], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=search], input[type=date], input[type=time], textarea';
     $(input_selector).each(function (element, index) {
@@ -6940,7 +5713,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       }
     } else {
       if (object.hasClass('validate')) {
-        // Check for character counter attributes
         if (object.is(':valid') && hasLength && len <= lenAttr || object.is(':valid') && !hasLength) {
           object.removeClass('invalid');
           object.addClass('valid');
@@ -6953,7 +5725,6 @@ $jscomp.polyfill = function (e, r, p, m) {
   };
 
   M.textareaAutoResize = function ($textarea) {
-    // Wrap if native element
     if ($textarea instanceof Element) {
       $textarea = $($textarea);
     }
@@ -6963,19 +5734,16 @@ $jscomp.polyfill = function (e, r, p, m) {
       return;
     }
 
-    // Textarea Auto Resize
     var hiddenDiv = $('.hiddendiv').first();
     if (!hiddenDiv.length) {
       hiddenDiv = $('<div class="hiddendiv common"></div>');
       $('body').append(hiddenDiv);
     }
 
-    // Set font properties of hiddenDiv
     var fontFamily = $textarea.css('font-family');
     var fontSize = $textarea.css('font-size');
     var lineHeight = $textarea.css('line-height');
 
-    // Firefox can't handle padding shorthand.
     var paddingTop = $textarea.css('padding-top');
     var paddingRight = $textarea.css('padding-right');
     var paddingBottom = $textarea.css('padding-bottom');
@@ -7003,7 +5771,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       hiddenDiv.css('padding-left', paddingLeft);
     }
 
-    // Set original-height, if none
     if (!$textarea.data('original-height')) {
       $textarea.data('original-height', $textarea.height());
     }
@@ -7016,37 +5783,24 @@ $jscomp.polyfill = function (e, r, p, m) {
     var content = hiddenDiv.html().replace(/\n/g, '<br>');
     hiddenDiv.html(content);
 
-    // When textarea is hidden, width goes crazy.
-    // Approximate with half of window size
-
     if ($textarea[0].offsetWidth > 0 && $textarea[0].offsetHeight > 0) {
       hiddenDiv.css('width', $textarea.width() + 'px');
     } else {
       hiddenDiv.css('width', window.innerWidth / 2 + 'px');
     }
 
-    /**
-     * Resize if the new height is greater than the
-     * original height of the textarea
-     */
     if ($textarea.data('original-height') <= hiddenDiv.innerHeight()) {
       $textarea.css('height', hiddenDiv.innerHeight() + 'px');
     } else if ($textarea[0].value.length < $textarea.data('previous-length')) {
-      /**
-       * In case the new height is less than original height, it
-       * means the textarea has less text than before
-       * So we set the height to the original one
-       */
+      
       $textarea.css('height', $textarea.data('original-height') + 'px');
     }
     $textarea.data('previous-length', $textarea[0].value.length);
   };
 
   $(document).ready(function () {
-    // Text based inputs
     var input_selector = 'input[type=text], input[type=password], input[type=email], input[type=url], input[type=tel], input[type=number], input[type=search], input[type=date], input[type=time], textarea';
 
-    // Add active if form auto complete
     $(document).on('change', input_selector, function () {
       if (this.value.length !== 0 || $(this).attr('placeholder') !== null) {
         $(this).siblings('label').addClass('active');
@@ -7054,12 +5808,10 @@ $jscomp.polyfill = function (e, r, p, m) {
       M.validate_field($(this));
     });
 
-    // Add active if input element has been pre-populated on document ready
     $(document).ready(function () {
       M.updateTextFields();
     });
 
-    // HTML DOM FORM RESET handling
     $(document).on('reset', function (e) {
       var formReset = $(e.target);
       if (formReset.is('form')) {
@@ -7070,10 +5822,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         });
 
-        // Reset select (after native reset)
         setTimeout(function () {
           formReset.find('select').each(function () {
-            // check if initialized
             if (this.M_FormSelect) {
               $(this).trigger('change');
             }
@@ -7082,20 +5832,12 @@ $jscomp.polyfill = function (e, r, p, m) {
       }
     });
 
-    /**
-     * Add active when element has focus
-     * @param {Event} e
-     */
     document.addEventListener('focus', function (e) {
       if ($(e.target).is(input_selector)) {
         $(e.target).siblings('label, .prefix').addClass('active');
       }
     }, true);
 
-    /**
-     * Remove active when element is blurred
-     * @param {Event} e
-     */
     document.addEventListener('blur', function (e) {
       var $inputElement = $(e.target);
       if ($inputElement.is(input_selector)) {
@@ -7109,10 +5851,8 @@ $jscomp.polyfill = function (e, r, p, m) {
       }
     }, true);
 
-    // Radio and Checkbox focus class
     var radio_checkbox = 'input[type=radio], input[type=checkbox]';
     $(document).on('keyup', radio_checkbox, function (e) {
-      // TAB, check if tabbing to radio or checkbox.
       if (e.which === M.keys.TAB) {
         $(this).addClass('tabbed');
         var $this = $(this);
@@ -7126,10 +5866,7 @@ $jscomp.polyfill = function (e, r, p, m) {
     var text_area_selector = '.materialize-textarea';
     $(text_area_selector).each(function () {
       var $textarea = $(this);
-      /**
-       * Resize textarea on document load after storing
-       * the original height and the original length
-       */
+      
       $textarea.data('original-height', $textarea.height());
       $textarea.data('previous-length', this.value.length);
       M.textareaAutoResize($textarea);
@@ -7142,7 +5879,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       M.textareaAutoResize($(this));
     });
 
-    // File Input Path
     $(document).on('change', '.file-field input[type="file"]', function () {
       var file_field = $(this).closest('.file-field');
       var path_input = file_field.find('input.file-path');
@@ -7154,7 +5890,7 @@ $jscomp.polyfill = function (e, r, p, m) {
       path_input[0].value = file_names.join(', ');
       path_input.trigger('change');
     });
-  }); // End of $(document).ready
+  }); 
 })(cash);
 ;(function ($, anim) {
   'use strict';
@@ -7166,20 +5902,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     interval: 6000
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Slider = function (_Component11) {
     _inherits(Slider, _Component11);
 
-    /**
-     * Construct Slider instance and set up overlay
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Slider(el, options) {
       _classCallCheck(this, Slider);
 
@@ -7187,17 +5912,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this40.el.M_Slider = _this40;
 
-      /**
-       * Options for the modal
-       * @member Slider#options
-       * @prop {Boolean} [indicators=true] - Show indicators
-       * @prop {Number} [height=400] - height of slider
-       * @prop {Number} [duration=500] - Length in ms of slide transition
-       * @prop {Number} [interval=6000] - Length in ms of slide interval
-       */
       _this40.options = $.extend({}, Slider.defaults, options);
 
-      // setup
       _this40.$slider = _this40.$el.find('.slides');
       _this40.$slides = _this40.$slider.children('li');
       _this40.activeIndex = _this40.$slides.filter(function (item) {
@@ -7209,12 +5925,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this40._setSliderHeight();
 
-      // Set initial positions of captions
       _this40.$slides.find('.caption').each(function (el) {
         _this40._animateCaptionIn(el, 0);
       });
 
-      // Move img src into background-image
       _this40.$slides.find('img').each(function (el) {
         var placeholderBase64 = 'data:image/gif;base64,R0lGODlhAQABAIABAP///wAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
         if ($(el).attr('src') !== placeholderBase64) {
@@ -7225,7 +5939,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this40._setupIndicators();
 
-      // Show active slide
       if (_this40.$active) {
         _this40.$active.css('display', 'block');
       } else {
@@ -7240,13 +5953,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         _this40.activeIndex = 0;
         _this40.$active = _this40.$slides.eq(_this40.activeIndex);
 
-        // Update indicators
         if (_this40.options.indicators) {
           _this40.$indicators.eq(_this40.activeIndex).addClass('active');
         }
       }
 
-      // Adjust height to current slide
       _this40.$active.find('img').each(function (el) {
         anim({
           targets: _this40.$active.find('.caption')[0],
@@ -7260,7 +5971,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this40._setupEventHandlers();
 
-      // auto scroll
       _this40.start();
       return _this40;
     }
@@ -7268,20 +5978,12 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Slider, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this.pause();
         this._removeIndicators();
         this._removeEventHandlers();
         this.el.M_Slider = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -7298,10 +6000,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -7314,11 +6012,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle indicator click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleIndicatorClick",
       value: function _handleIndicatorClick(e) {
@@ -7326,26 +6019,15 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.set(currIndex);
       }
 
-      /**
-       * Handle Interval
-       */
-
     }, {
       key: "_handleInterval",
       value: function _handleInterval() {
         var newActiveIndex = this.$slider.find('.active').index();
         if (this.$slides.length === newActiveIndex + 1) newActiveIndex = 0;
-        // loop to start
         else newActiveIndex += 1;
 
         this.set(newActiveIndex);
       }
-
-      /**
-       * Animate in caption
-       * @param {Element} caption
-       * @param {Number} duration
-       */
 
     }, {
       key: "_animateCaptionIn",
@@ -7368,17 +6050,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         anim(animOptions);
       }
 
-      /**
-       * Set height of slider
-       */
-
     }, {
       key: "_setSliderHeight",
       value: function _setSliderHeight() {
-        // If fullscreen, do nothing
         if (!this.$el.hasClass('fullscreen')) {
           if (this.options.indicators) {
-            // Add height if indicators are present
             this.$el.css('height', this.options.height + 40 + 'px');
           } else {
             this.$el.css('height', this.options.height + 'px');
@@ -7386,10 +6062,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.$slider.css('height', this.options.height + 'px');
         }
       }
-
-      /**
-       * Setup indicators
-       */
 
     }, {
       key: "_setupIndicators",
@@ -7407,30 +6079,19 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Remove indicators
-       */
-
     }, {
       key: "_removeIndicators",
       value: function _removeIndicators() {
         this.$el.find('ul.indicators').remove();
       }
 
-      /**
-       * Cycle to nth item
-       * @param {Number} index
-       */
-
     }, {
       key: "set",
       value: function set(index) {
         var _this44 = this;
 
-        // Wrap around indices.
         if (index >= this.$slides.length) index = 0;else if (index < 0) index = this.$slides.length - 1;
 
-        // Only do if index changes
         if (this.activeIndex != index) {
           this.$active = this.$slides.eq(this.activeIndex);
           var $caption = this.$active.find('.caption');
@@ -7457,7 +6118,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
           this._animateCaptionIn($caption[0], this.options.duration);
 
-          // Update indicators
           if (this.options.indicators) {
             this.$indicators.eq(this.activeIndex).removeClass('active');
             this.$indicators.eq(index).addClass('active');
@@ -7483,24 +6143,15 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.$slides.eq(index).addClass('active');
           this.activeIndex = index;
 
-          // Reset interval
           this.start();
         }
       }
-
-      /**
-       * Pause slider interval
-       */
 
     }, {
       key: "pause",
       value: function pause() {
         clearInterval(this.interval);
       }
-
-      /**
-       * Start slider interval
-       */
 
     }, {
       key: "start",
@@ -7509,31 +6160,21 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.interval = setInterval(this._handleIntervalBound, this.options.duration + this.options.interval);
       }
 
-      /**
-       * Move to next slide
-       */
-
     }, {
       key: "next",
       value: function next() {
         var newIndex = this.activeIndex + 1;
 
-        // Wrap around indices.
         if (newIndex >= this.$slides.length) newIndex = 0;else if (newIndex < 0) newIndex = this.$slides.length - 1;
 
         this.set(newIndex);
       }
-
-      /**
-       * Move to previous slide
-       */
 
     }, {
       key: "prev",
       value: function prev() {
         var newIndex = this.activeIndex - 1;
 
-        // Wrap around indices.
         if (newIndex >= this.$slides.length) newIndex = 0;else if (newIndex < 0) newIndex = this.$slides.length - 1;
 
         this.set(newIndex);
@@ -7543,10 +6184,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Slider.__proto__ || Object.getPrototypeOf(Slider), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -7579,7 +6216,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       }
       var $cardReveal = $(this).find('.card-reveal');
       if ($(e.target).is($('.card-reveal .card-title')) || $(e.target).is($('.card-reveal .card-title i'))) {
-        // Make Reveal animate down and display none
         anim({
           targets: $cardReveal[0],
           translateY: 0,
@@ -7618,26 +6254,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     onChipDelete: null
   };
 
-  /**
-   * @typedef {Object} chip
-   * @property {String} tag  chip tag string
-   * @property {String} [image]  chip avatar image string
-   */
-
-  /**
-   * @class
-   *
-   */
-
   var Chips = function (_Component12) {
     _inherits(Chips, _Component12);
 
-    /**
-     * Construct Chips instance and set up overlay
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Chips(el, options) {
       _classCallCheck(this, Chips);
 
@@ -7645,14 +6264,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this45.el.M_Chips = _this45;
 
-      /**
-       * Options for the modal
-       * @member Chips#options
-       * @prop {Array} data
-       * @prop {String} placeholder
-       * @prop {String} secondaryPlaceholder
-       * @prop {Object} autocompleteOptions
-       */
       _this45.options = $.extend({}, Chips.defaults, options);
 
       _this45.$el.addClass('chips input-field');
@@ -7661,18 +6272,15 @@ $jscomp.polyfill = function (e, r, p, m) {
       _this45._setupInput();
       _this45.hasAutocomplete = Object.keys(_this45.options.autocompleteOptions).length > 0;
 
-      // Set input id
       if (!_this45.$input.attr('id')) {
         _this45.$input.attr('id', M.guid());
       }
 
-      // Render initial chips
       if (_this45.options.data.length) {
         _this45.chipsData = _this45.options.data;
         _this45._renderChips(_this45.chipsData);
       }
 
-      // Setup autocomplete if needed
       if (_this45.hasAutocomplete) {
         _this45._setupAutocomplete();
       }
@@ -7686,17 +6294,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Chips, [{
       key: "getData",
 
-
-      /**
-       * Get Chips Data
-       */
       value: function getData() {
         return this.chipsData;
       }
-
-      /**
-       * Teardown component
-       */
 
     }, {
       key: "destroy",
@@ -7705,10 +6305,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$chips.remove();
         this.el.M_Chips = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -7727,10 +6323,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$input[0].addEventListener('keydown', this._handleInputKeydownBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -7743,11 +6335,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$input[0].removeEventListener('keydown', this._handleInputKeydownBound);
       }
 
-      /**
-       * Handle Chip Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleChipClick",
       value: function _handleChipClick(e) {
@@ -7756,39 +6343,23 @@ $jscomp.polyfill = function (e, r, p, m) {
         if ($chip.length) {
           var index = $chip.index();
           if (clickedClose) {
-            // delete chip
             this.deleteChip(index);
             this.$input[0].focus();
           } else {
-            // select chip
             this.selectChip(index);
           }
 
-          // Default handle click to focus on input
         } else {
           this.$input[0].focus();
         }
       }
 
-      /**
-       * Handle Chips Keydown
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleInputFocus",
 
-
-      /**
-       * Handle Input Focus
-       */
       value: function _handleInputFocus() {
         this.$el.addClass('focus');
       }
-
-      /**
-       * Handle Input Blur
-       */
 
     }, {
       key: "_handleInputBlur",
@@ -7796,19 +6367,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$el.removeClass('focus');
       }
 
-      /**
-       * Handle Input Keydown
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleInputKeydown",
       value: function _handleInputKeydown(e) {
         Chips._keydown = true;
 
-        // enter
         if (e.keyCode === 13) {
-          // Override enter if autocompleting.
           if (this.hasAutocomplete && this.autocomplete && this.autocomplete.isOpen) {
             return;
           }
@@ -7819,18 +6383,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
           this.$input[0].value = '';
 
-          // delete or left
         } else if ((e.keyCode === 8 || e.keyCode === 37) && this.$input[0].value === '' && this.chipsData.length) {
           e.preventDefault();
           this.selectChip(this.chipsData.length - 1);
         }
       }
-
-      /**
-       * Render Chip
-       * @param {chip} chip
-       * @return {Element}
-       */
 
     }, {
       key: "_renderChip",
@@ -7847,7 +6404,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(closeIcon).addClass('material-icons close');
         closeIcon.textContent = 'close';
 
-        // attach image if needed
         if (chip.image) {
           var img = document.createElement('img');
           img.setAttribute('src', chip.image);
@@ -7857,10 +6413,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         renderedChip.appendChild(closeIcon);
         return renderedChip;
       }
-
-      /**
-       * Render Chips
-       */
 
     }, {
       key: "_renderChips",
@@ -7872,13 +6424,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.$chips.add(chipEl);
         }
 
-        // move input to end
         this.$el.append(this.$input[0]);
       }
-
-      /**
-       * Setup Autocomplete
-       */
 
     }, {
       key: "_setupAutocomplete",
@@ -7896,10 +6443,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.autocomplete = M.Autocomplete.init(this.$input[0], this.options.autocompleteOptions);
       }
 
-      /**
-       * Setup Input
-       */
-
     }, {
       key: "_setupInput",
       value: function _setupInput() {
@@ -7912,10 +6455,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$input.addClass('input');
       }
 
-      /**
-       * Setup Label
-       */
-
     }, {
       key: "_setupLabel",
       value: function _setupLabel() {
@@ -7924,10 +6463,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.$label.setAttribute('for', this.$input.attr('id'));
         }
       }
-
-      /**
-       * Set placeholder
-       */
 
     }, {
       key: "_setPlaceholder",
@@ -7938,11 +6473,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           $(this.$input).prop('placeholder', this.options.secondaryPlaceholder);
         }
       }
-
-      /**
-       * Check if chip is valid
-       * @param {chip} chip
-       */
 
     }, {
       key: "_isValid",
@@ -7961,11 +6491,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return false;
       }
 
-      /**
-       * Add chip
-       * @param {chip} chip
-       */
-
     }, {
       key: "addChip",
       value: function addChip(chip) {
@@ -7979,16 +6504,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(this.$input).before(renderedChip);
         this._setPlaceholder();
 
-        // fire chipAdd callback
         if (typeof this.options.onChipAdd === 'function') {
           this.options.onChipAdd.call(this, this.$el, renderedChip);
         }
       }
-
-      /**
-       * Delete chip
-       * @param {Number} chip
-       */
 
     }, {
       key: "deleteChip",
@@ -8001,16 +6520,10 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.chipsData.splice(chipIndex, 1);
         this._setPlaceholder();
 
-        // fire chipDelete callback
         if (typeof this.options.onChipDelete === 'function') {
           this.options.onChipDelete.call(this, this.$el, $chip[0]);
         }
       }
-
-      /**
-       * Select chip
-       * @param {Number} chip
-       */
 
     }, {
       key: "selectChip",
@@ -8019,7 +6532,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._selectedChip = $chip;
         $chip[0].focus();
 
-        // fire chipSelect callback
         if (typeof this.options.onChipSelect === 'function') {
           this.options.onChipSelect.call(this, this.$el, $chip[0]);
         }
@@ -8029,10 +6541,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Chips.__proto__ || Object.getPrototypeOf(Chips), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -8048,14 +6556,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         var $chips = $(e.target).closest('.chips');
         var chipsKeydown = e.target && $chips.length;
 
-        // Don't handle keydown inputs on input and textarea
         if ($(e.target).is('input, textarea') || !chipsKeydown) {
           return;
         }
 
         var currChips = $chips[0].M_Chips;
 
-        // backspace and delete
         if (e.keyCode === 8 || e.keyCode === 46) {
           e.preventDefault();
 
@@ -8065,7 +6571,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             currChips.deleteChip(index);
             currChips._selectedChip = null;
 
-            // Make sure selectIndex doesn't go negative
             selectIndex = Math.max(index - 1, 0);
           }
 
@@ -8073,7 +6578,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             currChips.selectChip(selectIndex);
           }
 
-          // left arrow key
         } else if (e.keyCode === 37) {
           if (currChips._selectedChip) {
             var _selectIndex = currChips._selectedChip.index() - 1;
@@ -8083,7 +6587,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             currChips.selectChip(_selectIndex);
           }
 
-          // right arrow key
         } else if (e.keyCode === 39) {
           if (currChips._selectedChip) {
             var _selectIndex2 = currChips._selectedChip.index() + 1;
@@ -8097,21 +6600,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Chips Keyup
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleChipsKeyup",
       value: function _handleChipsKeyup(e) {
         Chips._keydown = false;
       }
-
-      /**
-       * Handle Chips Blur
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleChipsBlur",
@@ -8133,12 +6626,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Chips;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Chips
-   */
-
-
   Chips._keydown = false;
 
   M.Chips = Chips;
@@ -8148,7 +6635,6 @@ $jscomp.polyfill = function (e, r, p, m) {
   }
 
   $(document).ready(function () {
-    // Handle removal of static chips.
     $(document.body).on('click', '.chip .close', function () {
       var $chips = $(this).closest('.chips');
       if ($chips.length && $chips[0].M_Chips) {
@@ -8168,20 +6654,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     onPositionChange: null
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Pushpin = function (_Component13) {
     _inherits(Pushpin, _Component13);
 
-    /**
-     * Construct Pushpin instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Pushpin(el, options) {
       _classCallCheck(this, Pushpin);
 
@@ -8189,10 +6664,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this47.el.M_Pushpin = _this47;
 
-      /**
-       * Options for the modal
-       * @member Pushpin#options
-       */
       _this47.options = $.extend({}, Pushpin.defaults, options);
 
       _this47.originalOffset = _this47.el.offsetTop;
@@ -8205,16 +6676,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Pushpin, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this.el.style.top = null;
         this._removePinClasses();
         this._removeEventHandlers();
 
-        // Remove pushpin Inst
         var index = Pushpin._pushpins.indexOf(this);
         Pushpin._pushpins.splice(index, 1);
       }
@@ -8238,31 +6704,26 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.el.style.top = this.options.offset + "px";
           this.el.classList.add('pinned');
 
-          // onPositionChange callback
           if (typeof this.options.onPositionChange === 'function') {
             this.options.onPositionChange.call(this, 'pinned');
           }
         }
 
-        // Add pin-top (when scrolled position is above top)
         if (scrolled < this.options.top && !this.el.classList.contains('pin-top')) {
           this._removePinClasses();
           this.el.style.top = 0;
           this.el.classList.add('pin-top');
 
-          // onPositionChange callback
           if (typeof this.options.onPositionChange === 'function') {
             this.options.onPositionChange.call(this, 'pin-top');
           }
         }
 
-        // Add pin-bottom (when scrolled position is below bottom)
         if (scrolled > this.options.bottom && !this.el.classList.contains('pin-bottom')) {
           this._removePinClasses();
           this.el.classList.add('pin-bottom');
           this.el.style.top = this.options.bottom - this.originalOffset + "px";
 
-          // onPositionChange callback
           if (typeof this.options.onPositionChange === 'function') {
             this.options.onPositionChange.call(this, 'pin-bottom');
           }
@@ -8271,7 +6732,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_removePinClasses",
       value: function _removePinClasses() {
-        // IE 11 bug (can't remove multiple classes in one line)
         this.el.classList.remove('pin-top');
         this.el.classList.remove('pinned');
         this.el.classList.remove('pin-bottom');
@@ -8281,10 +6741,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Pushpin.__proto__ || Object.getPrototypeOf(Pushpin), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -8310,12 +6766,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     return Pushpin;
   }(Component);
 
-  /**
-   * @static
-   * @memberof Pushpin
-   */
-
-
   Pushpin._pushpins = [];
 
   M.Pushpin = Pushpin;
@@ -8335,20 +6785,9 @@ $jscomp.polyfill = function (e, r, p, m) {
 
   $.fn.reverse = [].reverse;
 
-  /**
-   * @class
-   *
-   */
-
   var FloatingActionButton = function (_Component14) {
     _inherits(FloatingActionButton, _Component14);
 
-    /**
-     * Construct FloatingActionButton instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function FloatingActionButton(el, options) {
       _classCallCheck(this, FloatingActionButton);
 
@@ -8356,13 +6795,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this48.el.M_FloatingActionButton = _this48;
 
-      /**
-       * Options for the fab
-       * @member FloatingActionButton#options
-       * @prop {Boolean} [direction] - Direction fab menu opens
-       * @prop {Boolean} [hoverEnabled=true] - Enable hover vs click
-       * @prop {Boolean} [toolbarEnabled=false] - Enable toolbar transition
-       */
       _this48.options = $.extend({}, FloatingActionButton.defaults, options);
 
       _this48.isOpen = false;
@@ -8390,18 +6822,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(FloatingActionButton, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.M_FloatingActionButton = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -8418,10 +6842,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -8433,10 +6853,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle FAB Click
-       */
-
     }, {
       key: "_handleFABClick",
       value: function _handleFABClick() {
@@ -8447,11 +6863,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Document Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleDocumentClick",
       value: function _handleDocumentClick(e) {
@@ -8459,10 +6870,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.close();
         }
       }
-
-      /**
-       * Open FAB
-       */
 
     }, {
       key: "open",
@@ -8478,10 +6885,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
         this.isOpen = true;
       }
-
-      /**
-       * Close FAB
-       */
 
     }, {
       key: "close",
@@ -8499,10 +6902,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
         this.isOpen = false;
       }
-
-      /**
-       * Classic FAB Menu open
-       */
 
     }, {
       key: "_animateInFAB",
@@ -8527,10 +6926,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Classic FAB Menu close
-       */
-
     }, {
       key: "_animateOutFAB",
       value: function _animateOutFAB() {
@@ -8553,10 +6948,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Toolbar transition Menu open
-       */
-
     }, {
       key: "_animateInToolbar",
       value: function _animateInToolbar() {
@@ -8577,7 +6968,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.btnLeft = btnRect.left;
         this.btnWidth = btnRect.width;
 
-        // Set initial state
         this.$el.addClass('active');
         this.$el.css({
           'text-align': 'center',
@@ -8619,17 +7009,12 @@ $jscomp.polyfill = function (e, r, p, m) {
               opacity: 1
             });
 
-            // Scroll to close.
             _this51._handleDocumentClickBound = _this51._handleDocumentClick.bind(_this51);
             window.addEventListener('scroll', _this51._handleCloseBound, true);
             document.body.addEventListener('click', _this51._handleDocumentClickBound, true);
           }, 100);
         }, 0);
       }
-
-      /**
-       * Toolbar transition Menu close
-       */
 
     }, {
       key: "_animateOutToolbar",
@@ -8644,7 +7029,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.offsetX = this.btnLeft - windowWidth / 2 + this.btnWidth / 2;
         this.offsetY = windowHeight - this.btnBottom;
 
-        // Hide backdrop
         this.$el.removeClass('active');
         this.$el.css({
           'background-color': 'transparent',
@@ -8664,7 +7048,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         setTimeout(function () {
           backdrop.remove();
 
-          // Set initial state.
           _this52.$el.css({
             'text-align': '',
             width: '',
@@ -8697,10 +7080,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return _get(FloatingActionButton.__proto__ || Object.getPrototypeOf(FloatingActionButton), "init", this).call(this, this, els, options);
       }
 
-      /**
-       * Get Instance
-       */
-
     }, {
       key: "getInstance",
       value: function getInstance(el) {
@@ -8727,37 +7106,27 @@ $jscomp.polyfill = function (e, r, p, m) {
   'use strict';
 
   var _defaults = {
-    // Close when date is selected
     autoClose: false,
 
-    // the default output format for the input field value
     format: 'mmm dd, yyyy',
 
-    // Used to create date object from current input string
     parse: null,
 
-    // The initial date to view when first opened
     defaultDate: null,
 
-    // Make the `defaultDate` the initial selected value
     setDefaultDate: false,
 
     disableWeekends: false,
 
     disableDayFn: null,
 
-    // First day of week (0: Sunday, 1: Monday etc)
     firstDay: 0,
 
-    // The earliest date that can be selected
     minDate: null,
-    // Thelatest date that can be selected
     maxDate: null,
 
-    // Number of years either side, or array of upper/lower range
     yearRange: 10,
 
-    // used internally (don't config outside)
     minYear: 0,
     maxYear: 9999,
     minMonth: undefined,
@@ -8768,19 +7137,14 @@ $jscomp.polyfill = function (e, r, p, m) {
 
     isRTL: false,
 
-    // Render the month after year in the calendar title
     showMonthAfterYear: false,
 
-    // Render days of the calendar grid that fall in the next or previous month
     showDaysInNextAndPreviousMonths: false,
 
-    // Specify a DOM element to render the calendar in
     container: null,
 
-    // Show clear button
     showClearBtn: false,
 
-    // internationalization
     i18n: {
       cancel: 'Cancel',
       clear: 'Clear',
@@ -8794,30 +7158,17 @@ $jscomp.polyfill = function (e, r, p, m) {
       weekdaysAbbrev: ['S', 'M', 'T', 'W', 'T', 'F', 'S']
     },
 
-    // events array
     events: [],
 
-    // callback function
     onSelect: null,
     onOpen: null,
     onClose: null,
     onDraw: null
   };
 
-  /**
-   * @class
-   *
-   */
-
   var Datepicker = function (_Component15) {
     _inherits(Datepicker, _Component15);
 
-    /**
-     * Construct Datepicker instance and set up overlay
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Datepicker(el, options) {
       _classCallCheck(this, Datepicker);
 
@@ -8827,12 +7178,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this53.options = $.extend({}, Datepicker.defaults, options);
 
-      // make sure i18n defaults are not lost when only few i18n option properties are passed
       if (!!options && options.hasOwnProperty('i18n') && typeof options.i18n === 'object') {
         _this53.options.i18n = $.extend({}, Datepicker.defaults.i18n, options.i18n);
       }
 
-      // Remove time component from minDate and maxDate options
       if (_this53.options.minDate) _this53.options.minDate.setHours(0, 0, 0, 0);
       if (_this53.options.maxDate) _this53.options.maxDate.setHours(0, 0, 0, 0);
 
@@ -8860,10 +7209,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         _this53.gotoDate(new Date());
       }
 
-      /**
-       * Describes open/close state of datepicker
-       * @type {Boolean}
-       */
       _this53.isOpen = false;
       return _this53;
     }
@@ -8871,10 +7216,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Datepicker, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.modal.destroy();
@@ -8996,10 +7337,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.dateTextEl.innerHTML = day + ", " + month + " " + date;
       }
 
-      /**
-       * change view to a specific date
-       */
-
     }, {
       key: "gotoDate",
       value: function gotoDate(date) {
@@ -9013,7 +7350,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           var firstVisibleDate = new Date(this.calendars[0].year, this.calendars[0].month, 1),
               lastVisibleDate = new Date(this.calendars[this.calendars.length - 1].year, this.calendars[this.calendars.length - 1].month, 1),
               visibleDate = date.getTime();
-          // get the end of the month
           lastVisibleDate.setMonth(lastVisibleDate.getMonth() + 1);
           lastVisibleDate.setDate(lastVisibleDate.getDate() - 1);
           newCalendar = visibleDate < firstVisibleDate.getTime() || lastVisibleDate.getTime() < visibleDate;
@@ -9264,10 +7600,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         return html += '</div>';
       }
 
-      /**
-       * refresh the HTML
-       */
-
     }, {
       key: "draw",
       value: function draw(force) {
@@ -9306,7 +7638,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this.calendarEl.innerHTML = html;
 
-        // Init Materialize Select
         var yearSelect = this.calendarEl.querySelector('.orig-select-year');
         var monthSelect = this.calendarEl.querySelector('.orig-select-month');
         M.FormSelect.init(yearSelect, {
@@ -9318,7 +7649,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           dropdownOptions: { container: document.body, constrainWidth: false }
         });
 
-        // Add change handlers for select
         yearSelect.addEventListener('change', this._handleYearChange.bind(this));
         monthSelect.addEventListener('change', this._handleMonthChange.bind(this));
 
@@ -9326,10 +7656,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.options.onDraw(this);
         }
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -9408,10 +7734,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         };
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -9472,10 +7794,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.gotoYear(e.target.value);
       }
 
-      /**
-       * change view to a specific month (zero-index, e.g. 0: January)
-       */
-
     }, {
       key: "gotoMonth",
       value: function gotoMonth(month) {
@@ -9484,10 +7802,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.adjustCalendars();
         }
       }
-
-      /**
-       * change view to a specific full year (e.g. "2012")
-       */
 
     }, {
       key: "gotoYear",
@@ -9502,7 +7816,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function _handleInputChange(e) {
         var date = void 0;
 
-        // Prevent change event from being fired when triggered by the plugin
         if (e.firedBy === this) {
           return;
         }
@@ -9526,20 +7839,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         return abbr ? opts.i18n.weekdaysAbbrev[day] : opts.i18n.weekdays[day];
       }
 
-      /**
-       * Set input value to the selected date and close Datepicker
-       */
-
     }, {
       key: "_finishSelection",
       value: function _finishSelection() {
         this.setInputValue();
         this.close();
       }
-
-      /**
-       * Open Datepicker
-       */
 
     }, {
       key: "open",
@@ -9556,10 +7861,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.modal.open();
         return this;
       }
-
-      /**
-       * Close Datepicker
-       */
 
     }, {
       key: "close",
@@ -9605,13 +7906,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_isLeapYear",
       value: function _isLeapYear(year) {
-        // solution by Matti Virkkunen: http://stackoverflow.com/a/4881951
         return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
       }
     }, {
       key: "_compareDates",
       value: function _compareDates(a, b) {
-        // weak date comparison (use setToStartOfDay(date) to ensure correct result)
         return a.getTime() === b.getTime();
       }
     }, {
@@ -9619,10 +7918,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function _setToStartOfDay(date) {
         if (Datepicker._isDate(date)) date.setHours(0, 0, 0, 0);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -9658,33 +7953,26 @@ $jscomp.polyfill = function (e, r, p, m) {
     tickRadius: 20,
     duration: 350,
     container: null,
-    defaultTime: 'now', // default time, 'now' or '13:14' e.g.
-    fromNow: 0, // Millisecond offset from the defaultTime
+    defaultTime: 'now', 
+    fromNow: 0, 
     showClearBtn: false,
 
-    // internationalization
     i18n: {
       cancel: 'Cancel',
       clear: 'Clear',
       done: 'Ok'
     },
 
-    autoClose: false, // auto close when minute is selected
-    twelveHour: true, // change to 12 hour AM/PM clock from 24 hour
-    vibrate: true, // vibrate the device when dragging clock hand
+    autoClose: false, 
+    twelveHour: true, 
+    vibrate: true, 
 
-    // Callbacks
     onOpenStart: null,
     onOpenEnd: null,
     onCloseStart: null,
     onCloseEnd: null,
     onSelect: null
   };
-
-  /**
-   * @class
-   *
-   */
 
   var Timepicker = function (_Component16) {
     _inherits(Timepicker, _Component16);
@@ -9712,20 +8000,12 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Timepicker, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.modal.destroy();
         $(this.modalEl).remove();
         this.el.M_Timepicker = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -9777,14 +8057,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.dx = clickPos.x - this.x0;
         this.dy = clickPos.y - this.y0;
 
-        // Set clock hands
         this.setHand(this.dx, this.dy, false);
 
-        // Mousemove on document
         document.addEventListener('mousemove', this._handleDocumentClickMoveBound);
         document.addEventListener('touchmove', this._handleDocumentClickMoveBound);
 
-        // Mouseup on document
         document.addEventListener('mouseup', this._handleDocumentClickEndBound);
         document.addEventListener('touchend', this._handleDocumentClickEndBound);
       }
@@ -9826,7 +8103,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.options.onSelect.call(this, this.hours, this.minutes);
         }
 
-        // Unbind mousemove event
         document.removeEventListener('mousemove', this._handleDocumentClickMoveBound);
         document.removeEventListener('touchmove', this._handleDocumentClickMoveBound);
       }
@@ -9837,7 +8113,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.modalEl = this.$modalEl[0];
         this.modalEl.id = 'modal-' + this.id;
 
-        // Append popover to input by default
         var containerEl = document.querySelector(this.options.container);
         if (this.options.container && !!containerEl) {
           this.$modalEl.appendTo(containerEl);
@@ -9909,7 +8184,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_buildSVGClock",
       value: function _buildSVGClock() {
-        // Draw clock hands and others
         var dialRadius = this.options.dialRadius;
         var tickRadius = this.options.tickRadius;
         var diameter = dialRadius * 2;
@@ -9946,7 +8220,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       key: "_buildHoursView",
       value: function _buildHoursView() {
         var $tick = $('<div class="timepicker-tick"></div>');
-        // Hours view
         if (this.options.twelveHour) {
           for (var i = 1; i < 13; i += 1) {
             var tick = $tick.clone();
@@ -9958,7 +8231,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             });
             tick.html(i === 0 ? '00' : i);
             this.hoursView.appendChild(tick[0]);
-            // tick.on(mousedownEvent, mousedown);
           }
         } else {
           for (var _i2 = 0; _i2 < 24; _i2 += 1) {
@@ -9972,7 +8244,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             });
             _tick.html(_i2 === 0 ? '00' : _i2);
             this.hoursView.appendChild(_tick[0]);
-            // tick.on(mousedownEvent, mousedown);
           }
         }
       }
@@ -9980,7 +8251,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       key: "_buildMinutesView",
       value: function _buildMinutesView() {
         var $tick = $('<div class="timepicker-tick"></div>');
-        // Minutes view
         for (var i = 0; i < 60; i += 5) {
           var tick = $tick.clone();
           var radian = i / 30 * Math.PI;
@@ -10010,7 +8280,6 @@ $jscomp.polyfill = function (e, r, p, m) {
     }, {
       key: "_updateTimeFromInput",
       value: function _updateTimeFromInput() {
-        // Get the time
         var value = ((this.el.value || this.options.defaultTime || '') + '').split(':');
         if (this.options.twelveHour && !(typeof value[1] === 'undefined')) {
           if (value[1].toUpperCase().indexOf('AM') > 0) {
@@ -10038,7 +8307,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       key: "showView",
       value: function showView(view, delay) {
         if (view === 'minutes' && $(this.hoursView).css('visibility') === 'visible') {
-          // raiseCallback(this.options.beforeHourSelect);
         }
         var isHours = view === 'hours',
             nextView = isHours ? this.hoursView : this.minutesView,
@@ -10048,14 +8316,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(this.spanHours).toggleClass('text-primary', isHours);
         $(this.spanMinutes).toggleClass('text-primary', !isHours);
 
-        // Transition view
         hideView.classList.add('timepicker-dial-out');
         $(nextView).css('visibility', 'visible').removeClass('timepicker-dial-out');
 
-        // Reset clock hand
         this.resetClock(delay);
 
-        // After transitions ended
         clearTimeout(this.toggleViewTimer);
         this.toggleViewTimer = setTimeout(function () {
           $(hideView).css('visibility', 'hidden');
@@ -10100,18 +8365,14 @@ $jscomp.polyfill = function (e, r, p, m) {
           radius = this.options.outerRadius;
         }
 
-        // Radian should in range [0, 2PI]
         if (radian < 0) {
           radian = Math.PI * 2 + radian;
         }
 
-        // Get the round value
         var value = Math.round(radian / unit);
 
-        // Get the round radian
         radian = value * unit;
 
-        // Correct the hours or minutes
         if (this.options.twelveHour) {
           if (isHours) {
             if (value === 0) value = 12;
@@ -10135,10 +8396,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // Once hours or minutes changed, vibrate the device
         if (this[this.currentView] !== value) {
           if (this.vibrate && this.options.vibrate) {
-            // Do not vibrate too frequently
             if (!this.vibrateTimer) {
               navigator[this.vibrate](10);
               this.vibrateTimer = setTimeout(function () {
@@ -10155,7 +8414,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this['spanMinutes'].innerHTML = Timepicker._addLeadingZero(value);
         }
 
-        // Set clock hand and others' position
         var cx1 = Math.sin(radian) * (radius - this.options.tickRadius),
             cy1 = -Math.cos(radian) * (radius - this.options.tickRadius),
             cx2 = Math.sin(radian) * radius,
@@ -10189,14 +8447,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.modal.close();
       }
 
-      /**
-       * Finish timepicker selection.
-       */
-
     }, {
       key: "done",
       value: function done(e, clearValue) {
-        // Set input value
         var last = this.el.value;
         var value = clearValue ? '' : Timepicker._addLeadingZero(this.hours) + ':' + Timepicker._addLeadingZero(this.minutes);
         this.time = value;
@@ -10205,7 +8458,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
         this.el.value = value;
 
-        // Trigger change event
         if (value !== last) {
           this.$el.trigger('change');
         }
@@ -10235,31 +8487,14 @@ $jscomp.polyfill = function (e, r, p, m) {
         return document.createElementNS(svgNS, name);
       }
 
-      /**
-       * @typedef {Object} Point
-       * @property {number} x The X Coordinate
-       * @property {number} y The Y Coordinate
-       */
-
-      /**
-       * Get x position of mouse or touch event
-       * @param {Event} e
-       * @return {Point} x and y location
-       */
-
     }, {
       key: "_Pos",
       value: function _Pos(e) {
         if (e.targetTouches && e.targetTouches.length >= 1) {
           return { x: e.targetTouches[0].clientX, y: e.targetTouches[0].clientY };
         }
-        // mouse event
         return { x: e.clientX, y: e.clientY };
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -10290,20 +8525,9 @@ $jscomp.polyfill = function (e, r, p, m) {
 
   var _defaults = {};
 
-  /**
-   * @class
-   *
-   */
-
   var CharacterCounter = function (_Component17) {
     _inherits(CharacterCounter, _Component17);
 
-    /**
-     * Construct CharacterCounter instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function CharacterCounter(el, options) {
       _classCallCheck(this, CharacterCounter);
 
@@ -10311,9 +8535,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this61.el.M_CharacterCounter = _this61;
 
-      /**
-       * Options for the character counter
-       */
       _this61.options = $.extend({}, CharacterCounter.defaults, options);
 
       _this61.isInvalid = false;
@@ -10326,19 +8547,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(CharacterCounter, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.CharacterCounter = undefined;
         this._removeCounter();
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -10349,20 +8562,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('input', this._handleUpdateCounterBound, true);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
         this.el.removeEventListener('focus', this._handleUpdateCounterBound, true);
         this.el.removeEventListener('input', this._handleUpdateCounterBound, true);
       }
-
-      /**
-       * Setup counter element
-       */
 
     }, {
       key: "_setupCounter",
@@ -10377,19 +8582,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$el.parent().append(this.counterEl);
       }
 
-      /**
-       * Remove counter element
-       */
-
     }, {
       key: "_removeCounter",
       value: function _removeCounter() {
         $(this.counterEl).remove();
       }
-
-      /**
-       * Update counter
-       */
 
     }, {
       key: "updateCounter",
@@ -10406,10 +8603,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         $(this.counterEl).html(counterString);
       }
-
-      /**
-       * Add validation classes
-       */
 
     }, {
       key: "_validateInput",
@@ -10428,10 +8621,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(CharacterCounter.__proto__ || Object.getPrototypeOf(CharacterCounter), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -10459,31 +8648,20 @@ $jscomp.polyfill = function (e, r, p, m) {
   'use strict';
 
   var _defaults = {
-    duration: 200, // ms
-    dist: -100, // zoom scale TODO: make this more intuitive as an option
-    shift: 0, // spacing for center image
-    padding: 0, // Padding between non center items
-    numVisible: 5, // Number of visible items in carousel
-    fullWidth: false, // Change to full width styles
-    indicators: false, // Toggle indicators
-    noWrap: false, // Don't wrap around and cycle through items.
-    onCycleTo: null // Callback for when a new slide is cycled to.
+    duration: 200, 
+    dist: -100, 
+    shift: 0, 
+    padding: 0, 
+    numVisible: 5, 
+    fullWidth: false, 
+    indicators: false, 
+    noWrap: false, 
+    onCycleTo: null 
   };
-
-  /**
-   * @class
-   *
-   */
 
   var Carousel = function (_Component18) {
     _inherits(Carousel, _Component18);
 
-    /**
-     * Construct Carousel instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Carousel(el, options) {
       _classCallCheck(this, Carousel);
 
@@ -10491,22 +8669,8 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this62.el.M_Carousel = _this62;
 
-      /**
-       * Options for the carousel
-       * @member Carousel#options
-       * @prop {Number} duration
-       * @prop {Number} dist
-       * @prop {Number} shift
-       * @prop {Number} padding
-       * @prop {Number} numVisible
-       * @prop {Boolean} fullWidth
-       * @prop {Boolean} indicators
-       * @prop {Boolean} noWrap
-       * @prop {Function} onCycleTo
-       */
       _this62.options = $.extend({}, Carousel.defaults, options);
 
-      // Setup
       _this62.hasMultipleSlides = _this62.$el.find('.carousel-item').length > 1;
       _this62.showIndicators = _this62.options.indicators && _this62.hasMultipleSlides;
       _this62.noWrap = _this62.options.noWrap || !_this62.hasMultipleSlides;
@@ -10516,29 +8680,25 @@ $jscomp.polyfill = function (e, r, p, m) {
       _this62.images = [];
       _this62.itemWidth = _this62.$el.find('.carousel-item').first().innerWidth();
       _this62.itemHeight = _this62.$el.find('.carousel-item').first().innerHeight();
-      _this62.dim = _this62.itemWidth * 2 + _this62.options.padding || 1; // Make sure dim is non zero for divisions.
+      _this62.dim = _this62.itemWidth * 2 + _this62.options.padding || 1; 
       _this62._autoScrollBound = _this62._autoScroll.bind(_this62);
       _this62._trackBound = _this62._track.bind(_this62);
 
-      // Full Width carousel setup
       if (_this62.options.fullWidth) {
         _this62.options.dist = 0;
         _this62._setCarouselHeight();
 
-        // Offset fixed items when indicators.
         if (_this62.showIndicators) {
           _this62.$el.find('.carousel-fixed-item').addClass('with-indicators');
         }
       }
 
-      // Iterate through slides
       _this62.$indicators = $('<ul class="indicators"></ul>');
       _this62.$el.find('.carousel-item').each(function (el, i) {
         _this62.images.push(el);
         if (_this62.showIndicators) {
           var $indicator = $('<li class="indicator-item"></li>');
 
-          // Add active to first by default.
           if (i === 0) {
             $indicator[0].classList.add('active');
           }
@@ -10551,10 +8711,8 @@ $jscomp.polyfill = function (e, r, p, m) {
       }
       _this62.count = _this62.images.length;
 
-      // Cap numVisible at count
       _this62.options.numVisible = Math.min(_this62.count, _this62.options.numVisible);
 
-      // Setup cross browser string
       _this62.xform = 'transform';
       ['webkit', 'Moz', 'O', 'ms'].every(function (prefix) {
         var e = prefix + 'Transform';
@@ -10573,18 +8731,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Carousel, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.M_Carousel = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -10615,16 +8765,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           });
         }
 
-        // Resize
         var throttledResize = M.throttle(this._handleResize, 200);
         this._handleThrottledResizeBound = throttledResize.bind(this);
 
         window.addEventListener('resize', this._handleThrottledResizeBound);
       }
-
-      /**
-       * Remove Event Handlers
-       */
 
     }, {
       key: "_removeEventHandlers",
@@ -10651,15 +8796,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         window.removeEventListener('resize', this._handleThrottledResizeBound);
       }
 
-      /**
-       * Handle Carousel Tap
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleCarouselTap",
       value: function _handleCarouselTap(e) {
-        // Fixes firefox draggable image bug
         if (e.type === 'mousedown' && $(e.target).is('img')) {
           e.preventDefault();
         }
@@ -10676,11 +8815,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.ticker = setInterval(this._trackBound, 100);
       }
 
-      /**
-       * Handle Carousel Drag
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleCarouselDrag",
       value: function _handleCarouselDrag(e) {
@@ -10694,35 +8828,26 @@ $jscomp.polyfill = function (e, r, p, m) {
           delta = this.reference - x;
           deltaY = Math.abs(this.referenceY - y);
           if (deltaY < 30 && !this.verticalDragged) {
-            // If vertical scrolling don't allow dragging.
             if (delta > 2 || delta < -2) {
               this.dragged = true;
               this.reference = x;
               this._scroll(this.offset + delta);
             }
           } else if (this.dragged) {
-            // If dragging don't allow vertical scroll.
             e.preventDefault();
             e.stopPropagation();
             return false;
           } else {
-            // Vertical scrolling.
             this.verticalDragged = true;
           }
         }
 
         if (this.dragged) {
-          // If dragging don't allow vertical scroll.
           e.preventDefault();
           e.stopPropagation();
           return false;
         }
       }
-
-      /**
-       * Handle Carousel Release
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleCarouselRelease",
@@ -10741,7 +8866,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
         this.target = Math.round(this.target / this.dim) * this.dim;
 
-        // No wrap of items.
         if (this.noWrap) {
           if (this.target >= this.dim * (this.count - 1)) {
             this.target = this.dim * (this.count - 1);
@@ -10760,15 +8884,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         return false;
       }
 
-      /**
-       * Handle Carousel CLick
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleCarouselClick",
       value: function _handleCarouselClick(e) {
-        // Disable clicks if carousel was dragged.
         if (this.dragged) {
           e.preventDefault();
           e.stopPropagation();
@@ -10777,7 +8895,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           var clickedIndex = $(e.target).closest('.carousel-item').index();
           var diff = this._wrap(this.center) - clickedIndex;
 
-          // Disable clicks if carousel was shifted by click
           if (diff !== 0) {
             e.preventDefault();
             e.stopPropagation();
@@ -10785,11 +8902,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._cycleTo(clickedIndex);
         }
       }
-
-      /**
-       * Handle Indicator CLick
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleIndicatorClick",
@@ -10801,11 +8913,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._cycleTo(indicator.index());
         }
       }
-
-      /**
-       * Handle Throttle Resize
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleResize",
@@ -10822,11 +8929,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Set carousel height based on first slide
-       * @param {Booleam} imageOnly - true for image slides
-       */
-
     }, {
       key: "_setCarouselHeight",
       value: function _setCarouselHeight(imageOnly) {
@@ -10836,19 +8938,16 @@ $jscomp.polyfill = function (e, r, p, m) {
         var firstImage = firstSlide.find('img').first();
         if (firstImage.length) {
           if (firstImage[0].complete) {
-            // If image won't trigger the load event
             var imageHeight = firstImage.height();
             if (imageHeight > 0) {
               this.$el.css('height', imageHeight + 'px');
             } else {
-              // If image still has no height, use the natural dimensions to calculate
               var naturalWidth = firstImage[0].naturalWidth;
               var naturalHeight = firstImage[0].naturalHeight;
               var adjustedHeight = this.$el.width() / naturalWidth * naturalHeight;
               this.$el.css('height', adjustedHeight + 'px');
             }
           } else {
-            // Get height when image is loaded normally
             firstImage.one('load', function (el, i) {
               _this65.$el.css('height', el.offsetHeight + 'px');
             });
@@ -10859,54 +8958,31 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Get x position from event
-       * @param {Event} e
-       */
-
     }, {
       key: "_xpos",
       value: function _xpos(e) {
-        // touch event
         if (e.targetTouches && e.targetTouches.length >= 1) {
           return e.targetTouches[0].clientX;
         }
 
-        // mouse event
         return e.clientX;
       }
-
-      /**
-       * Get y position from event
-       * @param {Event} e
-       */
 
     }, {
       key: "_ypos",
       value: function _ypos(e) {
-        // touch event
         if (e.targetTouches && e.targetTouches.length >= 1) {
           return e.targetTouches[0].clientY;
         }
 
-        // mouse event
         return e.clientY;
       }
-
-      /**
-       * Wrap index
-       * @param {Number} x
-       */
 
     }, {
       key: "_wrap",
       value: function _wrap(x) {
         return x >= this.count ? x % this.count : x < 0 ? this._wrap(this.count + x % this.count) : x;
       }
-
-      /**
-       * Tracks scrolling information
-       */
 
     }, {
       key: "_track",
@@ -10926,10 +9002,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.velocity = 0.8 * v + 0.2 * this.velocity;
       }
 
-      /**
-       * Auto scrolls to nearest carousel item.
-       */
-
     }, {
       key: "_autoScroll",
       value: function _autoScroll() {
@@ -10948,17 +9020,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Scroll to target
-       * @param {Number} x
-       */
-
     }, {
       key: "_scroll",
       value: function _scroll(x) {
         var _this66 = this;
 
-        // Track scrolling state
         if (!this.$el.hasClass('scrolling')) {
           this.el.classList.add('scrolling');
         }
@@ -10969,7 +9035,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           _this66.$el.removeClass('scrolling');
         }, this.options.duration);
 
-        // Start actual scroll
         var i = void 0,
             half = void 0,
             delta = void 0,
@@ -10999,7 +9064,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           centerTweenedOpacity = 1 - numVisibleOffset * tween;
         }
 
-        // Set indicator active
         if (this.showIndicators) {
           var diff = this.center % this.count;
           var activeIndicator = this.$indicators.find('.indicator-item.active');
@@ -11009,12 +9073,9 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // center
-        // Don't show wrapped items.
         if (!this.noWrap || this.center >= 0 && this.center < this.count) {
           el = this.images[this._wrap(this.center)];
 
-          // Add active class to center item.
           if (!$(el).hasClass('active')) {
             this.$el.find('.carousel-item').removeClass('active');
             el.classList.add('active');
@@ -11024,7 +9085,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
 
         for (i = 1; i <= half; ++i) {
-          // right side
           if (this.options.fullWidth) {
             zTranslation = this.options.dist;
             tweenedOpacity = i === half && delta < 0 ? 1 - tween : 1;
@@ -11032,14 +9092,12 @@ $jscomp.polyfill = function (e, r, p, m) {
             zTranslation = this.options.dist * (i * 2 + tween * dir);
             tweenedOpacity = 1 - numVisibleOffset * (i * 2 + tween * dir);
           }
-          // Don't show wrapped items.
           if (!this.noWrap || this.center + i < this.count) {
             el = this.images[this._wrap(this.center + i)];
             var _transformString = alignment + " translateX(" + (this.options.shift + (this.dim * i - delta) / 2) + "px) translateZ(" + zTranslation + "px)";
             this._updateItemStyle(el, tweenedOpacity, -i, _transformString);
           }
 
-          // left side
           if (this.options.fullWidth) {
             zTranslation = this.options.dist;
             tweenedOpacity = i === half && delta > 0 ? 1 - tween : 1;
@@ -11047,7 +9105,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             zTranslation = this.options.dist * (i * 2 - tween * dir);
             tweenedOpacity = 1 - numVisibleOffset * (i * 2 - tween * dir);
           }
-          // Don't show wrapped items.
           if (!this.noWrap || this.center - i >= 0) {
             el = this.images[this._wrap(this.center - i)];
             var _transformString2 = alignment + " translateX(" + (-this.options.shift + (-this.dim * i - delta) / 2) + "px) translateZ(" + zTranslation + "px)";
@@ -11055,34 +9112,22 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // center
-        // Don't show wrapped items.
         if (!this.noWrap || this.center >= 0 && this.center < this.count) {
           el = this.images[this._wrap(this.center)];
           var _transformString3 = alignment + " translateX(" + -delta / 2 + "px) translateX(" + dir * this.options.shift * tween + "px) translateZ(" + this.options.dist * tween + "px)";
           this._updateItemStyle(el, centerTweenedOpacity, 0, _transformString3);
         }
 
-        // onCycleTo callback
         var $currItem = this.$el.find('.carousel-item').eq(this._wrap(this.center));
         if (lastCenter !== this.center && typeof this.options.onCycleTo === 'function') {
           this.options.onCycleTo.call(this, $currItem[0], this.dragged);
         }
 
-        // One time callback
         if (typeof this.oneTimeCallback === 'function') {
           this.oneTimeCallback.call(this, $currItem[0], this.dragged);
           this.oneTimeCallback = null;
         }
       }
-
-      /**
-       * Cycle to target
-       * @param {Element} el
-       * @param {Number} opacity
-       * @param {Number} zIndex
-       * @param {String} transform
-       */
 
     }, {
       key: "_updateItemStyle",
@@ -11093,18 +9138,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         el.style.visibility = 'visible';
       }
 
-      /**
-       * Cycle to target
-       * @param {Number} n
-       * @param {Function} callback
-       */
-
     }, {
       key: "_cycleTo",
       value: function _cycleTo(n, callback) {
         var diff = this.center % this.count - n;
 
-        // Account for wraparound.
         if (!this.noWrap) {
           if (diff < 0) {
             if (Math.abs(diff + this.count) < Math.abs(diff)) {
@@ -11118,32 +9156,23 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
 
         this.target = this.dim * Math.round(this.offset / this.dim);
-        // Next
         if (diff < 0) {
           this.target += this.dim * Math.abs(diff);
 
-          // Prev
         } else if (diff > 0) {
           this.target -= this.dim * diff;
         }
 
-        // Set one time callback
         if (typeof callback === 'function') {
           this.oneTimeCallback = callback;
         }
 
-        // Scroll
         if (this.offset !== this.target) {
           this.amplitude = this.target - this.offset;
           this.timestamp = Date.now();
           requestAnimationFrame(this._autoScrollBound);
         }
       }
-
-      /**
-       * Cycle to next item
-       * @param {Number} [n]
-       */
 
     }, {
       key: "next",
@@ -11163,11 +9192,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._cycleTo(index);
       }
 
-      /**
-       * Cycle to previous item
-       * @param {Number} [n]
-       */
-
     }, {
       key: "prev",
       value: function prev(n) {
@@ -11186,12 +9210,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this._cycleTo(index);
       }
-
-      /**
-       * Cycle to nth item
-       * @param {Number} [n]
-       * @param {Function} callback
-       */
 
     }, {
       key: "set",
@@ -11215,10 +9233,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Carousel.__proto__ || Object.getPrototypeOf(Carousel), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -11250,20 +9264,9 @@ $jscomp.polyfill = function (e, r, p, m) {
     onClose: undefined
   };
 
-  /**
-   * @class
-   *
-   */
-
   var TapTarget = function (_Component19) {
     _inherits(TapTarget, _Component19);
 
-    /**
-     * Construct TapTarget instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function TapTarget(el, options) {
       _classCallCheck(this, TapTarget);
 
@@ -11271,17 +9274,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this67.el.M_TapTarget = _this67;
 
-      /**
-       * Options for the select
-       * @member TapTarget#options
-       * @prop {Function} onOpen - Callback function called when feature discovery is opened
-       * @prop {Function} onClose - Callback function called when feature discovery is closed
-       */
       _this67.options = $.extend({}, TapTarget.defaults, options);
 
       _this67.isOpen = false;
 
-      // setup
       _this67.$origin = $('#' + _this67.$el.attr('data-target'));
       _this67._setup();
 
@@ -11293,18 +9289,10 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(TapTarget, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this.el.TapTarget = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -11316,16 +9304,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('click', this._handleTargetClickBound);
         this.originEl.addEventListener('click', this._handleOriginClickBound);
 
-        // Resize
         var throttledResize = M.throttle(this._handleResize, 200);
         this._handleThrottledResizeBound = throttledResize.bind(this);
 
         window.addEventListener('resize', this._handleThrottledResizeBound);
       }
-
-      /**
-       * Remove Event Handlers
-       */
 
     }, {
       key: "_removeEventHandlers",
@@ -11335,21 +9318,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         window.removeEventListener('resize', this._handleThrottledResizeBound);
       }
 
-      /**
-       * Handle Target Click
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleTargetClick",
       value: function _handleTargetClick(e) {
         this.open();
       }
-
-      /**
-       * Handle Origin Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleOriginClick",
@@ -11357,21 +9330,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.close();
       }
 
-      /**
-       * Handle Resize
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleResize",
       value: function _handleResize(e) {
         this._calculatePositioning();
       }
-
-      /**
-       * Handle Resize
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleDocumentClick",
@@ -11383,20 +9346,14 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Setup Tap Target
-       */
-
     }, {
       key: "_setup",
       value: function _setup() {
-        // Creating tap target
         this.wrapper = this.$el.parent()[0];
         this.waveEl = $(this.wrapper).find('.tap-target-wave')[0];
         this.originEl = $(this.wrapper).find('.tap-target-origin')[0];
         this.contentEl = this.$el.find('.tap-target-content')[0];
 
-        // Creating wrapper
         if (!$(this.wrapper).hasClass('.tap-target-wrapper')) {
           this.wrapper = document.createElement('div');
           this.wrapper.classList.add('tap-target-wrapper');
@@ -11404,19 +9361,16 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.wrapper.append(this.el);
         }
 
-        // Creating content
         if (!this.contentEl) {
           this.contentEl = document.createElement('div');
           this.contentEl.classList.add('tap-target-content');
           this.$el.append(this.contentEl);
         }
 
-        // Creating foreground wave
         if (!this.waveEl) {
           this.waveEl = document.createElement('div');
           this.waveEl.classList.add('tap-target-wave');
 
-          // Creating origin
           if (!this.originEl) {
             this.originEl = this.$origin.clone(true, true);
             this.originEl.addClass('tap-target-origin');
@@ -11430,14 +9384,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Calculate positioning
-       */
-
     }, {
       key: "_calculatePositioning",
       value: function _calculatePositioning() {
-        // Element or parent is fixed position?
         var isFixed = this.$origin.css('position') === 'fixed';
         if (!isFixed) {
           var parents = this.$origin.parents();
@@ -11449,13 +9398,11 @@ $jscomp.polyfill = function (e, r, p, m) {
           }
         }
 
-        // Calculating origin
         var originWidth = this.$origin.outerWidth();
         var originHeight = this.$origin.outerHeight();
         var originTop = isFixed ? this.$origin.offset().top - M.getDocumentScrollTop() : this.$origin.offset().top;
         var originLeft = isFixed ? this.$origin.offset().left - M.getDocumentScrollLeft() : this.$origin.offset().left;
 
-        // Calculating screen
         var windowWidth = window.innerWidth;
         var windowHeight = window.innerHeight;
         var centerX = windowWidth / 2;
@@ -11466,14 +9413,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         var isBottom = originTop > centerY;
         var isCenterX = originLeft >= windowWidth * 0.25 && originLeft <= windowWidth * 0.75;
 
-        // Calculating tap target
         var tapTargetWidth = this.$el.outerWidth();
         var tapTargetHeight = this.$el.outerHeight();
         var tapTargetTop = originTop + originHeight / 2 - tapTargetHeight / 2;
         var tapTargetLeft = originLeft + originWidth / 2 - tapTargetWidth / 2;
         var tapTargetPosition = isFixed ? 'fixed' : 'absolute';
 
-        // Calculating content
         var tapTargetTextWidth = isCenterX ? tapTargetWidth : tapTargetWidth / 2 + originWidth;
         var tapTargetTextHeight = tapTargetHeight / 2;
         var tapTargetTextTop = isTop ? tapTargetHeight / 2 : 0;
@@ -11483,13 +9428,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         var tapTargetTextPadding = originWidth;
         var tapTargetTextAlign = isBottom ? 'bottom' : 'top';
 
-        // Calculating wave
         var tapTargetWaveWidth = originWidth > originHeight ? originWidth * 2 : originWidth * 2;
         var tapTargetWaveHeight = tapTargetWaveWidth;
         var tapTargetWaveTop = tapTargetHeight / 2 - tapTargetWaveHeight / 2;
         var tapTargetWaveLeft = tapTargetWidth / 2 - tapTargetWaveWidth / 2;
 
-        // Setting tap target
         var tapTargetWrapperCssObj = {};
         tapTargetWrapperCssObj.top = isTop ? tapTargetTop + 'px' : '';
         tapTargetWrapperCssObj.right = isRight ? windowWidth - tapTargetLeft - tapTargetWidth + 'px' : '';
@@ -11498,7 +9441,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         tapTargetWrapperCssObj.position = tapTargetPosition;
         $(this.wrapper).css(tapTargetWrapperCssObj);
 
-        // Setting content
         $(this.contentEl).css({
           width: tapTargetTextWidth + 'px',
           height: tapTargetTextHeight + 'px',
@@ -11510,7 +9452,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           verticalAlign: tapTargetTextAlign
         });
 
-        // Setting wave
         $(this.waveEl).css({
           top: tapTargetWaveTop + 'px',
           left: tapTargetWaveLeft + 'px',
@@ -11519,10 +9460,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Open TapTarget
-       */
-
     }, {
       key: "open",
       value: function open() {
@@ -11530,7 +9467,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           return;
         }
 
-        // onOpen callback
         if (typeof this.options.onOpen === 'function') {
           this.options.onOpen.call(this, this.$origin[0]);
         }
@@ -11542,10 +9478,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         document.body.addEventListener('touchend', this._handleDocumentClickBound);
       }
 
-      /**
-       * Close Tap Target
-       */
-
     }, {
       key: "close",
       value: function close() {
@@ -11553,7 +9485,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           return;
         }
 
-        // onClose callback
         if (typeof this.options.onClose === 'function') {
           this.options.onClose.call(this, this.$origin[0]);
         }
@@ -11569,10 +9500,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(TapTarget.__proto__ || Object.getPrototypeOf(TapTarget), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -11604,24 +9531,12 @@ $jscomp.polyfill = function (e, r, p, m) {
     dropdownOptions: {}
   };
 
-  /**
-   * @class
-   *
-   */
-
   var FormSelect = function (_Component20) {
     _inherits(FormSelect, _Component20);
 
-    /**
-     * Construct FormSelect instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function FormSelect(el, options) {
       _classCallCheck(this, FormSelect);
 
-      // Don't init if browser default version
       var _this68 = _possibleConstructorReturn(this, (FormSelect.__proto__ || Object.getPrototypeOf(FormSelect)).call(this, FormSelect, el, options));
 
       if (_this68.$el.hasClass('browser-default')) {
@@ -11630,18 +9545,13 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this68.el.M_FormSelect = _this68;
 
-      /**
-       * Options for the select
-       * @member FormSelect#options
-       */
       _this68.options = $.extend({}, FormSelect.defaults, options);
 
       _this68.isMultiple = _this68.$el.prop('multiple');
 
-      // Setup
       _this68.el.tabIndex = -1;
       _this68._keysSelected = {};
-      _this68._valueDict = {}; // Maps key to original and generated option element.
+      _this68._valueDict = {}; 
       _this68._setupDropdown();
 
       _this68._setupEventHandlers();
@@ -11651,19 +9561,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(FormSelect, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this._removeDropdown();
         this.el.M_FormSelect = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -11681,10 +9583,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.input.addEventListener('click', this._handleInputClickBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -11697,21 +9595,11 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.input.removeEventListener('click', this._handleInputClickBound);
       }
 
-      /**
-       * Handle Select Change
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleSelectChange",
       value: function _handleSelectChange(e) {
         this._setValueToInput();
       }
-
-      /**
-       * Handle Option Click
-       * @param {Event} e
-       */
 
     }, {
       key: "_handleOptionClick",
@@ -11723,7 +9611,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           var selected = true;
 
           if (this.isMultiple) {
-            // Deselect placeholder option if still selected.
             var placeholderOption = $(this.dropdownOptions).find('li.disabled.selected');
             if (placeholderOption.length) {
               placeholderOption.removeClass('selected');
@@ -11736,8 +9623,6 @@ $jscomp.polyfill = function (e, r, p, m) {
             $(option).toggleClass('selected', selected);
           }
 
-          // Set selected on original select option
-          // Only trigger if selected state changed
           var prevSelected = $(this._valueDict[key].el).prop('selected');
           if (prevSelected !== selected) {
             $(this._valueDict[key].el).prop('selected', selected);
@@ -11748,10 +9633,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         e.stopPropagation();
       }
 
-      /**
-       * Handle Input Click
-       */
-
     }, {
       key: "_handleInputClick",
       value: function _handleInputClick() {
@@ -11760,10 +9641,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           this._setSelectedStates();
         }
       }
-
-      /**
-       * Setup dropdown
-       */
 
     }, {
       key: "_setupDropdown",
@@ -11779,17 +9656,14 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.wrapper.classList.add('disabled');
         }
 
-        // Create dropdown
         this.$selectOptions = this.$el.children('option, optgroup');
         this.dropdownOptions = document.createElement('ul');
         this.dropdownOptions.id = "select-options-" + M.guid();
         $(this.dropdownOptions).addClass('dropdown-content select-dropdown ' + (this.isMultiple ? 'multiple-select-dropdown' : ''));
 
-        // Create dropdown structure.
         if (this.$selectOptions.length) {
           this.$selectOptions.each(function (el) {
             if ($(el).is('option')) {
-              // Direct descendant option.
               var optionEl = void 0;
               if (_this71.isMultiple) {
                 optionEl = _this71._appendOptionWithIcon(_this71.$el, el, 'multiple');
@@ -11799,7 +9673,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
               _this71._addOptionToValueDict(el, optionEl);
             } else if ($(el).is('optgroup')) {
-              // Optgroup.
               var selectOptions = $(el).children('option');
               $(_this71.dropdownOptions).append($('<li class="optgroup"><span>' + el.getAttribute('label') + '</span></li>')[0]);
 
@@ -11813,7 +9686,6 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         this.$el.after(this.dropdownOptions);
 
-        // Add input dropdown
         this.input = document.createElement('input');
         $(this.input).addClass('select-dropdown dropdown-trigger');
         this.input.setAttribute('type', 'text');
@@ -11826,29 +9698,24 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$el.before(this.input);
         this._setValueToInput();
 
-        // Add caret
         var dropdownIcon = $('<svg class="caret" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/><path d="M0 0h24v24H0z" fill="none"/></svg>');
         this.$el.before(dropdownIcon[0]);
 
-        // Initialize dropdown
         if (!this.el.disabled) {
           var dropdownOptions = $.extend({}, this.options.dropdownOptions);
 
-          // Add callback for centering selected option when dropdown content is scrollable
           dropdownOptions.onOpenEnd = function (el) {
             var selectedOption = $(_this71.dropdownOptions).find('.selected').first();
 
             if (selectedOption.length) {
-              // Focus selected option in dropdown
               M.keyDown = true;
               _this71.dropdown.focusedIndex = selectedOption.index();
               _this71.dropdown._focusFocusedItem();
               M.keyDown = false;
 
-              // Handle scrolling to selected option
               if (_this71.dropdown.isScrollable) {
-                var scrollOffset = selectedOption[0].getBoundingClientRect().top - _this71.dropdownOptions.getBoundingClientRect().top; // scroll to selected option
-                scrollOffset -= _this71.dropdownOptions.clientHeight / 2; // center in dropdown
+                var scrollOffset = selectedOption[0].getBoundingClientRect().top - _this71.dropdownOptions.getBoundingClientRect().top; 
+                scrollOffset -= _this71.dropdownOptions.clientHeight / 2; 
                 _this71.dropdownOptions.scrollTop = scrollOffset;
               }
             }
@@ -11860,15 +9727,8 @@ $jscomp.polyfill = function (e, r, p, m) {
           this.dropdown = M.Dropdown.init(this.input, dropdownOptions);
         }
 
-        // Add initial selections
         this._setSelectedStates();
       }
-
-      /**
-       * Add option to value dict
-       * @param {Element} el  original option element
-       * @param {Element} optionEl  generated option element
-       */
 
     }, {
       key: "_addOptionToValueDict",
@@ -11883,10 +9743,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this._valueDict[key] = obj;
       }
 
-      /**
-       * Remove dropdown
-       */
-
     }, {
       key: "_removeDropdown",
       value: function _removeDropdown() {
@@ -11897,18 +9753,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(this.wrapper).remove();
       }
 
-      /**
-       * Setup dropdown
-       * @param {Element} select  select element
-       * @param {Element} option  option element from select
-       * @param {String} type
-       * @return {Element}  option element added
-       */
-
     }, {
       key: "_appendOptionWithIcon",
       value: function _appendOptionWithIcon(select, option, type) {
-        // Add disabled attr if disabled
         var disabledClass = option.disabled ? 'disabled ' : '';
         var optgroupClass = type === 'optgroup-option' ? 'optgroup-option ' : '';
         var multipleCheckbox = this.isMultiple ? "<label><input type=\"checkbox\"" + disabledClass + "\"/><span>" + option.innerHTML + "</span></label>" : option.innerHTML;
@@ -11918,23 +9765,15 @@ $jscomp.polyfill = function (e, r, p, m) {
         liEl.addClass(disabledClass + " " + optgroupClass);
         liEl.append(spanEl);
 
-        // add icons
         var iconUrl = option.getAttribute('data-icon');
         if (!!iconUrl) {
           var imgEl = $("<img alt=\"\" src=\"" + iconUrl + "\">");
           liEl.prepend(imgEl);
         }
 
-        // Check for multiple type.
         $(this.dropdownOptions).append(liEl[0]);
         return liEl[0];
       }
-
-      /**
-       * Toggle entry from option
-       * @param {String} key  Option key
-       * @return {Boolean}  if entry was added or removed
-       */
 
     }, {
       key: "_toggleEntryFromArray",
@@ -11950,18 +9789,12 @@ $jscomp.polyfill = function (e, r, p, m) {
 
         $optionLi.toggleClass('selected', notAdded);
 
-        // Set checkbox checked value
         $optionLi.find('input[type="checkbox"]').prop('checked', notAdded);
 
-        // use notAdded instead of true (to detect if the option is selected or not)
         $optionLi.prop('selected', notAdded);
 
         return notAdded;
       }
-
-      /**
-       * Set text value to input
-       */
 
     }, {
       key: "_setValueToInput",
@@ -11986,10 +9819,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.input.value = values.join(', ');
       }
 
-      /**
-       * Set selected state of dropdown to match actual select element
-       */
-
     }, {
       key: "_setSelectedStates",
       value: function _setSelectedStates() {
@@ -12008,12 +9837,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Make option as selected and scroll to selected position
-       * @param {jQuery} collection  Select options jQuery element
-       * @param {Element} newOption  element of the new option
-       */
-
     }, {
       key: "_activateOption",
       value: function _activateOption(collection, newOption) {
@@ -12025,11 +9848,6 @@ $jscomp.polyfill = function (e, r, p, m) {
           option.addClass('selected');
         }
       }
-
-      /**
-       * Get Selected Values
-       * @return {Array}  Array of selected values
-       */
 
     }, {
       key: "getSelectedValues",
@@ -12045,10 +9863,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(FormSelect.__proto__ || Object.getPrototypeOf(FormSelect), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",
@@ -12077,20 +9891,9 @@ $jscomp.polyfill = function (e, r, p, m) {
 
   var _defaults = {};
 
-  /**
-   * @class
-   *
-   */
-
   var Range = function (_Component21) {
     _inherits(Range, _Component21);
 
-    /**
-     * Construct Range instance
-     * @constructor
-     * @param {Element} el
-     * @param {Object} options
-     */
     function Range(el, options) {
       _classCallCheck(this, Range);
 
@@ -12098,15 +9901,10 @@ $jscomp.polyfill = function (e, r, p, m) {
 
       _this72.el.M_Range = _this72;
 
-      /**
-       * Options for the range
-       * @member Range#options
-       */
       _this72.options = $.extend({}, Range.defaults, options);
 
       _this72._mousedown = false;
 
-      // Setup
       _this72._setupThumb();
 
       _this72._setupEventHandlers();
@@ -12116,19 +9914,11 @@ $jscomp.polyfill = function (e, r, p, m) {
     _createClass(Range, [{
       key: "destroy",
 
-
-      /**
-       * Teardown component
-       */
       value: function destroy() {
         this._removeEventHandlers();
         this._removeThumb();
         this.el.M_Range = undefined;
       }
-
-      /**
-       * Setup Event Handlers
-       */
 
     }, {
       key: "_setupEventHandlers",
@@ -12156,10 +9946,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.addEventListener('touchleave', this._handleRangeBlurMouseoutTouchleaveBound);
       }
 
-      /**
-       * Remove Event Handlers
-       */
-
     }, {
       key: "_removeEventHandlers",
       value: function _removeEventHandlers() {
@@ -12180,11 +9966,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.el.removeEventListener('touchleave', this._handleRangeBlurMouseoutTouchleaveBound);
       }
 
-      /**
-       * Handle Range Change
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleRangeChange",
       value: function _handleRangeChange() {
@@ -12198,15 +9979,9 @@ $jscomp.polyfill = function (e, r, p, m) {
         $(this.thumb).addClass('active').css('left', offsetLeft + 'px');
       }
 
-      /**
-       * Handle Range Mousedown and Touchstart
-       * @param {Event} e
-       */
-
     }, {
       key: "_handleRangeMousedownTouchstart",
       value: function _handleRangeMousedownTouchstart(e) {
-        // Set indicator value
         $(this.value).html(this.$el.val());
 
         this._mousedown = true;
@@ -12222,10 +9997,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Range Input, Mousemove and Touchmove
-       */
-
     }, {
       key: "_handleRangeInputMousemoveTouchmove",
       value: function _handleRangeInputMousemoveTouchmove() {
@@ -12240,20 +10011,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Handle Range Mouseup and Touchend
-       */
-
     }, {
       key: "_handleRangeMouseupTouchend",
       value: function _handleRangeMouseupTouchend() {
         this._mousedown = false;
         this.$el.removeClass('active');
       }
-
-      /**
-       * Handle Range Blur, Mouseout and Touchleave
-       */
 
     }, {
       key: "_handleRangeBlurMouseoutTouchleave",
@@ -12278,10 +10041,6 @@ $jscomp.polyfill = function (e, r, p, m) {
         }
       }
 
-      /**
-       * Setup dropdown
-       */
-
     }, {
       key: "_setupThumb",
       value: function _setupThumb() {
@@ -12293,25 +10052,17 @@ $jscomp.polyfill = function (e, r, p, m) {
         this.$el.after(this.thumb);
       }
 
-      /**
-       * Remove dropdown
-       */
-
     }, {
       key: "_removeThumb",
       value: function _removeThumb() {
         $(this.thumb).remove();
       }
 
-      /**
-       * morph thumb into bubble
-       */
-
     }, {
       key: "_showRangeBubble",
       value: function _showRangeBubble() {
         var paddingLeft = parseInt($(this.thumb).parent().css('padding-left'));
-        var marginLeft = -7 + paddingLeft + 'px'; // TODO: fix magic number?
+        var marginLeft = -7 + paddingLeft + 'px'; 
         anim.remove(this.thumb);
         anim({
           targets: this.thumb,
@@ -12324,17 +10075,12 @@ $jscomp.polyfill = function (e, r, p, m) {
         });
       }
 
-      /**
-       * Calculate the offset of the thumb
-       * @return {Number}  offset in pixels
-       */
-
     }, {
       key: "_calcRangeOffset",
       value: function _calcRangeOffset() {
         var width = this.$el.width() - 15;
-        var max = parseFloat(this.$el.attr('max')) || 100; // Range default max
-        var min = parseFloat(this.$el.attr('min')) || 0; // Range default min
+        var max = parseFloat(this.$el.attr('max')) || 100; 
+        var min = parseFloat(this.$el.attr('min')) || 0; 
         var percent = (parseFloat(this.$el.val()) - min) / (max - min);
         return percent * width;
       }
@@ -12343,10 +10089,6 @@ $jscomp.polyfill = function (e, r, p, m) {
       value: function init(els, options) {
         return _get(Range.__proto__ || Object.getPrototypeOf(Range), "init", this).call(this, this, els, options);
       }
-
-      /**
-       * Get Instance
-       */
 
     }, {
       key: "getInstance",

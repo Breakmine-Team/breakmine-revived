@@ -1,19 +1,3 @@
-/*
- * Client-side terrain for the QuickJSON "terrain" message.
- *
- * A server can describe its terrain once instead of sending chunk payloads:
- *
- *   {"type":"terrain","generator":"flat","viewDistance":4,
- *    "layers":[{"from":0,"to":0,"block":7},
- *              {"from":1,"to":7,"block":1},
- *              {"from":8,"to":8,"block":3},
- *              {"from":9,"to":9,"block":2}]}
- *
- * Chunks are built as the same payload the "chunk" message carries, so the
- * normal chunk pipeline (worker, lighting, meshing) handles them unchanged.
- * This module must stay free of game/render imports so it can be reused and
- * tested in isolation.
- */
 
 const CHUNK_SIZE = 16;
 const SECTION_VOLUME = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE;
@@ -35,11 +19,28 @@ function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 
-// Normalizes a "terrain" JSON message, or returns null when it is not a
-// generator the client understands.
 export function parseTerrainDescriptor(message) {
     if (!message || typeof message !== "object") {
         return null;
+    }
+
+    const viewDistance = clamp(
+        toInt(message.viewDistance) ?? DEFAULT_VIEW_DISTANCE,
+        MIN_VIEW_DISTANCE,
+        MAX_VIEW_DISTANCE
+    );
+
+    if (message.generator === "normal" || message.generator === "hellish") {
+        const seed = String(message.seed ?? "").trim();
+        if (seed.length === 0) {
+            return null;
+        }
+        return {
+            generator: message.generator,
+            seed: seed,
+            viewDistance: viewDistance,
+            skyLight: message.skyLight !== false
+        };
     }
 
     if (message.generator !== "flat") {
@@ -73,19 +74,14 @@ export function parseTerrainDescriptor(message) {
         }
     }
 
-    const viewDistance = toInt(message.viewDistance);
-
     return {
         generator: "flat",
-        viewDistance: clamp(viewDistance ?? DEFAULT_VIEW_DISTANCE, MIN_VIEW_DISTANCE, MAX_VIEW_DISTANCE),
+        viewDistance: viewDistance,
         skyLight: message.skyLight !== false,
         layers: layers
     };
 }
 
-// Builds one chunk payload (section 6 of the protocol spec) for the descriptor.
-// Every chunk is identical for the flat generator, so servers can share the
-// resulting bytes between chunks.
 export function buildTerrainPayload(descriptor) {
     let maxY = 0;
     for (const layer of descriptor.layers) {
@@ -122,8 +118,6 @@ export function buildTerrainPayload(descriptor) {
     return { data, mask };
 }
 
-// A terrain message can arrive while the client world is still loading, so keep
-// the descriptor until a world with a compatible chunk provider exists.
 let queuedDescriptor = null;
 
 export function clearQueuedTerrain() {

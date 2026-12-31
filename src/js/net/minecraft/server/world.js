@@ -5,22 +5,28 @@ import path from '../util/path.js';
 import Logger from './logger.js';
 import * as worldGen from './WorldGen.js';
 import { SubChunkStore, SECTION_DATA_BYTES } from './SubChunkStore.js';
+import { loadRagdolls, saveRagdolls } from './ragdolls.js';
+import { loadMutts, saveMutts } from './mutts.js';
+import { loadContraptions, saveContraptions } from './contraptions.js';
+import { loadPaintTints, savePaintTints, clearPaintTint, hasPaintTints } from './paintTints.js';
+import { loadRopes, saveRopes } from './ropes.js';
+import { loadCarts, saveCarts } from './carts.js';
 
 const log = Logger;
 
 const MODULE_DIR = path.moduleDir();
 
+const ENV = (typeof process !== 'undefined' && process.env) || {};
+const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
 
-
-const PROJECT_ROOT = ((typeof process !== 'undefined' && process.env) || {}).DATA_DIR
-    || path.join(MODULE_DIR, '..', '..', '..', '..', '..');
+const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
+const PROJECT_ROOT = SAVE_DIR
+    ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
+    : APP_ROOT;
 const WORLDS_DIR = path.join(PROJECT_ROOT, 'worlds');
 const DEFAULT_WORLD_DIR = PROJECT_ROOT;
 const DEFAULT_WORLD_FILE = path.join(PROJECT_ROOT, 'world_data.bin');
 const CURRENT_WORLD_FILE = path.join(PROJECT_ROOT, 'current_world.txt');
-
-
-
 
 const WORLD_MAGIC = 'BMW3';
 const WORLD_VERSION = 3;
@@ -29,8 +35,11 @@ const subChunks = new SubChunkStore();
 const blockInventories = new Map();
 let currentWorldName = 'main';
 let worldTime = 0; 
+let saveDisabled = false;
 
-
+function setSaveDisabled(disabled) {
+    saveDisabled = disabled === true;
+}
 
 const NETHER_DIMENSION = 1;
 const netherChunks = new SubChunkStore('hellish');
@@ -39,9 +48,6 @@ let netherTime = 6000;
 const BOB_DIMENSION = 2;
 const bobChunks = new SubChunkStore('bob');
 let bobTime = 6000;
-
-
-
 
 let activeDimension = 0;
 
@@ -64,10 +70,6 @@ function getDimensionStore(dimension = 0) {
     if (dimension === BOB_DIMENSION) return bobChunks;
     return subChunks;
 }
-
-
-
-
 
 const worldLoadHooks = [];
 const worldSaveHooks = [];
@@ -101,13 +103,9 @@ function runWorldSaveHooks(worldName, worldDir) {
     }
 }
 
-
 if (!fs.existsSync(WORLDS_DIR)) {
     fs.mkdirSync(WORLDS_DIR, { recursive: true });
 }
-
-
-
 
 function getWorldDir(worldName) {
     if (worldName === 'main') {
@@ -160,17 +158,6 @@ function migrateOldWorld(worldName) {
     }
     return false;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 function readLayout(data, hasWorldTime) {
     let offset = hasWorldTime ? 8 : 0;
@@ -296,10 +283,6 @@ function loadLegacyWorld(data) {
     readInventories(data, offset);
 }
 
-
-
-
-
 function loadV3World(data) {
     let offset = 0;
     const magic = data.toString('ascii', offset, offset + 4);
@@ -353,12 +336,7 @@ function loadV3World(data) {
 
 const NETHER_SAVE_MAGIC = 'BMWN';
 
-
-
 const NETHER_SAVE_VERSION = 2;
-
-
-
 
 function saveDimensionFile(store, file, time) {
     const sections = store.serializeSections();
@@ -386,6 +364,7 @@ function saveDimensionFile(store, file, time) {
     }
 
     fs.writeFileSync(file, buffer);
+    store.markSaved();
 }
 
 function loadDimensionFile(store, file) {
@@ -420,12 +399,21 @@ function initWorld(worldName = 'main') {
     blockInventories.clear();
     currentWorldName = worldName;
 
-    fs.writeFileSync(CURRENT_WORLD_FILE, worldName);
+    if (!saveDisabled) {
+        fs.writeFileSync(CURRENT_WORLD_FILE, worldName);
+    }
 
     const worldDir = getWorldDir(worldName);
     if (!fs.existsSync(worldDir)) {
         fs.mkdirSync(worldDir, { recursive: true });
     }
+
+    loadRagdolls(worldDir);
+    loadMutts(worldDir);
+    loadContraptions(worldDir);
+    loadPaintTints(worldDir);
+    loadRopes(worldDir);
+    loadCarts(worldDir);
 
     const worldFile = getWorldFile(worldName);
 
@@ -477,11 +465,19 @@ function loadCurrentWorld() {
 }
 
 function saveWorld() {
+    if (saveDisabled) return;
     const worldDir = getWorldDir(currentWorldName);
     if (!fs.existsSync(worldDir)) {
         fs.mkdirSync(worldDir, { recursive: true });
     }
     const worldFile = getWorldFile(currentWorldName);
+
+    saveRagdolls(worldDir);
+    saveMutts(worldDir);
+    saveContraptions(worldDir);
+    savePaintTints(worldDir);
+    saveRopes(worldDir);
+    saveCarts(worldDir);
 
     saveDimensionFile(netherChunks, path.join(worldDir, 'world_nether.bin'), netherTime);
     saveDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin'), bobTime);
@@ -547,6 +543,7 @@ function saveWorld() {
     try {
         fs.writeFileSync(tempFile, buffer);
         fs.renameSync(tempFile, worldFile);
+        subChunks.markSaved();
     } catch (e) {
         try {
             if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
@@ -563,6 +560,10 @@ function addWorldChange(x, y, z, blockId, metadata = 0, dimension = activeDimens
     const clampedX = Math.max(-2147483648, Math.min(2147483647, x));
     const clampedZ = Math.max(-2147483648, Math.min(2147483647, z));
     const blockState = (blockId << 4) | (metadata & 0xF);
+    if (hasPaintTints()
+        && (blockId === 0 || blockId !== getBlockAt(clampedX, clampedY, clampedZ, dimension))) {
+        clearPaintTint(clampedX, clampedY, clampedZ, dimension);
+    }
     return getDimensionStore(dimension).writeBlockState(clampedX, clampedY, clampedZ, blockState);
 }
 
@@ -662,8 +663,6 @@ function deleteBlockInventory(key) {
     blockInventories.delete(key);
 }
 
-
-
 const HELLISH_TIME = 6000;
 
 function tickWorldTime() {
@@ -681,12 +680,9 @@ function generateFlatChunkColumn(chunkX, chunkZ, dimension = activeDimension) {
     return worldGen.generateChunkColumn(chunkX, chunkZ, getDimensionStore(dimension), getDimensionType(dimension));
 }
 
-
 function getWorldType() {
     return worldGen.getWorldType();
 }
-
-
 
 function getSpawnPosition(dimension = 0) {
     return worldGen.getSpawnPosition(getDimensionType(dimension));
@@ -700,6 +696,7 @@ export {
     setActiveDimension,
     getActiveDimension,
     initWorld,
+    setSaveDisabled,
     saveWorld,
     addWorldChange,
     getWorldChanges,

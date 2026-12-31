@@ -77,7 +77,6 @@ export default class BlockLargeCog extends BlockShaftPart {
         this.isLargeCog = true;
     }
 
-    
     getShaftParts() {
         return [];
     }
@@ -86,7 +85,6 @@ export default class BlockLargeCog extends BlockShaftPart {
         return BlockLargeCog.TEXTURE;
     }
 
-    
     getTextureForFace(face) {
         return BlockLargeCog.TEXTURE;
     }
@@ -103,7 +101,6 @@ export default class BlockLargeCog extends BlockShaftPart {
         return true;
     }
 
-    
     getCogRadius() {
         return 15 / 16;
     }

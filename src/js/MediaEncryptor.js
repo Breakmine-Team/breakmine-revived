@@ -1,11 +1,6 @@
-/**
- * MediaEncryptor
- * A simple utility to encrypt and decrypt media files (like MP4) using AES-GCM 256.
- */
+
 const MediaEncryptor = {
-  /**
-   * Derive a cryptographic key from a password string.
-   */
+  
   async _getKey(password, salt) {
     const enc = new TextEncoder();
     const keyMaterial = await crypto.subtle.importKey(
@@ -29,10 +24,6 @@ const MediaEncryptor = {
     );
   },
 
-  /**
-   * Encrypt an MP4 file ArrayBuffer using a password.
-   * Returns a combined ArrayBuffer containing: Salt (16b) + IV (12b) + Encrypted Payload.
-   */
   async encrypt(arrayBuffer, password) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -44,7 +35,6 @@ const MediaEncryptor = {
       arrayBuffer
     );
 
-    // Pack Salt (16B) + IV (12B) + Payload into a single ArrayBuffer
     const combined = new Uint8Array(
       salt.byteLength + iv.byteLength + encryptedContent.byteLength
     );
@@ -55,14 +45,9 @@ const MediaEncryptor = {
     return combined.buffer;
   },
 
-  /**
-   * Decrypt an encrypted ArrayBuffer using a password.
-   * Returns the original MP4 ArrayBuffer.
-   */
   async decrypt(combinedBuffer, password) {
     const data = new Uint8Array(combinedBuffer);
 
-    // Extract Salt, IV, and Payload
     const salt = data.slice(0, 16);
     const iv = data.slice(16, 28);
     const encryptedContent = data.slice(28);
@@ -82,6 +67,4 @@ const MediaEncryptor = {
   }
 };
 
-// Classic script tag in enc.html, bundled module in the game build: expose the
-// same object either way so index.html's easter egg can always reach it.
 globalThis.MediaEncryptor = MediaEncryptor;

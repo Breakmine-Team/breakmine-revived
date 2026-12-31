@@ -10,6 +10,7 @@ import {
     musicTracks,
     soundPools,
     ambientSounds,
+    mobSounds,
     clickSound,
 } from '../src/js/assetManifest.js';
 
@@ -29,6 +30,7 @@ const MIME_TYPES = {
     '.webp': 'image/webp',
     '.ogg': 'audio/ogg',
     '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
     '.obj': 'text/plain'
 };
 
@@ -47,6 +49,11 @@ if (includeMusic) {
 }
 
 for (const sound of ambientSounds) {
+    wantedKeys.add(sound);
+    criticalKeys.add(sound);
+}
+
+for (const sound of mobSounds) {
     wantedKeys.add(sound);
     criticalKeys.add(sound);
 }

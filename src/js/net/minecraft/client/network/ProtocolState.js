@@ -27,7 +27,6 @@ export default class ProtocolState {
         }
     }
 
-
     static fromId(id) {
         for (let state of this.values()) {
             if (state.getId() === id) {

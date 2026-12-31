@@ -43,10 +43,6 @@ export function getApiBaseUrl() {
     return API_BASE_URL;
 }
 
-
-
-
-
 function defaultApiWebSocketUrl() {
     try {
         const url = new URL(API_BASE_URL);
@@ -102,16 +98,12 @@ export function clearAuthToken() {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
-
-
-
 class ApiTransportError extends Error {
     constructor(message) {
         super(message);
         this.name = 'ApiTransportError';
     }
 }
-
 
 let webSocketRequestId = 0;
 
@@ -468,16 +460,16 @@ export async function redeemCapeCode(code) {
     return postRequest('/api/capes/redeem', { code }, true);
 }
 
+export async function setSlimModel(slim) {
+    return postRequest('/api/user/model', { slim: !!slim }, true);
+}
+
 export function getCapeUrlForId(username, capeId) {
     if (!capeId || capeId === 'common') {
         return `${API_BASE_URL}/cape/${username}?id=common`;
     }
     return `${API_BASE_URL}/cape/${username}?id=${encodeURIComponent(capeId)}`;
 }
-
-
-
-
 
 function buildSkinMultipart(fileBytes, boundary) {
     const encoder = new TextEncoder();

@@ -11,10 +11,6 @@ let nextEntityId = 1;
 
 let log = Logger;
 
-
-
-
-
 function getPlayersDir() {
     return path.join(world.getWorldDir(world.getCurrentWorldName()), 'players');
 }
@@ -27,15 +23,48 @@ function ensurePlayersDir() {
     return dir;
 }
 
+function sanitizeItemData(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        return null;
+    }
+
+    const result = {};
+    if (Array.isArray(data.cameras)) {
+        const cameras = [];
+        for (const entry of data.cameras.slice(0, 20)) {
+            if (!entry || typeof entry !== 'object') continue;
+
+            const x = Math.floor(Number(entry.x));
+            const y = Math.floor(Number(entry.y));
+            const z = Math.floor(Number(entry.z));
+            if (![x, y, z].every((value) => Number.isFinite(value))) continue;
+            if (cameras.some((cam) => cam.x === x && cam.y === y && cam.z === z)) continue;
+
+            cameras.push({ x, y, z });
+        }
+        result.cameras = cameras;
+    }
+
+    return Object.keys(result).length > 0 ? result : null;
+}
+
 function normalizeItem(item) {
     if (!item || typeof item !== 'object') {
         return { typeId: 0, count: 0 };
     }
 
-    return {
+    const normalized = {
         typeId: item.typeId ?? 0,
         count: item.count ?? 0
     };
+    if (Number.isInteger(item.color)) {
+        normalized.color = item.color & 0xffffff;
+    }
+    const data = sanitizeItemData(item.data);
+    if (data !== null) {
+        normalized.data = data;
+    }
+    return normalized;
 }
 
 function normalizeInventoryState(inventory) {
@@ -56,7 +85,7 @@ function normalizeInventoryState(inventory) {
     }
 
     const items = Array.isArray(inventory.items) ? inventory.items.map(normalizeItem) : [];
-    while (items.length < 36) {
+    while (items.length < 41) {
         items.push({ typeId: 0, count: 0 });
     }
 
@@ -78,6 +107,9 @@ function resolveDefaultGamemode() {
 }
 
 function isOp(player) {
+    if (player && player.isConsole === true) {
+        return true;
+    }
     const username = String((player && player.username) || '').toLowerCase();
     if (!username) {
         return false;
@@ -97,9 +129,10 @@ function isOp(player) {
     return list.some(name => String(name).toLowerCase() === username);
 }
 
-
-
 function isSuperOp(player) {
+    if (player && player.isConsole === true) {
+        return true;
+    }
     const username = String((player && player.username) || '').toLowerCase();
     if (!username) {
         return false;
@@ -194,6 +227,7 @@ function savePlayerData(player) {
         dimension: player.dimension ?? 0,
         health: player.health,
         cape: player.cape || null,
+        slim: player.slim === true,
         cctvCamera: player.cctvCamera || null,
         inventory: normalizeInventoryState(player.inventory)
     };

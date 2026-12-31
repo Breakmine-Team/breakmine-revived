@@ -1,4 +1,3 @@
-import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Block from "../Block.js";
 import BlockBluestonePusher from "./BlockBluestonePusher.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
@@ -19,56 +18,64 @@ export default class BlockBluestoneStickyPusher extends BlockBluestonePusher {
     pickedItem() { return this.id; }
 
     getTextureForFace(face, data, x, y, z, world) {
-        if (face === EnumBlockFace.TOP) {
-            if (world) return this.getState(world, x, y, z) === 1 ? 'cobblestone_frame_on' : 'oak_planks_sticky';
-            return 'oak_planks_sticky';
-        } else if (face === EnumBlockFace.BOTTOM) {
+        const blockData = this.resolveTextureData(data, x, y, z, world);
+        const facing = BlockBluestonePusher.getFacingFromData(blockData);
+        const frontFace = BlockBluestonePusher.getFacingFace(facing);
+        const extended = (blockData & 1) === 1;
+
+        if (face === frontFace) {
+            return extended ? 'cobblestone_frame_on' : 'oak_planks_sticky';
+        } else if (face === frontFace.opposite()) {
             return 'cobblestone_frame';
         }
-        if (!world || typeof x !== 'number') {
-            return 'bluestoneStickyPusherOff';
-        }
-        return this.getState(world, x, y, z) === 1
-            ? 'bluestonePusherOn'
-            : 'bluestoneStickyPusherOff';
+        return extended ? 'bluestonePusherOn' : 'bluestoneStickyPusherOff';
     }
 
     updateState(world, x, y, z) {
         if (world.getBlockAt(x, y, z) !== this.id) return;
 
+        const data = world.getBlockDataAt(x, y, z) || 0;
+        const facing = BlockBluestonePusher.getFacingFromData(data);
+        const [dx, dy, dz] = BlockBluestonePusher.getFacingVector(facing);
+        const fx = x + dx;
+        const fy = y + dy;
+        const fz = z + dz;
+        const ax = fx + dx;
+        const ay = fy + dy;
+        const az = fz + dz;
         const isNowPowered = this.isPowered(world, x, y, z);
-        const currentState = this.getState(world, x, y, z);
+        const currentState = data & 1;
 
         if (isNowPowered && currentState === 0) {
-            const pushed = this.pushBlockOnTop(world, x, y, z);
+            const pushed = this.pushBlockOnFacing(world, x, y, z);
             if (pushed) {
-                world.setBlockDataAt(x, y, z, 1);
-                world.setBlockAt(x, y + 1, z, this.headBlockId);
+                world.setBlockDataAt(x, y, z, BlockBluestonePusher.getFacingData(facing, true));
+                world.setBlockAt(fx, fy, fz, this.headBlockId);
+                world.setBlockDataAt(fx, fy, fz, BlockBluestonePusher.getFacingData(facing, true));
                 world.onBlockChanged(x, y, z);
-                world.onBlockChanged(x, y + 1, z);
+                world.onBlockChanged(fx, fy, fz);
             }
         } else if (!isNowPowered && currentState === 1) {
-            world.setBlockDataAt(x, y, z, 0);
+            world.setBlockDataAt(x, y, z, BlockBluestonePusher.getFacingData(facing, false));
 
-            const headPresent = world.getBlockAt(x, y + 1, z) === this.headBlockId;
+            const headPresent = world.getBlockAt(fx, fy, fz) === this.headBlockId;
             if (headPresent) {
-                world.setBlockAt(x, y + 1, z, 0);
-                world.onBlockChanged(x, y + 1, z);
-            }
+                world.setBlockAt(fx, fy, fz, 0);
+                world.setBlockDataAt(fx, fy, fz, 0);
 
-            if (headPresent) {
-                const attachedId = world.getBlockAt(x, y + 2, z);
+                const attachedId = world.getBlockAt(ax, ay, az);
                 if (attachedId !== undefined && attachedId !== null && attachedId !== 0 && attachedId !== -1) {
                     const attachedBlock = Block.getById(attachedId);
                     if (attachedBlock && !attachedBlock.unpushable) {
-                        const attachedData = world.getBlockDataAt(x, y + 2, z) || 0;
-                        world.setBlockAt(x, y + 1, z, attachedId);
-                        world.setBlockDataAt(x, y + 1, z, attachedData);
-                        world.setBlockAt(x, y + 2, z, 0);
-                        world.onBlockChanged(x, y + 1, z);
-                        world.onBlockChanged(x, y + 2, z);
+                        const attachedData = world.getBlockDataAt(ax, ay, az) || 0;
+                        world.setBlockAt(fx, fy, fz, attachedId);
+                        world.setBlockDataAt(fx, fy, fz, attachedData);
+                        world.setBlockAt(ax, ay, az, 0);
+                        world.setBlockDataAt(ax, ay, az, 0);
+                        world.onBlockChanged(ax, ay, az);
                     }
                 }
+                world.onBlockChanged(fx, fy, fz);
             }
 
             world.onBlockChanged(x, y, z);

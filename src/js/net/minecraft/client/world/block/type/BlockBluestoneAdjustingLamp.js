@@ -47,12 +47,8 @@ export default class BlockBluestoneAdjustingLamp extends Block {
             const block = Block.getById(blockId);
             if (!block || block === this) continue;
 
-            if (typeof block.getPower === 'function') {
-                const p = block.getPower(world, nx, ny, nz, neighborFace);
-                if (p > best) best = p;
-            } else if (block.isPowerSource) {
-                return MAX_POWER;
-            }
+            const p = Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z);
+            if (p > best) best = p;
         }
 
         return Math.max(0, best);

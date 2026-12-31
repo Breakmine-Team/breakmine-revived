@@ -10,6 +10,41 @@ export default class BlockDoor extends Block {
     static DOOR_BOTTOM = 160;
     static DOOR_TOP = 161;
 
+    static makePart(texture, hiddenFace = null) {
+        return {
+            getTextureForFace() {
+                return texture;
+            },
+            getRotationForFace() {
+                return 0;
+            },
+            isTranslucent() {
+                return true;
+            },
+            occludesNeighborFaces() {
+                return false;
+            },
+            shouldRenderPartFace(face) {
+                return face !== hiddenFace;
+            }
+        };
+    }
+
+    static getBaseCode(yaw = 0) {
+        const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
+        return [2, 5, 3, 4][dirIndex];
+    }
+
+    static getPlacementCode(x, z, yaw, playerX, playerZ) {
+        const base = BlockDoor.getBaseCode(yaw);
+        if (!Number.isFinite(playerX) || !Number.isFinite(playerZ)) {
+            return base;
+        }
+        const alongX = base === 2 || base === 3;
+        const flipHinge = alongX ? playerX > x + 0.5 : playerZ > z + 0.5;
+        return flipHinge ? (base ^ 4) : base;
+    }
+
     constructor(id, textureSlotId, options = {}) {
         super(id, textureSlotId);
         this.doorBottomId = options.bottomId ?? BlockDoor.DOOR_BOTTOM;
@@ -24,6 +59,14 @@ export default class BlockDoor extends Block {
         this.renderAsItemInInventory = true;
         this.itemTextureInventory = options.itemTexture ?? 'oak_door';
         this.preferredToolType = options.tool ?? 'axe';
+        this.itemId = options.itemId ?? 162;
+
+        this.doorBottomPart = BlockDoor.makePart(`${this.doorTexture}_bottom`, EnumBlockFace.TOP);
+        this.doorTopPart = BlockDoor.makePart(`${this.doorTexture}_top`, EnumBlockFace.BOTTOM);
+    }
+
+    isLegacyTop() {
+        return this.id === this.doorTopId;
     }
 
     getPreferredToolType() {
@@ -39,7 +82,11 @@ export default class BlockDoor extends Block {
     }
 
     getTextureForFace() {
-        return `${this.doorTexture}_${this.id === this.doorBottomId ? 'bottom' : 'top'}`;
+        return `${this.doorTexture}_${this.isLegacyTop() ? 'top' : 'bottom'}`;
+    }
+
+    pickedItem() {
+        return this.itemId;
     }
 
     isSolid() {
@@ -50,32 +97,28 @@ export default class BlockDoor extends Block {
         return 1 / 255;
     }
 
-    getDoorBoundingBox(data) {
+    getDoorShape(data) {
         const t = BlockDoor.DOOR_THICKNESS;
         const open = (data & 8) !== 0;
+        const code = data & 7;
 
-        let facing = data & 7;
-        if (facing !== 3 && facing !== 4 && facing !== 5) facing = 2;
+        const x0 = {minX: 0, minZ: 0, maxX: 1, maxZ: t};
+        const x1 = {minX: 0, minZ: 1 - t, maxX: 1, maxZ: 1};
+        const z0 = {minX: 0, minZ: 0, maxX: t, maxZ: 1};
+        const z1 = {minX: 1 - t, minZ: 0, maxX: 1, maxZ: 1};
 
-        switch (facing) {
-            case 2:
-                return open
-                    ? new BoundingBox(0, 0, 0, t, 1, 1)
-                    : new BoundingBox(0, 0, 0, 1, 1, t);
-            case 3:
-                return open
-                    ? new BoundingBox(1 - t, 0, 0, 1, 1, 1)
-                    : new BoundingBox(0, 0, 1 - t, 1, 1, 1);
-            case 4:
-                return open
-                    ? new BoundingBox(0, 0, 1 - t, 1, 1, 1)
-                    : new BoundingBox(0, 0, 0, t, 1, 1);
-            case 5:
-                return open
-                    ? new BoundingBox(0, 0, 0, 1, 1, t)
-                    : new BoundingBox(1 - t, 0, 0, 1, 1, 1);
-        }
-        return new BoundingBox(0, 0, 0, 1, 1, 1);
+        const closed = [z0, z1, x0, x1, z0, z1, x0, x1];
+        const opened = [x0, x1, z0, z1, x1, x0, z1, z0];
+        return open ? opened[code] : closed[code];
+    }
+
+    makeDoorBox(shape, minY, maxY) {
+        return new BoundingBox(shape.minX, minY, shape.minZ, shape.maxX, maxY, shape.maxZ);
+    }
+
+    getDoorBoundingBox(data) {
+        const shape = this.getDoorShape(data);
+        return this.makeDoorBox(shape, 0, 1);
     }
 
     isTranslucent() {
@@ -83,24 +126,45 @@ export default class BlockDoor extends Block {
     }
 
     shouldRenderFace(world, x, y, z, face) {
-        if (this.id === this.doorBottomId) {
-            if (face === EnumBlockFace.TOP) {
-                return false;
-            }
+        if (this.isLegacyTop()) {
+            return face !== EnumBlockFace.BOTTOM;
         }
-        
-        if (this.id === this.doorTopId) {
-            if (face === EnumBlockFace.BOTTOM) {
-                return false;
-            }
-        }
-        
-        return true;
+        return face !== EnumBlockFace.TOP;
     }
 
     getMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
-        return [["block", this.id, this.getDoorBoundingBox(data)]];
+        const shape = this.getDoorShape(data);
+
+        if (this.isLegacyTop()) {
+            return [["blockClass", 0, {
+                block: this.doorTopPart,
+                bbox: this.makeDoorBox(shape, 0, 1)
+            }]];
+        }
+
+        const hasTop = world && world.getBlockAt(x, y + 1, z) === this.doorTopId;
+        if (hasTop) {
+            return [["blockClass", 0, {
+                block: this.doorBottomPart,
+                bbox: this.makeDoorBox(shape, 0, 1)
+            }]];
+        }
+
+        if (world && typeof world.scheduleBlockTick === 'function') {
+            world.scheduleBlockTick(x, y, z, 1);
+        }
+
+        return [
+            ["blockClass", 0, {
+                block: this.doorBottomPart,
+                bbox: this.makeDoorBox(shape, 0, 1)
+            }],
+            ["blockClass", 0, {
+                block: this.doorTopPart,
+                bbox: this.makeDoorBox(shape, 1, 2)
+            }]
+        ];
     }
 
     getBoundingBox(world, x, y, z) {
@@ -114,31 +178,38 @@ export default class BlockDoor extends Block {
     }
 
     getDrop(world, x, y, z) {
-        return this.id === this.doorTopId ? [this.doorBottomId, 1] : [this.id, 1];
+        return [this.itemId, 1];
     }
 
-    getPlacementMetadata(world, x, y, z, face, yaw = 0) {
-        const dirIndex = Math.floor((yaw * 4 / 360) + 0.5) & 3;
-        return [2, 5, 3, 4][dirIndex];
+    getPlacementMetadata(world, x, y, z, face, yaw = 0, player = null) {
+        const playerX = player ? player.x : null;
+        const playerZ = player ? player.z : null;
+        return BlockDoor.getPlacementCode(x, z, yaw, playerX, playerZ);
     }
 
     onBlockPlaced(world, x, y, z, face) {
-        if (!world || !world.minecraft || !world.minecraft.player) {
+        if (!world || this.isLegacyTop() || this.id !== this.doorBottomId) {
             return;
         }
 
-        let player = world.minecraft.player;
-        let dirIndex = Math.floor((player.rotationYaw * 4 / 360) + 0.5) & 3;
-        let facing = [2, 5, 3, 4][dirIndex];
+        const player = world.minecraft?.player;
+        let code = player
+            ? BlockDoor.getPlacementCode(x, z, player.rotationYaw, player.x, player.z)
+            : (world.getBlockDataAt(x, y, z) & 7);
+        if (!player && code === 0 && world.getBlockDataAt(x, y, z) === 0) {
+            code = 2;
+        }
 
-        world.setBlockDataAt(x, y, z, facing);
-        
-        if (this.id === this.doorBottomId) {
-            const aboveY = y + 1;
-            const aboveBlock = world.getBlockAt(x, aboveY, z);
-            if (aboveBlock !== this.doorTopId) {
-                world.setBlockAt(x, aboveY, z, this.doorTopId, facing);
-            }
+        world.setBlockDataAt(x, y, z, code);
+
+        const aboveY = y + 1;
+        const aboveId = world.getBlockAt(x, aboveY, z);
+        const aboveBlock = Block.getById(aboveId);
+        const aboveFree = aboveId === 0
+            || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
+                && aboveBlock.isReplaceable(world, x, aboveY, z));
+        if (aboveId !== this.doorTopId && aboveFree) {
+            world.setBlockAt(x, aboveY, z, this.doorTopId, code);
         }
 
         world.onBlockChanged(x, y, z);
@@ -146,26 +217,22 @@ export default class BlockDoor extends Block {
 
     isPowered(world, x, y, z) {
         const neighbors = [
-            [x + 1, y, z],
-            [x - 1, y, z],
-            [x, y, z + 1],
-            [x, y, z - 1],
-            [x, y - 1, z],
-            [x, y + 1, z],
+            [x + 1, y, z, EnumBlockFace.WEST],
+            [x - 1, y, z, EnumBlockFace.EAST],
+            [x, y, z + 1, EnumBlockFace.NORTH],
+            [x, y, z - 1, EnumBlockFace.SOUTH],
+            [x, y - 1, z, EnumBlockFace.TOP],
+            [x, y + 1, z, EnumBlockFace.BOTTOM],
         ];
 
-        for (const [nx, ny, nz] of neighbors) {
+        for (const [nx, ny, nz, neighborFace] of neighbors) {
             const blockId = world.getBlockAt(nx, ny, nz);
             if (blockId === undefined || blockId === null || blockId === -1) continue;
 
             const block = Block.getById(blockId);
             if (!block) continue;
 
-            if (typeof block.getPower === 'function') {
-                if (block.getPower(world, nx, ny, nz) > 0) return true;
-            } else if (block.isPowerSource) {
-                return true;
-            }
+            if (Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z) > 0) return true;
         }
 
         return false;
@@ -175,7 +242,7 @@ export default class BlockDoor extends Block {
         if (this.id === this.doorTopId && world.getBlockAt(x, y - 1, z) === this.doorBottomId) {
             y = y - 1;
         }
-        if (this.id !== this.doorBottomId || world.getBlockAt(x, y, z) !== this.doorBottomId) return;
+        if (world.getBlockAt(x, y, z) !== this.doorBottomId) return;
 
         const powered = this.isPowered(world, x, y, z) || this.isPowered(world, x, y + 1, z);
         const data = world.getBlockDataAt(x, y, z);
@@ -211,6 +278,18 @@ export default class BlockDoor extends Block {
     }
 
     onBlockTick(world, x, y, z) {
+        if (this.id === this.doorBottomId) {
+            const aboveY = y + 1;
+            const aboveId = world.getBlockAt(x, aboveY, z);
+            const aboveBlock = Block.getById(aboveId);
+            const aboveFree = aboveId === 0
+                || (aboveBlock && typeof aboveBlock.isReplaceable === 'function'
+                    && aboveBlock.isReplaceable(world, x, aboveY, z));
+            if (aboveId !== this.doorTopId && aboveFree) {
+                const data = (world.getBlockDataAt(x, y, z) || 0) & 15;
+                world.setBlockAt(x, aboveY, z, this.doorTopId, data);
+            }
+        }
         this.updateState(world, x, y, z);
     }
 
@@ -219,33 +298,38 @@ export default class BlockDoor extends Block {
             if (world.getBlockAt(x, y + 1, z) === this.doorTopId) {
                 world.setBlockAt(x, y + 1, z, 0);
             }
-        } else if (world.getBlockAt(x, y - 1, z) === this.doorBottomId) {
-            world.setBlockAt(x, y - 1, z, 0);
+        } else if (this.id === this.doorTopId) {
+            if (world.getBlockAt(x, y - 1, z) === this.doorBottomId) {
+                world.setBlockAt(x, y - 1, z, 0);
+            }
         }
+    }
+
+    getInteractSound(world, x, y, z) {
+        const data = world ? world.getBlockDataAt(x, y, z) : 0;
+        return (data & 8) !== 0 ? 'random.door_open' : 'random.door_close';
     }
 
     onMouseButton(world, x, y, z, button) {
         if (button === 2) {
-            let bottomY = y;
+            let doorY = y;
             if (world.getBlockAt(x, y - 1, z) === this.doorBottomId) {
-                bottomY = y - 1;
+                doorY = y - 1;
             }
 
-            const rootData = world.getBlockDataAt(x, bottomY, z);
+            const rootData = world.getBlockDataAt(x, doorY, z);
             const isOpen = (rootData & 8) !== 0;
             const newData = isOpen ? (rootData & ~8) : (rootData | 8);
 
-            world.setBlockDataAt(x, bottomY, z, newData);
-
-            const aboveId = world.getBlockAt(x, bottomY + 1, z);
-            if (aboveId === this.doorBottomId || aboveId === this.doorTopId) {
-                const aboveData = world.getBlockDataAt(x, bottomY + 1, z);
-                world.setBlockDataAt(x, bottomY + 1, z, isOpen ? (aboveData & ~8) : (aboveData | 8));
+            world.setBlockDataAt(x, doorY, z, newData);
+            const topId = world.getBlockAt(x, doorY + 1, z);
+            if (topId === this.doorBottomId || topId === this.doorTopId) {
+                const topData = world.getBlockDataAt(x, doorY + 1, z);
+                world.setBlockDataAt(x, doorY + 1, z, isOpen ? (topData & ~8) : (topData | 8));
             }
+            world.onBlockChanged(x, doorY, z);
+            world.onBlockChanged(x, doorY + 1, z);
 
-            world.onBlockChanged(x, bottomY, z);
-            world.onBlockChanged(x, bottomY + 1, z);
-            
             const willBeOpen = (newData & 8) !== 0;
             const soundName = willBeOpen ? 'random.door_open' : 'random.door_close';
 

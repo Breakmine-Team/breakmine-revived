@@ -1,7 +1,3 @@
-/* Dark/light theme toggle shared by the wiki and mods sites.
-   The initial data-theme is set by the inline head script in the base layouts
-   so there is no flash before this file loads; this only wires up the button,
-   keeps the icon in sync and persists the choice to localStorage. */
 
 (function () {
   const STORAGE_KEY = 'breakmine-theme';
@@ -18,7 +14,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, theme);
     } catch (e) {
-      /* private mode or storage disabled: the toggle still works for this page */
+      
     }
   }
 

@@ -1,5 +1,4 @@
 
-
 let pending = null;
 
 function loadFromScriptTag() {

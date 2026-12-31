@@ -6,7 +6,6 @@ import GuiSwitchButton from "../widgets/GuiSwitchButton.js";
 import GuiTooltip from "../widgets/GuiTooltip.js";
 import GameSettings from "../../GameSettings.js";
 
-
 const KEY_BINDING_GROUPS = [
     {
         category: "Movement",
@@ -23,7 +22,11 @@ const KEY_BINDING_GROUPS = [
     {
         category: "Gameplay",
         bindings: [
+            { name: "Break Block", setting: "keyBreak" },
+            { name: "Place Block", setting: "keyPlace" },
+            { name: "Pick Block", setting: "keyPickBlock" },
             { name: "Drop Item", setting: "keyDrop" },
+            { name: "Toggle Ragdoll", setting: "keyRagdoll" },
             { name: "Toggle Perspective", setting: "keyTogglePerspective" },
             { name: "Toggle HUD", setting: "keyToggleGui" },
             { name: "Screenshot", setting: "keyScreenshot" },
@@ -34,6 +37,7 @@ const KEY_BINDING_GROUPS = [
         category: "Inventory",
         bindings: [
             { name: "Open Inventory", setting: "keyOpenInventory" },
+            { name: "Swap Offhand", setting: "keySwapOffhand" },
             { name: "Hotbar Slot 1", setting: "keyHotbar1" },
             { name: "Hotbar Slot 2", setting: "keyHotbar2" },
             { name: "Hotbar Slot 3", setting: "keyHotbar3" },
@@ -56,7 +60,7 @@ const KEY_BINDING_GROUPS = [
     }
 ];
 
-const KEY_BUTTON_HINT = "§7Click to change\n§7Right-click: reset to default\n§7Backspace: clear";
+const KEY_BUTTON_HINT = "§7Click to change\n§7Press any key or mouse button to bind\n§7Right-click: reset to default\n§7Backspace: clear";
 
 const TV_MODE_HINT = `For playing Breakmine on Smart TVs
 §7Arrow keys: move | Arrow Keys + Enter: Look
@@ -224,7 +228,6 @@ export default class GuiControls extends GuiScreen {
         this.refreshConflicts();
     }
 
-
     rowY(row) {
         return Math.floor(this.top + row.offset - this.amountScrolled);
     }
@@ -314,7 +317,6 @@ export default class GuiControls extends GuiScreen {
 
         this.clampScroll();
     }
-
 
     updateListPositions() {
         for (const row of this.rows) {
@@ -419,7 +421,6 @@ export default class GuiControls extends GuiScreen {
         this.drawRect(stack, sb.x, sb.y, sb.x + sb.width, sb.y + sb.height, thumbColor);
     }
 
-
     getBindingKey(binding) {
         if (binding.modKeybind) {
             return this.minecraft.settings.getModKeybind(binding.modKeybind, binding.defaultKey);
@@ -475,8 +476,14 @@ export default class GuiControls extends GuiScreen {
         this.refreshConflicts();
     }
 
-
     mouseClicked(mouseX, mouseY, mouseButton) {
+        const listeningButton = this.listButtons.find(button => button.listening);
+        if (listeningButton) {
+            listeningButton.mouseTyped(mouseButton);
+            this.refreshConflicts();
+            return;
+        }
+
         if (this.handleScrollBarClick(mouseX, mouseY)) {
             return;
         }

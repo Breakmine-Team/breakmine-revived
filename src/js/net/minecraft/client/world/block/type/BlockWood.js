@@ -8,6 +8,7 @@ export default class BlockWood extends Block {
         this.description = displayName;
         this.woodType = woodType;
         this.hardness = 2.0;
+        this.mass = 0.3;
         
         this.inventoryTab = EnumCreativeInventoryTab.BUILDING_BLOCKS;
     }

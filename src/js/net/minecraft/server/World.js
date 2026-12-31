@@ -1,22 +1,24 @@
 
-
-
-
-
-
-
 import { getBlockAt, getBlockMetadata, addWorldChange, getActiveDimension } from './world.js';
 import { getPlayers } from './players.js';
 import { addItemEntity } from './entities.js';
 import { createSpawnObjectPacket, sendBlockChange } from './packets.js';
 import Block from '../client/world/block/Block.js';
+import { sectionIndex } from './SubChunkStore.js';
 import config from './config.js';
 
 const TICK_MS = 50; 
 
+const SEED_BUDGET_MS = 4;
+const BLOCK_TICK_BUDGET_MS = 10;
+const MAX_BLOCK_TICKS_PER_TICK = 2000;
+const MAX_PENDING_BLOCK_TICKS = 100000;
 
+let blockActionEmitter = null;
 
-
+export function setBlockActionEmitter(emitter) {
+    blockActionEmitter = typeof emitter === 'function' ? emitter : null;
+}
 
 const MINECRAFT_STUB = {
     displayScreen: () => {},
@@ -29,6 +31,7 @@ class ServerWorld {
     constructor() {
         this.scheduledBlockTicks = new Map();
         this.blockTickQueue = [];
+        this.pendingSeedSections = null;
         this.minecraft = MINECRAFT_STUB;
 
         this.neighborUpdateQueue = [];
@@ -44,6 +47,10 @@ class ServerWorld {
         return config.allowLiquidFlow !== false;
     }
 
+    get allowMobGriefing() {
+        return config.allowMobGriefing !== false;
+    }
+
     getBlockAt(x, y, z) {
         return getBlockAt(x, y, z);
     }
@@ -54,6 +61,16 @@ class ServerWorld {
 
     getBlockDataAt(x, y, z) {
         return getBlockMetadata(x, y, z);
+    }
+
+    getEntities() {
+        const dimension = getActiveDimension();
+        const entities = [];
+        for (const player of getPlayers().values()) {
+            if ((player.dimension ?? 0) !== dimension) continue;
+            entities.push(player);
+        }
+        return entities;
     }
 
     isSolidBlockAt(x, y, z) {
@@ -69,6 +86,26 @@ class ServerWorld {
         this._set(x, y, z, getBlockAt(x, y, z), data);
     }
 
+    canChangeBlockAt(x, y, z, type, options = {}) {
+        if (typeof blockActionEmitter !== 'function') {
+            return true;
+        }
+
+        const event = blockActionEmitter('place', {
+            action: 'place',
+            username: '',
+            x, y, z,
+            pos: { x, y, z },
+            placePos: { x, y, z },
+            currentBlockId: type,
+            currentBlock: Block.getById(type),
+            world: this,
+            minecraft: null,
+            ...options
+        });
+
+        return !event?.canceled;
+    }
 
     setBlockAt(x, y, z, type, data) {
         this._set(x, y, z, type, data === undefined ? 0 : data);
@@ -85,8 +122,6 @@ class ServerWorld {
         this.broadcastBlockChange(x, y, z, type, metadata);
     }
 
-    // Moves a block between two cells. The source is cleared first so clients
-    // receive "air, then the block", which is what makes them animate the move.
     applyBlockMove(fromX, fromY, fromZ, toX, toY, toZ) {
         if (fromX === toX && fromY === toY && fromZ === toZ) return false;
         if (toY < 0) return false;
@@ -126,10 +161,16 @@ class ServerWorld {
             null
         );
         const packet = createSpawnObjectPacket(entity);
+        const dimension = getActiveDimension();
+        const rangeSq = 64 * 64;
         for (const player of getPlayers().values()) {
-            if (player.ws?.readyState === 1) {
-                player.ws.send(packet);
-            }
+            if (player.ws?.readyState !== 1) continue;
+            if ((player.dimension ?? 0) !== dimension) continue;
+            const dx = (player.x ?? 0) - entity.x;
+            const dy = (player.y ?? 0) - entity.y;
+            const dz = (player.z ?? 0) - entity.z;
+            if (dx * dx + dy * dy + dz * dz > rangeSq) continue;
+            player.ws.send(packet);
         }
     }
 
@@ -224,12 +265,43 @@ class ServerWorld {
     }
 
     seedScheduledTicks(subChunks) {
-        subChunks.forEachModifiedBlock((x, y, z, blockState) => {
-            const block = Block.getById(blockState >> 4);
-            if (block && (block.onBlockTick || block.onBlockAdded)) {
-                this.scheduleBlockTick(x, y, z, 1);
+        this.pendingSeedSections = subChunks.storedSections();
+    }
+
+    processSeed() {
+        if (this.pendingSeedSections === null) return;
+
+        if (this.blockTickQueue.length + this.scheduledBlockTicks.size >= MAX_PENDING_BLOCK_TICKS) return;
+
+        const deadline = Date.now() + SEED_BUDGET_MS;
+        for (;;) {
+            const next = this.pendingSeedSections.next();
+            if (next.done) {
+                this.pendingSeedSections = null;
+                return;
             }
-        });
+
+            const { cx, cz, sy, data } = next.value;
+            this.seedSection(cx, cz, sy, data);
+
+            if (Date.now() >= deadline) return;
+            if (this.blockTickQueue.length + this.scheduledBlockTicks.size >= MAX_PENDING_BLOCK_TICKS) return;
+        }
+    }
+
+    seedSection(cx, cz, sy, data) {
+        for (let ly = 0; ly < 16; ly++) {
+            const y = sy * 16 + ly;
+            for (let lz = 0; lz < 16; lz++) {
+                for (let lx = 0; lx < 16; lx++) {
+                    const blockState = data.readUInt16LE(sectionIndex(lx, ly, lz) * 2);
+                    const block = Block.getById(blockState >> 4);
+                    if (block && (block.onBlockTick || block.onBlockAdded)) {
+                        this.scheduleBlockTick(cx * 16 + lx, y, cz * 16 + lz, 1);
+                    }
+                }
+            }
+        }
     }
 
     onTick() {
@@ -242,8 +314,14 @@ class ServerWorld {
             }
         }
 
-        while (this.blockTickQueue.length > 0) {
-            const { x, y, z } = this.blockTickQueue.shift();
+        const startedAt = Date.now();
+        let processed = 0;
+        while (processed < this.blockTickQueue.length && processed < MAX_BLOCK_TICKS_PER_TICK) {
+            if (processed > 0 && Date.now() - startedAt >= BLOCK_TICK_BUDGET_MS) break;
+
+            const { x, y, z } = this.blockTickQueue[processed];
+            processed += 1;
+
             const blockId = this.getBlockAt(x, y, z);
             const block = Block.getById(blockId);
 
@@ -255,6 +333,12 @@ class ServerWorld {
                 }
             }
         }
+
+        if (processed > 0) {
+            this.blockTickQueue.splice(0, processed);
+        }
+
+        this.processSeed();
     }
 }
 

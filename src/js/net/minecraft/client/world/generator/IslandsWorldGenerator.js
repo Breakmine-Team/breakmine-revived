@@ -3,6 +3,7 @@ import Generator from "./Generator.js";
 import { BlockRegistry } from "../block/BlockRegistry.js";
 import NoiseGeneratorPerlin from "./noise/NoiseGeneratorPerlin.js";
 import TreeGenerator from "./structure/TreeGenerator.js";
+import VillageGenerator from "./structure/VillageGenerator.js";
 import { BiomeRegistry } from "../biome/BiomeRegistry.js";
 
 const AIR_ID = 0;
@@ -13,21 +14,14 @@ const ISLAND_MAX_Y = 140;
 const SPAWN_TOP = 64;
 const SPAWN_RADIUS = 14;
 
-// Empty sky kept around the starting island so the spawn search cannot land on
-// a neighbouring island.
 const SPAWN_CLEARANCE = 30;
 
-// Islands sit close enough together to hop or glide between them.
 const ISLAND_NOISE_SCALE = 0.04;
 const ISLAND_THRESHOLD = 0.05;
 
-// A waterfall drops this far below the island it pours off.
 const FALL_DEPTH = 28;
 const RIM_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-// Overworld floating islands: thick pancake shaped islands of grass, dirt and
-// stone drifting in an otherwise empty sky. The sky, weather and light are the
-// ordinary overworld ones; only the terrain is gone.
 export default class IslandsWorldGenerator extends Generator {
 
     static SPAWN_Y = SPAWN_TOP;
@@ -63,7 +57,7 @@ export default class IslandsWorldGenerator extends Generator {
     }
 
     getBiomeAt(x, z) {
-        return this.biomeGenerator.perlin(x * 0.008, z * 0.008) > 0.25
+        return this.biomeGenerator.perlin(x * 0.003, z * 0.003) > 0.25
             ? BiomeRegistry.FOREST
             : BiomeRegistry.PLAINS;
     }
@@ -98,8 +92,6 @@ export default class IslandsWorldGenerator extends Generator {
         this.naturalize(chunkX, chunkZ, primer);
     }
 
-    // The island the player starts on: a small flat grass pancake at the origin.
-    // An air ring around it keeps neighbouring islands from touching it.
     spawnIsland(worldX, worldZ) {
         const distance = Math.sqrt(worldX * worldX + worldZ * worldZ);
         if (distance > SPAWN_RADIUS) {
@@ -110,9 +102,6 @@ export default class IslandsWorldGenerator extends Generator {
         return { top: SPAWN_TOP, thickness: Math.round(5 + core * 7) };
     }
 
-    // Island top and thickness for a column, or null when the column is empty
-    // sky. Islands are thick pancakes: a wide, almost flat top with near
-    // vertical rims that taper to a thin edge.
     sampleColumn(worldX, worldZ) {
         const spawn = this.spawnIsland(worldX, worldZ);
         if (spawn === AIR_ID) return null;
@@ -122,7 +111,6 @@ export default class IslandsWorldGenerator extends Generator {
             + this.detailGenerator.perlin(worldX * ISLAND_NOISE_SCALE, worldZ * ISLAND_NOISE_SCALE) * 0.3;
         if (islandness <= ISLAND_THRESHOLD) return null;
 
-        // Only drifting slowly across an island keeps the top surface flat.
         const top = Math.round(78 + this.topGenerator.perlin(worldX * 0.012, worldZ * 0.012) * 14);
 
         const core = Math.min(1, (islandness - ISLAND_THRESHOLD) * 1.6);
@@ -165,8 +153,6 @@ export default class IslandsWorldGenerator extends Generator {
         this.generateWaterfalls(chunkX, chunkZ, primer, tops, bottoms);
     }
 
-    // Winding brooks on the island tops. Where a brook reaches the rim it pours
-    // over the edge and falls into the void.
     generateWaterfalls(chunkX, chunkZ, primer, tops, bottoms) {
         for (let x = 0; x < 16; x++) {
             const worldX = chunkX * 16 + x;
@@ -243,7 +229,6 @@ export default class IslandsWorldGenerator extends Generator {
         }
     }
 
-    // Grass and flowers on the island tops.
     naturalize(chunkX, chunkZ, primer) {
         this.random.setSeed(chunkX * 0x4f9939f508 + chunkZ * 0x1ef1565bd5 + 0x2545f491);
 
@@ -260,7 +245,6 @@ export default class IslandsWorldGenerator extends Generator {
                     break;
                 }
 
-                // No plants in brooks or on the waterfall lips.
                 if (surface < 0) continue;
 
                 const roll = this.random.nextInt(14);
@@ -275,10 +259,18 @@ export default class IslandsWorldGenerator extends Generator {
         }
     }
 
-    // Oak trees, placed after the neighbouring chunks exist so they can cross
-    // chunk borders.
-    populateChunk(chunkX, chunkZ) {
+    populateVillage(chunkX, chunkZ) {
         this.setChunkSeed(chunkX, chunkZ);
+        const village = new VillageGenerator(this.world, this.random.seed, this.seaLevel);
+        village.generateAtChunk(chunkX, chunkZ);
+    }
+
+    populateChunk(chunkX, chunkZ, skipVillage = false) {
+        this.setChunkSeed(chunkX, chunkZ);
+
+        if (!skipVillage) {
+            this.populateVillage(chunkX, chunkZ);
+        }
 
         const absoluteX = chunkX * 16;
         const absoluteZ = chunkZ * 16;
@@ -297,5 +289,6 @@ export default class IslandsWorldGenerator extends Generator {
             const tree = new TreeGenerator(this.world, this.random.seed, "oak");
             tree.generateAtBlock(totalX, totalY, totalZ);
         }
+
     }
 }

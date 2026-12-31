@@ -35,8 +35,6 @@ class ScaffoldingPart {
         return false;
     }
 
-    // Renderer interface: translucent-looking parts must not hide other blocks,
-    // but parts of the same multipart class may still cull their shared faces.
     occludesNeighborFaces() {
         return false;
     }
@@ -66,6 +64,7 @@ export default class BlockScaffolding extends Block {
         this.inventoryTab = EnumCreativeInventoryTab.DECORATION;
 
         this.multipart = true;
+        this.isScaffolding = true;
     }
 
     getMultipart(world, x, y, z) {
@@ -87,7 +86,6 @@ export default class BlockScaffolding extends Block {
         return world !== null && world !== undefined && world.getBlockAt(x, y - 1, z) === this.id;
     }
 
-    
     usesMultipartShape() {
         return false;
     }

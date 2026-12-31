@@ -13,7 +13,6 @@ export default class OffGridBlockRenderer {
         this.group.matrixAutoUpdate = false;
     }
 
-    
     getBlockAt(blockX, blockY, blockZ) {
         const world = this.getWorld();
         if (!world) return 0;
@@ -23,7 +22,6 @@ export default class OffGridBlockRenderer {
         return world.getBlockAt(blockX, blockY, blockZ) || 0;
     }
 
-    
     getBlockDataAt(blockX, blockY, blockZ) {
         const world = this.getWorld();
         if (!world) return 0;
@@ -33,7 +31,6 @@ export default class OffGridBlockRenderer {
         return world.getBlockDataAt(blockX, blockY, blockZ) || 0;
     }
 
-    
     render(blockX, blockY, blockZ, renderX, renderY, renderZ, blockOverride = null) {
         let block = this.resolveBlock(blockOverride);
         let sourceData = 0;
@@ -50,7 +47,6 @@ export default class OffGridBlockRenderer {
         return mesh ? { block, mesh } : null;
     }
 
-    
     renderBlock(block, renderX, renderY, renderZ, sourceData = 0) {
         block = this.resolveBlock(block);
         if (!block) return null;
@@ -58,7 +54,6 @@ export default class OffGridBlockRenderer {
         return mesh ? { block, mesh } : null;
     }
 
-    
     clear() {
         for (const child of [...this.group.children]) {
             this.group.remove(child);
@@ -77,7 +72,27 @@ export default class OffGridBlockRenderer {
         return (this.minecraft && this.minecraft.world) || this.world || null;
     }
 
-    
+    updateVisibility(world) {
+        const provider = world && typeof world.getChunkProvider === "function"
+            ? world.getChunkProvider()
+            : null;
+        if (!provider || typeof provider.getChunkAt !== "function") {
+            return;
+        }
+
+        for (const child of this.group.children) {
+            if (!child || child.isMesh !== true) {
+                continue;
+            }
+
+            const chunkX = Math.floor(child.position.x) >> 4;
+            const chunkZ = Math.floor(child.position.z) >> 4;
+            const chunk = provider.getChunkAt(chunkX, chunkZ);
+
+            child.visible = !!(chunk && chunk.group && chunk.group.visible);
+        }
+    }
+
     resolveBlock(blockOrId) {
         if (!blockOrId) return null;
         if (typeof blockOrId === 'object') return blockOrId;

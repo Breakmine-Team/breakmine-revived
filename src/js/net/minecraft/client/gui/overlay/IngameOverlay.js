@@ -10,9 +10,8 @@ import PlayerListOverlay from "./PlayerListOverlay.js";
 import Keyboard from "../../../util/Keyboard.js";
 import GuiFunctions from "../screens/GuiFunctions.js";
 
-// Seconds of continuous exposure before the vignette reaches full thickness.
 const RADIATION_VIGNETTE_FULL = 20;
-// Grace period before the first tick of damage, then 1 HP per interval.
+
 const RADIATION_DAMAGE_DELAY = 1.5;
 const RADIATION_DAMAGE_INTERVAL = 2.5;
 const RADIATION_DAMAGE_THRESHOLD = 0.5;
@@ -32,6 +31,11 @@ export default class IngameOverlay extends Gui {
         this.textureHeart = minecraft.resources['gui/full.png'];
         this.textureHeartHalf = minecraft.resources['gui/half.png'];
         this.textureHeartEmpty = minecraft.resources['gui/container.png'];
+        this.textureArmor = minecraft.resources['gui/armor_full.png'];
+        this.textureArmorHalf = minecraft.resources['gui/armor_half.png'];
+        this.textureArmorEmpty = minecraft.resources['gui/armor_empty.png'];
+        this.textureAir = minecraft.resources['gui/air.png'];
+        this.textureAirBursting = minecraft.resources['gui/air_bursting.png'];
 
         this.ticksRendered = 0;
 
@@ -85,7 +89,7 @@ export default class IngameOverlay extends Gui {
             }
         }
 
-        const cameraView = this.minecraft.cctvManager?.isViewing() === true;
+        const cameraView = this.minecraft.cctvManager?.isViewing() === true || this.minecraft.creditsScene?.active === true;
         const mobileGuiItems = this.minecraft.window.mobileDevice
             && this.minecraft.currentScreen?.usesGuiItems?.() === true;
 
@@ -106,20 +110,33 @@ export default class IngameOverlay extends Gui {
         }
 
         if (!this.minecraft.player.creative && !this.minecraft.player.spectator && !cameraView) {
-            this.renderHealth(stack, this.window.width / 2 - 91, this.window.height - 22 - 9)
+            const healthY = this.window.height - 32;
+            this.renderHealth(stack, this.window.width / 2 - 91, healthY)
+            const armorPoints = this.minecraft.player.getArmorPoints?.() || 0;
+            if (armorPoints > 0) {
+                this.renderArmor(stack, this.window.width / 2 - 91, healthY - 9, armorPoints);
+            }
+            if (this.minecraft.player.airSupply < this.minecraft.player.maxAirSupply) {
+                this.renderAirBubbles(stack, this.window.width / 2 + 91, healthY, this.minecraft.player.airSupply, this.minecraft.player.maxAirSupply);
+            }
         }
 
         this.renderStatusText(stack);
 
+        this.renderPointerLockNotice(stack);
+
         this.renderVoiceIndicator(stack);
 
-        stack.drawImage(this.window.canvasChat, 0, 0);
+        if (this.minecraft.creditsScene?.active !== true) {
+            stack.drawImage(this.window.canvasChat, 0, 0);
+        }
 
         if (this.minecraft.settings.debugOverlay) {
             stack.drawImage(this.window.canvasDebug, 0, 0);
         }
 
-        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList) && !this.minecraft.isSingleplayer()) {
+        if (Keyboard.isKeyDown(this.minecraft.settings.keyPlayerList)
+            && !this.minecraft.isSingleplayer() && this.minecraft.heldContraption == null) {
             this.playerListOverlay.renderPlayerList(stack, this.window.width);
         }
 
@@ -153,8 +170,6 @@ export default class IngameOverlay extends Gui {
             this.buildUraniumStatic();
         }
 
-        // Draw in device pixels so the grain is one texture pixel per screen pixel
-        // instead of being stretched by the GUI scale factor.
         stack.save();
         stack.setTransform(1, 0, 0, 1, 0, 0);
         stack.globalAlpha = Math.min(0.9, this.uraniumStaticIntensity * 0.9);
@@ -163,8 +178,6 @@ export default class IngameOverlay extends Gui {
 
         stack.globalAlpha = 1;
 
-        // Cool blue vignette; the clear centre shrinks as the source gets closer
-        // and keeps closing in the longer a survivor stays exposed.
         const width = stack.canvas.width;
         const height = stack.canvas.height;
         const exposure = Math.min(1, this.radiationExposure / RADIATION_VIGNETTE_FULL);
@@ -202,8 +215,6 @@ export default class IngameOverlay extends Gui {
                     const block = Block.getById(world.getBlockAt(playerX + dx, playerY + dy, playerZ + dz));
                     if (!block || block.isUranium !== true) continue;
 
-                    // Blocks declare their own strength; ore and raw uranium are
-                    // hot enough to saturate the effect well inside the radius.
                     const strength = typeof block.radioactivity === "number" ? block.radioactivity : 1;
                     const falloff = 1 - Math.sqrt(distSq) / radius;
                     intensity = Math.max(intensity, strength * falloff);
@@ -214,8 +225,6 @@ export default class IngameOverlay extends Gui {
         return Math.min(1, intensity);
     }
 
-    // Survival-only radiation sickness: the longer the player stays inside a
-    // strong field the thicker the vignette gets, and health drains until death.
     tickRadiation() {
         const now = performance.now();
         const dt = this.radiationLastUpdateAt === 0
@@ -258,7 +267,6 @@ export default class IngameOverlay extends Gui {
         const context = canvas.getContext('2d');
         const image = context.createImageData(canvas.width, canvas.height);
         const data = image.data;
-        // Denser grain the closer the player is to a source.
         const density = 0.12 + this.uraniumStaticIntensity * 0.25;
 
         for (let i = 0; i < data.length; i += 4) {
@@ -328,7 +336,6 @@ export default class IngameOverlay extends Gui {
         this.drawSprite(stack, this.textureCrosshair, 0, 0, 15, 15, x - size / 2, y - size / 2, size, size, 0.6);
     }
 
-    
     renderShaftRpm(stack, partialTicks) {
         const world = this.minecraft.world;
         const player = this.minecraft.player;
@@ -338,17 +345,24 @@ export default class IngameOverlay extends Gui {
         if (!hit) return;
 
         const field = hit.offGridField || (hit.fieldCell ? world.offGridField : null);
+
+        const queryWorld = field
+            ? ((typeof field.createLocalWorld === 'function' ? field.createLocalWorld() : field) || field)
+            : world;
+
         const typeId = field ? field.getBlockAt(hit.x, hit.y, hit.z) : world.getBlockAt(hit.x, hit.y, hit.z);
         if (!typeId) return;
 
         const block = Block.getById(typeId);
         if (!block) return;
 
+        const tick = Number.isFinite(queryWorld.ticks) ? queryWorld.ticks : (world.ticks || 0);
+
         let rpm = null;
         if (typeof block.getOutputRpm === 'function') {
-            rpm = block.getOutputRpm(world.getBlockDataAt(hit.x, hit.y, hit.z));
+            rpm = block.getOutputRpm(queryWorld.getBlockDataAt(hit.x, hit.y, hit.z));
         } else if (typeof block.getShaftRpm === 'function') {
-            rpm = block.getShaftRpm(world, hit.x, hit.y, hit.z, world.ticks || 0);
+            rpm = block.getShaftRpm(queryWorld, hit.x, hit.y, hit.z, tick);
         }
 
         if (rpm === null || !Number.isFinite(Number(rpm))) return;
@@ -356,7 +370,6 @@ export default class IngameOverlay extends Gui {
         this.renderRpmTooltip(stack, `${Math.round(Number(rpm))} RPM`);
     }
 
-    
     renderRpmTooltip(stack, text) {
         const padding = 2;
         const k = 8;
@@ -394,19 +407,20 @@ export default class IngameOverlay extends Gui {
         const health = this.minecraft.player.health;
         const size = 9;
         const maxHearts = 10;
-        const fullHearts = Math.floor(health / 2);
+        const halfHearts = Math.max(0, Math.min(maxHearts * 2,
+            Math.floor(Number.isFinite(health) ? health : 0)));
+        const fullHearts = Math.floor(halfHearts / 2);
+        const hasHalfHeart = halfHearts % 2 === 1;
     
         for (let i = 0; i < maxHearts; i++) {
-            this.drawSprite(stack, this.textureHeartEmpty, 0, 0, size, size, x + i * size, y, size, size);
+            this.drawSprite(stack, this.textureHeartEmpty, 0, 0, size, size, x + i * (size - 1), y, size, size);
         }
     
         for (let i = 0; i < fullHearts; i++) {
-            this.drawSprite(stack, this.textureHeart, 0, 0, size, size, x + i * size, y, size, size);
+            this.drawSprite(stack, this.textureHeart, 0, 0, size, size, x + i * (size - 1), y, size, size);
         }
     
-        const fractionalHealth = health % 1;
-    
-        if (fractionalHealth > 0 && fractionalHealth <= 0.5) {
+        if (hasHalfHeart) {
             const halfHeartPosition = fullHearts;
             this.drawSprite(
                 stack,
@@ -415,11 +429,41 @@ export default class IngameOverlay extends Gui {
                 0,
                 size,
                 size,
-                x + halfHeartPosition * size,
+                x + halfHeartPosition * (size - 1),
                 y,
                 size,
                 size
             );
+        }
+    }
+
+    renderArmor(stack, x, y, points) {
+        const size = 9;
+        const maxIcons = 10;
+        const clamped = Math.min(20, Math.max(0, points));
+        const fullIcons = Math.floor(clamped / 2);
+
+        for (let i = 0; i < maxIcons; i++) {
+            this.drawSprite(stack, this.textureArmorEmpty, 0, 0, size, size, x + i * (size - 1), y, size, size);
+        }
+        for (let i = 0; i < fullIcons; i++) {
+            this.drawSprite(stack, this.textureArmor, 0, 0, size, size, x + i * (size - 1), y, size, size);
+        }
+        if (clamped % 2 === 1 && fullIcons < maxIcons) {
+            this.drawSprite(stack, this.textureArmorHalf, 0, 0, size, size, x + fullIcons * (size - 1), y, size, size);
+        }
+    }
+
+    renderAirBubbles(stack, x, y, airSupply, maxAirSupply) {
+        const size = 9;
+        const maxIcons = 10;
+        if (!maxAirSupply || maxAirSupply <= 0 || airSupply <= 0) {
+            return;
+        }
+
+        const bubbles = Math.min(maxIcons, Math.ceil(Math.min(airSupply, maxAirSupply) * maxIcons / maxAirSupply));
+        for (let i = 0; i < bubbles; i++) {
+            this.drawSprite(stack, this.textureAir, 0, 0, size, size, x - i * (size - 1) - size, y, size, size);
         }
     }
 
@@ -478,6 +522,29 @@ export default class IngameOverlay extends Gui {
         }
 
         return this.statusText;
+    }
+
+    renderPointerLockNotice(stack) {
+        if (!this.minecraft.isWaitingForPointerLock()) {
+            return;
+        }
+
+        const text = "Waiting for pointerlock...";
+        const textWidth = this.getStringWidth(stack, text, true);
+        const centerX = this.window.width / 2;
+        const y = Math.floor(this.window.height / 2 + 12);
+        const padding = 4;
+
+        this.drawRect(
+            stack,
+            centerX - textWidth / 2 - padding,
+            y - padding,
+            centerX + textWidth / 2 + padding,
+            y + FontRenderer.FONT_HEIGHT + padding,
+            "#000000",
+            0.5
+        );
+        this.drawCenteredString(stack, text, centerX, y, 0xFFFFFFFF, false);
     }
 
     renderStatusText(stack) {
@@ -542,7 +609,7 @@ export default class IngameOverlay extends Gui {
                 let typeId = itemStack.getType();
                 let block = Block.getById(typeId);
                 if (block !== null) {
-                    this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness);
+                    this.minecraft.itemRenderer.renderItemInGui("hotbar", i, block, Math.floor(x + i * 20 + 11), y + 11, brightness, this.minecraft.world, itemStack);
                 }
 
             }

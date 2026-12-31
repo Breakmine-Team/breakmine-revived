@@ -1,5 +1,4 @@
 
-
 const commands = new Map();
 
 function normalizeName(name) {
@@ -41,7 +40,6 @@ export const CommandRegistry = {
         return commands.delete(key);
     },
 
-    
     unregisterMod(modId) {
         let removed = 0;
         for (const [name, entry] of commands) {

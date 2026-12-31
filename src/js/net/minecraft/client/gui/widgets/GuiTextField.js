@@ -57,7 +57,6 @@ export default class GuiTextField extends GuiButton {
 
         this.drawString(stack, this.text, textX, this.y + this.height / 2 - 4 + this.textOffsetY, textColor, !this.noShadow, false);
 
-
         if (cursorVisible) {
             let cursorX;
             if (this.centered) {
@@ -89,7 +88,6 @@ export default class GuiTextField extends GuiButton {
         this.cursorPosition = this.text.length;
     }
 
-    // Max pixel width of the text, measured on the actual (variable width) glyphs
     fitsWidth(text) {
         if (this.maxWidth === null || this.maxWidth === undefined) {
             return true;

@@ -62,7 +62,6 @@ export default class GuiModBrowserSlot extends GuiButton {
         this.drawCenteredString(stack, initial, x + size / 2, y + size / 2 - 4, 0xAAAAAA, false);
     }
 
-    
     trimToWidth(stack, text, maxWidth) {
         const value = String(text ?? '');
         if (this.getStringWidth(stack, value, true) <= maxWidth) return value;

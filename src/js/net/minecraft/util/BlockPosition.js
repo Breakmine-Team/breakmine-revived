@@ -55,5 +55,4 @@ export default class BlockPosition extends Vector3 {
             .or(Long.fromNumber(this.getZ()).and(BlockPosition.Z_MASK).shiftLeft(0));
     }
 
-
 }

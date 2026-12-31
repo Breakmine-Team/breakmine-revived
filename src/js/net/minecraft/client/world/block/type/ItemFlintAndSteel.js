@@ -1,6 +1,7 @@
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Item from "../Item.js";
 import Block from "../Block.js";
+import { BlockRegistry } from "../BlockRegistry.js";
 import BlockPosition from "../../../../util/BlockPosition.js";
 
 export default class ItemFlint extends Item {
@@ -25,10 +26,12 @@ export default class ItemFlint extends Item {
         }
 
         const minecraft = world.minecraft;
-        if (!minecraft || !minecraft.playerController ||
-            typeof minecraft.playerController.sendBlockPlacementPacket !== 'function') {
+        if (!minecraft) {
             return;
         }
+
+        const controller = minecraft.playerController;
+        const canNotifyServer = !!controller && typeof controller.sendBlockPlacementPacket === 'function';
 
         const clickedX = x - hitFace.x;
         const clickedY = y - hitFace.y;
@@ -38,15 +41,47 @@ export default class ItemFlint extends Item {
             minecraft.player.swingArm();
         }
 
+        const faceValue = typeof minecraft.getFaceValue === 'function'
+            ? minecraft.getFaceValue(hitFace)
+            : 0;
+
         const clickedBlock = Block.getById(world.getBlockAt(clickedX, clickedY, clickedZ));
         if (clickedBlock && typeof clickedBlock.ignite === "function") {
             clickedBlock.ignite(world, clickedX, clickedY, clickedZ);
+        } else if (!canNotifyServer) {
+            this.placeFire(world, x, y, z);
         }
 
-        minecraft.playerController.sendBlockPlacementPacket(
-            new BlockPosition(clickedX, clickedY, clickedZ),
-            255,
-            { id: this.id }
-        );
+        if (canNotifyServer) {
+            controller.sendBlockPlacementPacket(
+                new BlockPosition(clickedX, clickedY, clickedZ),
+                255,
+                { id: this.id },
+                faceValue
+            );
+        }
+    }
+
+    placeFire(world, x, y, z) {
+        const fire = BlockRegistry.FIRE;
+        if (!fire || !this.canPlaceFireAt(world, x, y, z)) {
+            return false;
+        }
+
+        world.setBlockAt(x, y, z, fire.getId(), 0);
+        return true;
+    }
+
+    canPlaceFireAt(world, x, y, z) {
+        const existingId = world.getBlockAt(x, y, z);
+        if (existingId !== 0) {
+            const existing = Block.getById(existingId);
+            if (!existing || typeof existing.isReplaceable !== 'function' || !existing.isReplaceable(world, x, y, z)) {
+                return false;
+            }
+        }
+
+        const fire = BlockRegistry.FIRE;
+        return !!fire && (typeof fire.canPlaceAt !== 'function' || fire.canPlaceAt(world, x, y, z));
     }
 }

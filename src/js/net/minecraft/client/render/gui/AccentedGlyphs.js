@@ -1,14 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
 export const ACCENTED_CELL_WIDTH = 9;
 export const ACCENTED_CELL_HEIGHT = 12;
 export const ACCENTED_ASCENT = 3;

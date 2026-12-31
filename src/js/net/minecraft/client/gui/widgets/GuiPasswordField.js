@@ -36,7 +36,6 @@ export default class GuiPasswordField extends GuiButton {
 
         this.drawString(stack, "*".repeat(this.text.length), this.x + 2, this.y + this.height / 2 - 4, textColor, true, false);
 
-        
         if (cursorVisible) {
             let textBeforeCursor = ("*".repeat(this.text.length)).substring(0, this.cursorPosition);
             let cursorOffset = this.getStringWidth(stack, textBeforeCursor, true);

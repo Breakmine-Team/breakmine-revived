@@ -1,8 +1,4 @@
 
-
-
-
-
 export function readLongBE(source, offset) {
     let value = 0n;
     for (let i = 0; i < 8; i++) {

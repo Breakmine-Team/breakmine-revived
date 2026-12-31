@@ -4,6 +4,7 @@ const FACE_DY = [0, 0, 1, -1, 0, 0];
 const FACE_DZ = [0, 0, 0, 0, 1, -1];
 
 import EnumBlockFace from "../../util/EnumBlockFace.js";
+import EnumSkyBlock from "../../util/EnumSkyBlock.js";
 import BlockRenderType from "../../util/BlockRenderType.js";
 import Tessellator from "./Tessellator.js";
 import MathHelper from "../../util/MathHelper.js";
@@ -17,20 +18,15 @@ import EnumCreativeInventoryTab from "../gui/EnumCreativeInventoryTab.js";
 import getTrafficConeModel, { getTrafficConeTexture } from "./model/TrafficConeModel.js";
 import getSnailModel, { getSnailTexture } from "./model/SnailModel.js";
 import getTrafficBarrierModel, { getTrafficBarrierTexture } from "./model/TrafficBarrierModel.js";
+import getTireModel, { getTireTexture } from "./model/TireModel.js";
 import getTrafficLightModel, { getTrafficLightTexture, TRAFFIC_LIGHT_STATES } from "./model/TrafficLightModel.js";
-
-
+import getCameraModel, { getCameraTexture } from "./model/CameraModel.js";
 
 const FACES = EnumBlockFace.values();
 
-
 const PART_FACE_EPSILON = 1e-6;
 
-
 const FACE_UV_EPSILON = 1e-6;
-
-
-
 
 const AO_PROBE = 1 / 32;
 
@@ -39,6 +35,7 @@ export default class BlockRenderer {
     constructor(worldRenderer) {
         this.worldRenderer = worldRenderer;
         this.tessellator = new Tessellator();
+        this.tessellator.useShaderPack = true;
         if (worldRenderer.textureAtlas && worldRenderer.textureAtlas.isLoaded()) {
             this.tessellator.bindTexture(worldRenderer.textureAtlas.getTexture());
         } else {
@@ -48,13 +45,18 @@ export default class BlockRenderer {
         this.modelTessellators = [];
         this.modelTessellator = this.createModelTessellator(getTrafficConeTexture());
         this.barrierModelTessellator = this.createModelTessellator(getTrafficBarrierTexture());
+        this.tireModelTessellator = this.createModelTessellator(getTireTexture());
         this.snailModelTessellator = this.createModelTessellator(getSnailTexture());
         this.trafficLightTessellators = TRAFFIC_LIGHT_STATES.map(
             state => this.createModelTessellator(getTrafficLightTexture(state))
         );
+        this.cameraModelTessellator = this.createModelTessellator(getCameraTexture());
         this.modelPassActive = false;
 
+        this.paintTint = 0xffffff;
+
         this.rotatingTessellator = new Tessellator();
+        this.rotatingTessellator.useShaderPack = true;
         this.suppressRotation = false;
 
         this.aoCells = new Array(27).fill(undefined);
@@ -79,7 +81,6 @@ export default class BlockRenderer {
         this.modelPassActive = true;
     }
 
-    
     flushModelPasses(group) {
         if (!this.modelPassActive) {
             return [];
@@ -98,7 +99,6 @@ export default class BlockRenderer {
         return meshes;
     }
 
-    
     flushModelPass(group) {
         return this.flushModelPasses(group)[0] ?? null;
     }
@@ -117,7 +117,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getBlockRotation(world, block, x, y, z, tick = null) {
         if (block === null || typeof block.getRenderRotation !== 'function'
             || block.getRenderRotation === Block.prototype.getRenderRotation) {
@@ -148,7 +147,6 @@ export default class BlockRenderer {
         return {x: angleX, y: angleY, z: angleZ};
     }
 
-    
     getBlockTessellators() {
         return [this.tessellator, ...this.modelTessellators];
     }
@@ -169,11 +167,20 @@ export default class BlockRenderer {
         }
     }
 
-    
-    buildRotatingMesh(world, block, ambientOcclusion, x, y, z, translucent = false, parts = null) {
+    buildRotatingMesh(world, block, ambientOcclusion, x, y, z, translucent = false, parts = null, group = -1) {
         const tessellator = this.rotatingTessellator;
 
-        tessellator.bindTexture(this.tessellator.material.map);
+        const groupTexture = group >= 0 && typeof block.getGroupTexture === "function"
+            ? block.getGroupTexture(group, world, x, y, z)
+            : undefined;
+
+        const ownTexture = groupTexture !== undefined
+            ? groupTexture
+            : typeof block.getRotatingTexture === "function"
+                ? block.getRotatingTexture()
+                : null;
+
+        tessellator.bindTexture(ownTexture || this.tessellator.material.map);
         tessellator.startDrawing();
         tessellator.setRenderingPass(translucent);
 
@@ -181,13 +188,17 @@ export default class BlockRenderer {
         this.tessellator = tessellator;
         this.suppressRotation = true;
         this.buildingRotatingMesh = true;
+
+        const modelPassActive = this.modelPassActive;
+        this.modelPassActive = true;
         try {
-            if (parts !== null) {
+            if (parts !== null && parts !== undefined) {
                 this.renderParts(world, parts, x, y, z, false, true, block, ambientOcclusion);
             } else {
                 this.renderBlock(world, block, ambientOcclusion, x, y, z);
             }
         } finally {
+            this.modelPassActive = modelPassActive;
             this.buildingRotatingMesh = false;
             this.suppressRotation = false;
             this.tessellator = sectionTessellator;
@@ -206,7 +217,20 @@ export default class BlockRenderer {
         return mesh;
     }
 
+    getPaintTint(world, x, y, z) {
+        if (!world || typeof world.getBlockTint !== 'function') {
+            return 0xffffff;
+        }
+
+        return world.getBlockTint(x, y, z);
+    }
+
     renderBlock(world, block, ambientOcclusion, x, y, z, knownRotation = undefined) {
+        const previousTint = this.paintTint;
+        this.paintTint = this.getPaintTint(world, x, y, z);
+
+        this.tessellator.setBlockLight(this.getBlockLightLevel(world, x, y, z));
+        this.tessellator.setBlockId(this.getShaderBlockId(block, world, x, y, z));
         this.aoCells.fill(undefined);
         this.aoBlockX = x;
         this.aoBlockY = y;
@@ -263,6 +287,7 @@ export default class BlockRenderer {
             this.clearBlockRotation();
         }
 
+        this.paintTint = previousTint;
         this.aoBlockX = NaN;
     }
 
@@ -303,12 +328,28 @@ export default class BlockRenderer {
     }
 
     static DummyBlock = class extends Block {
-        constructor(id, texId, texName, texFaces = null, texRotations = null) {
+        constructor(id, texId, texName, texFaces = null, texRotations = null, visibleFaces = null, faceUV = null) {
             super(id, texId);
             this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
             this.texName = texName;
             this.texFaces = texFaces;
             this.texRotations = texRotations;
+            this.visibleFaces = visibleFaces;
+            this.faceUV = faceUV;
+        }
+
+        getFaceUV() {
+            return this.faceUV;
+        }
+
+        shouldRenderPartFace(face) {
+            if (this.visibleFaces === null) {
+                return true;
+            }
+            if (!face || typeof face.getName !== 'function') {
+                return false;
+            }
+            return this.visibleFaces.includes(face.getName());
         }
         
         getTextureForFace(face) {
@@ -354,7 +395,6 @@ export default class BlockRenderer {
         this.renderParts(world, moving || block.getMultipart(world, x, y, z), x, y, z, false, true, block, ambientOcclusion);
     }
 
-    
     getRotatingParts(block, world, x, y, z) {
         if (typeof block.getRotatingMultipart !== "function") {
             return null;
@@ -364,7 +404,6 @@ export default class BlockRenderer {
         return Array.isArray(parts) && parts.length > 0 ? parts : null;
     }
 
-    
     getRotatingGroups(block, world, x, y, z) {
         if (typeof block.getRotatingGroups !== "function") {
             return null;
@@ -375,11 +414,29 @@ export default class BlockRenderer {
             return null;
         }
 
-        const usable = groups.every((group) => group && Array.isArray(group.parts) && group.parts.length > 0);
+        const usable = groups.every((group) => group
+            && (group.parts === null || group.parts === undefined
+                || (Array.isArray(group.parts) && group.parts.length > 0)));
+
         return usable ? groups : null;
     }
 
-    
+    getGroupOffset(block, index) {
+        if (index < 0 || typeof block.getGroupOffset !== "function") {
+            return null;
+        }
+
+        const offset = block.getGroupOffset(index);
+        if (!offset
+            || !Number.isFinite(offset.x)
+            || !Number.isFinite(offset.y)
+            || !Number.isFinite(offset.z)) {
+            return null;
+        }
+
+        return offset;
+    }
+
     getGroupRotation(block, index, world, x, y, z, tick) {
         if (typeof block.getGroupRotation === "function") {
             return block.getGroupRotation(index, world, x, y, z, tick);
@@ -388,7 +445,6 @@ export default class BlockRenderer {
         return this.getBlockRotation(world, block, x, y, z, tick);
     }
 
-    
     getStaticParts(block, world, x, y, z) {
         if (this.getRotatingParts(block, world, x, y, z) === null
             || typeof block.getStaticMultipart !== "function") {
@@ -415,7 +471,7 @@ export default class BlockRenderer {
                 partBlock = parts[i][2]['block'];
                 bbox = parts[i][2]['bbox'];
             } else if (parts[i][0] === 'texture') {
-                partBlock = new this.constructor.DummyBlock(999, 0, parts[i][2]['texture'], parts[i][2]['faces'] ?? null, parts[i][2]['uvRotation'] ?? null);
+                partBlock = new this.constructor.DummyBlock(999, 0, parts[i][2]['texture'], parts[i][2]['faces'] ?? null, parts[i][2]['uvRotation'] ?? null, parts[i][2]['visibleFaces'] ?? null, parts[i][2]['uv'] ?? null);
                 bbox = parts[i][2]['bbox'];
             }
             
@@ -426,7 +482,6 @@ export default class BlockRenderer {
         return resolvedParts;
     }
 
-    
     getPartRotation(partData, bbox) {
         let rotation = partData !== null && typeof partData === 'object' ? partData.rotation : undefined;
         let pivot = partData !== null && typeof partData === 'object' ? partData.pivot : undefined;
@@ -468,7 +523,6 @@ export default class BlockRenderer {
         return { pivot: pivotPoint, angles };
     }
 
-    
     applyPartRotation(x, y, z, rotation) {
         const pivotX = x + rotation.pivot[0] - ((x >> 4) << 4);
         const pivotY = y + rotation.pivot[1] - ((y >> 4) << 4);
@@ -487,6 +541,16 @@ export default class BlockRenderer {
     }
 
     renderParts(world, parts, x, y, z, respectFaces = false, cullHidden = false, multipartBlock = null, ambientOcclusion = false) {
+        const previousTint = this.paintTint;
+        this.paintTint = this.getPaintTint(world, x, y, z);
+        try {
+            this.renderPartsTinted(world, parts, x, y, z, respectFaces, cullHidden, multipartBlock, ambientOcclusion);
+        } finally {
+            this.paintTint = previousTint;
+        }
+    }
+
+    renderPartsTinted(world, parts, x, y, z, respectFaces = false, cullHidden = false, multipartBlock = null, ambientOcclusion = false) {
         let resolvedParts = this.resolveParts(parts);
         const blockData = this.getBlockDataAt(world, x, y, z);
 
@@ -514,6 +578,11 @@ export default class BlockRenderer {
             try {
                 for (let j = 0; j < FACES.length; j++) {
                     let face = FACES[j];
+
+                    if (typeof partBlock.shouldRenderPartFace === 'function'
+                        && partBlock.shouldRenderPartFace(face) === false) {
+                        continue;
+                    }
 
                     if (respectFaces && typeof partBlock.shouldRenderFace === 'function'
                         && partBlock.shouldRenderFace(world, x, y, z, face) === false) {
@@ -547,7 +616,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getNeighborFaceOccluders(world, multipartBlock, x, y, z, face) {
         let nx = x + face.x;
         let ny = y + face.y;
@@ -569,8 +637,6 @@ export default class BlockRenderer {
             }];
         }
 
-        // Door halves (and other multipart pairs) are separate block instances,
-        // so match on the multipart class instead of object identity.
         if (neighborBlock.multipart === true && neighborBlock.constructor === multipartBlock.constructor) {
             return this.resolveParts(neighborBlock.getMultipart(world, nx, ny, nz)).map((part) => ({
                 partBlock: part.partBlock,
@@ -584,7 +650,6 @@ export default class BlockRenderer {
         return null;
     }
 
-    
     isPartFaceCoveredByPart(parts, partIndex, bbox, face, ownerBlock = null) {
         let minA, maxA, minU, maxU, minV, maxV;
         if (face.x !== 0) {
@@ -610,9 +675,6 @@ export default class BlockRenderer {
             }
 
             let otherBlock = parts[i].partBlock;
-            // Translucent parts do not hide what is behind them, but two parts of
-            // the same multipart class touching flush (door halves, etc.) can still
-            // cull their shared faces.
             if (otherBlock && !this.partOccludesNeighborFaces(otherBlock)
                 && (ownerBlock === null || otherBlock.constructor !== ownerBlock.constructor)) {
                 continue;
@@ -645,9 +707,6 @@ export default class BlockRenderer {
         return false;
     }
 
-    // Parts can be lightweight render helpers instead of Block instances, so only
-    // rely on the interface members they actually provide and fall back to safe
-    // defaults for the rest.
     partOccludesNeighborFaces(partBlock) {
         if (!partBlock) {
             return false;
@@ -684,6 +743,11 @@ export default class BlockRenderer {
             : Math.abs(bbox.minZ) <= PART_FACE_EPSILON;
     }
 
+    isCreditsStripBlock(x) {
+        const scene = this.worldRenderer.minecraft?.creditsScene;
+        return scene?.active === true && scene.stripBlockX !== null && x === scene.stripBlockX - 1;
+    }
+
     isOpaqueFullCube(block, world, x, y, z) {
         if (block === null || block.multipart || block.path
             || !block.occludesNeighborFaces() || !block.isSolid()) {
@@ -710,7 +774,7 @@ export default class BlockRenderer {
             let neighborId = world ? world.getBlockAtFace(x, y, z, face) : undefined;
             let neighborBlock = world ? Block.getById(neighborId) : null;
 
-            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true))) {
+            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true)) || (face === EnumBlockFace.WEST && this.isCreditsStripBlock(x))) {
                 this.renderFace(world, block, boundingBox, face, blockAmbientOcclusion, x, y, z, blockData);
             }
         }
@@ -740,13 +804,35 @@ export default class BlockRenderer {
         minV = 1 - minV;
         maxV = 1 - maxV;
 
+        const isWater = block.liquidType !== 'lava';
+        if (isWater) {
+            this.tessellator.setWaterSurface(true);
+            this.tessellator.setTileWrap([
+                minU,
+                Math.min(minV, maxV),
+                maxU - minU,
+                Math.abs(maxV - minV),
+                0
+            ]);
+        }
+
         let color = block.getColor(world, x, y, z, EnumBlockFace.TOP);
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
 
         const lightLevel = world === null ? 15 : this.getEffectiveLightLevel(world, x, y + 0.9, z);
         const brightness = 0.9 / 15.0 * lightLevel + 0.1;
+
+        const liquidLight = this.getLightValues(world, x, y + 0.9, z);
+        this.tessellator.setLight(liquidLight[0], liquidLight[1]);
+        this.tessellator.setTint(red, green, blue);
 
         const isLiquidAt = (nx, ny, nz) => world !== null && world.getBlockAt(nx, ny, nz) === liquidId;
 
@@ -782,12 +868,19 @@ export default class BlockRenderer {
             { face: EnumBlockFace.EAST, dx: 1, dz: 0 }
         ];
         for (const side of sides) {
-            if (world !== null && isLiquidAt(x + side.dx, y, z + side.dz)) continue;
-            if (world !== null && isOpaqueFullCubeAt(x + side.dx, y, z + side.dz)) continue;
+            const creditsFront = side.face === EnumBlockFace.WEST && this.isCreditsStripBlock(x);
+            if (world !== null && !creditsFront && isLiquidAt(x + side.dx, y, z + side.dz)) continue;
+            if (world !== null && !creditsFront && isOpaqueFullCubeAt(x + side.dx, y, z + side.dz)) continue;
             const shade = brightness * side.face.getShading();
             this.tessellator.setColor(red * shade, green * shade, blue * shade);
             this.tessellator.addLiquidFace(world, liquidId, side.face, chunkX, chunkY, chunkZ, x, y, z, minU, minV, maxU, maxV);
         }
+
+        if (isWater) {
+            this.tessellator.setWaterSurface(false);
+            this.tessellator.setTileWrap(null);
+        }
+        this.tessellator.liquid = 0;
     }
 
     renderPath(world, block, ambientOcclusion, x, y, z) {
@@ -800,13 +893,12 @@ export default class BlockRenderer {
             let neighborId = world ? world.getBlockAtFace(x, y, z, face) : undefined;
             let neighborBlock = world ? Block.getById(neighborId) : null;
 
-            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true))) {
+            if (world === null || block.shouldRenderFace(world, x, y, z, face, neighborId) || (neighborBlock !== null && (neighborBlock.path === true || neighborBlock.noFaceCull === true || neighborBlock.multipart === true)) || (face === EnumBlockFace.WEST && this.isCreditsStripBlock(x))) {
                 this.renderFace(world, block, boundingBox, face, blockAmbientOcclusion, x, y, z, blockData);
             }
         }
     }
 
-    
     getBlockDataAt(world, x, y, z) {
         if (!world) return 0;
         const chunk = world.getChunkAt(x >> 4, z >> 4);
@@ -821,6 +913,11 @@ export default class BlockRenderer {
         let blockData = knownBlockData !== undefined
             ? knownBlockData
             : this.getBlockDataAt(world, x, y, z);
+
+        this.tessellator.setBlockLight(Math.max(
+            this.getBlockLightLevel(world, x, y, z),
+            this.getBlockLightLevel(world, x + face.x, y + face.y, z + face.z)
+        ));
 
         let minX = x + boundingBox.minX;
         let minY = y + boundingBox.minY;
@@ -859,18 +956,31 @@ export default class BlockRenderer {
         const tileMinU = minU;
         const tileMinV = minV;
 
-        minU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.minZ : boundingBox.minX);
-        maxU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.maxZ : boundingBox.maxX);
+        const faceUV = typeof block.getFaceUV === 'function'
+            ? block.getFaceUV(face, blockData, x, y, z, world)
+            : null;
 
-        if (face.isYAxis()) {
+        if (faceUV) {
+            minU = tileMinU + uSpan * faceUV.minU;
+            maxU = tileMinU + uSpan * faceUV.maxU;
+            minV = tileMinV + vSpan * faceUV.minV;
+            maxV = tileMinV + vSpan * faceUV.maxV;
+        } else if (face.isYAxis()) {
+            minU = tileMinU + uSpan * boundingBox.minX;
+            maxU = tileMinU + uSpan * boundingBox.maxX;
             minV = tileMinV + vSpan * boundingBox.minZ;
             maxV = tileMinV + vSpan * boundingBox.maxZ;
-        } else if (block?.topAlign === true) {
-            minV = tileMinV;
-            maxV = tileMinV + (vSpan * height);
         } else {
-            minV = tileMinV + vSpan * (1 - boundingBox.maxY);
-            maxV = tileMinV + vSpan * (1 - boundingBox.minY);
+            minU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.minZ : boundingBox.minX);
+            maxU = tileMinU + uSpan * (face.isXAxis() ? boundingBox.maxZ : boundingBox.maxX);
+
+            if (block?.topAlign === true) {
+                minV = tileMinV;
+                maxV = tileMinV + (vSpan * height);
+            } else {
+                minV = tileMinV + vSpan * (1 - boundingBox.maxY);
+                maxV = tileMinV + vSpan * (1 - boundingBox.minY);
+            }
         }
 
         const wrapsU = minU < tileMinU - FACE_UV_EPSILON
@@ -948,9 +1058,28 @@ export default class BlockRenderer {
             || block.getColor === Block.prototype.getColor
             ? 0xffffff
             : block.getColor(world, x, y, z, face);
+        const tintExcludesColor = typeof block.tintExcludesColor === 'function'
+            && block.tintExcludesColor() === true;
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        if (tintExcludesColor) {
+            red = 1.0;
+            green = 1.0;
+            blue = 1.0;
+        }
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
+        this.tessellator.setTintExclude(
+            tintExcludesColor,
+            (color >> 16 & 255) / 255.0,
+            (color >> 8 & 255) / 255.0,
+            (color & 255) / 255.0
+        );
 
         if (!ambientOcclusion) {
             let level;
@@ -965,11 +1094,17 @@ export default class BlockRenderer {
             }
             let brightness = 0.9 / 15.0 * level + 0.1;
             let shade = brightness * face.getShading();
+            const lightValues = this.getLightValues(world, x, y, z);
+            this.tessellator.setLight(lightValues[0], lightValues[1]);
+            this.tessellator.setTint(red, green, blue);
             this.tessellator.setColor(red * shade, green * shade, blue * shade);
         }
 
         const ao = ambientOcclusion
-            ? {face: face, x: x, y: y, z: z, bbox: boundingBox}
+            ? {
+                face: face, x: x, y: y, z: z, bbox: boundingBox,
+                lightValues: this.getLightValues(world, x + face.x, y + face.y, z + face.z)
+            }
             : null;
 
         this.addFace(world, face, ao, chunkX, chunkY, chunkZ, minX, minY, minZ, maxX, maxY, maxZ, minU, minV, maxU, maxV, red, green, blue, rotation, uSlideOffset, wrapRect,
@@ -1005,12 +1140,21 @@ export default class BlockRenderer {
         let red = (color >> 16 & 255) / 255.0;
         let green = (color >> 8 & 255) / 255.0;
         let blue = (color & 255) / 255.0;
+        const paintTint = this.paintTint;
+        if (paintTint !== 0xffffff) {
+            red *= (paintTint >> 16 & 255) / 255.0;
+            green *= (paintTint >> 8 & 255) / 255.0;
+            blue *= (paintTint & 255) / 255.0;
+        }
 
+        this.tessellator.setTint(red, green, blue);
         if (world === null) {
             this.tessellator.setColor(red, green, blue);
         } else {
             let level = this.getEffectiveLightLevel(world, x, y, z);
             let brightness = 0.9 / 15.0 * level + 0.1;
+            const lightValues = this.getLightValues(world, x, y, z);
+            this.tessellator.setLight(lightValues[0], lightValues[1]);
             this.tessellator.setColor(red * brightness, green * brightness, blue * brightness);
         }
 
@@ -1101,7 +1245,6 @@ export default class BlockRenderer {
         this.tessellator.setTileWrap(null);
     }
 
-    
     setCornerBrightness(world, ao, x, y, z, red = 1, green = 1, blue = 1) {
         const face = ao.face;
         const bbox = ao.bbox;
@@ -1147,10 +1290,12 @@ export default class BlockRenderer {
         let brightness = 0.9 / 15.0 * level + 0.1;
         let shading = brightness * face.getShading();
 
+        const lightValues = ao.lightValues || this.getLightValues(world, cellX, cellY, cellZ);
+        this.tessellator.setLight(lightValues[0], lightValues[1]);
+        this.tessellator.setTint(red, green, blue);
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
     }
 
-    
     getAoCell(world, cellX, cellY, cellZ, ao) {
         const dx = cellX - ao.x;
         const dy = cellY - ao.y;
@@ -1189,13 +1334,11 @@ export default class BlockRenderer {
         return {light: this.getEffectiveLightLevel(world, cellX, cellY, cellZ), boxes: boxes};
     }
 
-    
     castsAmbientOcclusion(block) {
         const flag = block.canCastAmbientOcclusion;
         return typeof flag === 'function' ? flag.call(block) : flag !== false;
     }
 
-    
     getOccluderBoxes(block, world, cellX, cellY, cellZ) {
         if (block.multipart === true) {
             const parts = block.getMultipart(world, cellX, cellY, cellZ);
@@ -1217,7 +1360,6 @@ export default class BlockRenderer {
         return box === null ? [] : [box];
     }
 
-    
     isCellOccluding(cell, cellX, cellY, cellZ, vx, vy, vz) {
         const boxes = cell.boxes;
         if (boxes.length === 0) {
@@ -1256,7 +1398,54 @@ export default class BlockRenderer {
         let brightness = 0.9 / 15.0 * lightLevelAtThisCorner + 0.1;
         let shading = brightness * face.getShading();
 
+        const lightValues = this.getLightValues(world, x, y, z);
+        this.tessellator.setLight(lightValues[0], lightValues[1]);
+        this.tessellator.setTint(red, green, blue);
         this.tessellator.setColor(red * shading, green * shading, blue * shading);
+    }
+
+    getLightValues(world, x, y, z) {
+        if (!world || typeof world.getSavedLightValue !== 'function') {
+            return [15, 15];
+        }
+
+        const blockX = Math.floor(x);
+        const blockY = Math.floor(y);
+        const blockZ = Math.floor(z);
+        const block = world.getSavedLightValue(EnumSkyBlock.BLOCK, blockX, blockY, blockZ) || 0;
+        const sky = world.getSavedLightValue(EnumSkyBlock.SKY, blockX, blockY, blockZ) || 0;
+        return [block, sky];
+    }
+
+    getShaderBlockId(block, world, x, y, z) {
+        const pack = this.worldRenderer?.shaderPackManager?.getActivePack?.();
+        if (!pack || !block || typeof block.getTextureForFace !== 'function') {
+            return 0;
+        }
+
+        let name = null;
+        try {
+            name = block.getTextureForFace(
+                EnumBlockFace.NORTH,
+                this.getBlockDataAt(world, x, y, z),
+                x, y, z, world
+            );
+        } catch (error) {
+            name = null;
+        }
+
+        return pack.getBlockId(name);
+    }
+
+    getBlockLightLevel(world, x, y, z) {
+        if (!world || typeof world.getSavedLightValue !== 'function'
+            || typeof world.blockExists !== 'function'
+            || !world.blockExists(x, y, z)) {
+            return 0;
+        }
+
+        let level = world.getSavedLightValue(EnumSkyBlock.BLOCK, x, y, z) || 0;
+        return Math.max(0, Math.min(1, level / 15));
     }
 
     getEffectiveLightLevel(world, x, y, z) {
@@ -1315,11 +1504,16 @@ export default class BlockRenderer {
                         }
                         totalLightLevel += maxSurroundingLight;
                         totalBlocks++;
-                    } 
-                    else {
-                        if (offsetY === 0) {
-                            totalBlocks++;
+                    } else {
+                        let maxSurroundingLight = 0;
+                        for (let i = 0; i < 6; i++) {
+                            let light = world.getTotalLightAt(bx + FACE_DX[i], by + FACE_DY[i], bz + FACE_DZ[i]);
+                            if (light > maxSurroundingLight) {
+                                maxSurroundingLight = light;
+                            }
                         }
+                        totalLightLevel += maxSurroundingLight;
+                        totalBlocks++;
                     }
                 }
             }
@@ -1363,6 +1557,21 @@ export default class BlockRenderer {
         );
     }
 
+    renderTire(world, x, y, z) {
+        const data = world === null ? 2 : world.getBlockDataAt(x, y, z);
+        const facing = data & 7;
+
+        const rotation = facing === 4 || facing === 5 ? Math.PI / 2 : 0;
+
+        const tessellator = this.buildingRotatingMesh ? this.tessellator : this.tireModelTessellator;
+
+        this.renderCustomModel(
+            tessellator,
+            getTireModel(),
+            world, x, y, z, rotation
+        );
+    }
+
     renderTrafficLight(world, x, y, z) {
         const data = world === null ? 2 : world.getBlockDataAt(x, y, z);
         const facing = BlockTrafficLight.getFacing(data);
@@ -1379,6 +1588,22 @@ export default class BlockRenderer {
         this.renderCustomModel(
             tessellator,
             getTrafficLightModel(),
+            world, x, y, z, rotation
+        );
+    }
+
+    renderCamera(world, x, y, z) {
+        const data = world === null ? 0 : world.getBlockDataAt(x, y, z);
+        const direction = (data >> 1) & 3;
+
+        const rotation = direction === 1 ? 0
+            : direction === 2 ? -Math.PI / 2
+            : direction === 3 ? Math.PI
+            : Math.PI / 2;
+
+        this.renderCustomModel(
+            this.cameraModelTessellator,
+            getCameraModel(),
             world, x, y, z, rotation
         );
     }
@@ -1533,7 +1758,7 @@ export default class BlockRenderer {
             faceIndex
         );
 
-        this.renderFakeBlockWithBlockClass(world, new this.constructor.DummyBlockTopFace(998, 4, 'cobblestone', 'cobblestone_lever_base'), true, x, y, z, (1/16)*4, 0.0, (1/16)*5, (1/16)*12, (1/16)*3, (1/16)*11);
+        this.renderFakeBlockWithBlockClass(world, new this.constructor.DummyBlockTopFace(998, 4, 'cobblestone', 'cobblestone_lever_base'), false, x, y, z, (1/16)*4, 0.0, (1/16)*5, (1/16)*12, (1/16)*3, (1/16)*11);
         let size = 1 / 16;
         let distortX2 = 0;
         let distortZ2 = 0;
@@ -1664,7 +1889,6 @@ export default class BlockRenderer {
         }
     }
 
-    
     getUnlitGUIMaterial(alphaTest = 0.1, tessellator = this.tessellator) {
         let material = Tessellator.applyTileWrap(tessellator.unlitMaterial.clone());
         material.transparent = true;
@@ -1674,7 +1898,6 @@ export default class BlockRenderer {
         return material;
     }
 
-    
     getSpriteItemTexture(textureName) {
         const atlas = this.worldRenderer.textureAtlas;
         if (!atlas || !atlas.isLoaded() || !atlas.canvas) {
@@ -1703,7 +1926,6 @@ export default class BlockRenderer {
         return texture;
     }
 
-    
     getHeldItemTextureName(block, holder = null) {
         return block.getTextureForFace(EnumBlockFace.NORTH, undefined, 0, 0, 0, this.worldRenderer.minecraft.world, holder);
     }
@@ -1738,12 +1960,10 @@ export default class BlockRenderer {
         return createSpriteItemMesh(texture);
     }
 
-    
     createGeneratedItemMesh(block, brightness, firstPerson = false) {
         return this.createHeldItemSprite(block);
     }
 
-    
     createTridentItemModel() {
         return null;
     }
@@ -1755,6 +1975,9 @@ export default class BlockRenderer {
                 group.add(spriteMesh);
                 spriteMesh.position.set(0, 9, -5);
                 spriteMesh.rotation.y = Math.PI / 4;
+                if (block.isTool === true) {
+                    spriteMesh.rotation.z = -Math.PI / 4;
+                }
                 spriteMesh.scale.set(6, 6, 6);
                 return;
             }

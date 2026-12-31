@@ -61,7 +61,9 @@ export default class BlockWater extends BlockLiquid {
                 solidId = this.getObsidianSolidificationId();
             }
 
-            world.setBlockAt(px, py, pz, solidId);
+            if (!this.solidifyAt(world, px, py, pz, solidId)) {
+                return false;
+            }
             return true;
         };
 

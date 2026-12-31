@@ -10,6 +10,7 @@ export default class BlockPavement extends Block {
         this.hardness = 1.5;
         this.sound = Block.sounds.stone;
         this.inventoryTab = EnumCreativeInventoryTab.BUILDING_BLOCKS;
+        this.isPavement = true;
     }
 
     getPreferredToolType() {

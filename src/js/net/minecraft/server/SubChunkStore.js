@@ -6,10 +6,6 @@ export const SECTION_BLOCK_COUNT = 4096;
 export const SECTION_DATA_BYTES = SECTION_BLOCK_COUNT * 2; 
 export const MAX_SECTION_INDEX = 15;                  
 
-
-
-
-
 export function sectionIndex(lx, ly, lz) {
     return (ly << 8) | (lz << 4) | lx;
 }
@@ -23,11 +19,13 @@ class SubChunkStore {
         this.worldType = worldType;
         this.sections = new Map();
         this.dirty = new Set();
+        this.compressed = new Map();
     }
 
     clear() {
         this.sections.clear();
         this.dirty.clear();
+        this.compressed.clear();
     }
 
     get size() {
@@ -38,7 +36,13 @@ class SubChunkStore {
         return this.sections.has(`${cx},${cz},${sy}`);
     }
 
-    
+    hasChunk(cx, cz) {
+        for (let sy = 0; sy <= MAX_SECTION_INDEX; sy++) {
+            if (this.sections.has(`${cx},${cz},${sy}`)) return true;
+        }
+        return false;
+    }
+
     getOrCreate(cx, cz, sy) {
         const key = `${cx},${cz},${sy}`;
         let data = this.sections.get(key);
@@ -46,6 +50,7 @@ class SubChunkStore {
         data = this.generateSection(cx, cz, sy);
         this.sections.set(key, data);
         this.dirty.add(key);
+        this.compressed.delete(key);
         return data;
     }
 
@@ -53,7 +58,6 @@ class SubChunkStore {
         return this.sections.get(`${cx},${cz},${sy}`);
     }
 
-    
     generateSection(cx, cz, sy) {
         const out = Buffer.alloc(SECTION_DATA_BYTES);
         const baseY = sy * 16;
@@ -77,7 +81,6 @@ class SubChunkStore {
         return out;
     }
 
-    
     readBlockState(x, y, z) {
         if (y < 0 || y > 255) return null;
         const data = this.get(chunkCoords(x), chunkCoords(z), y >> 4);
@@ -87,12 +90,24 @@ class SubChunkStore {
 
     writeBlockState(x, y, z, blockState) {
         if (y < 0 || y > 255) return false;
-        const data = this.getOrCreate(chunkCoords(x), chunkCoords(z), y >> 4);
+        const cx = chunkCoords(x);
+        const cz = chunkCoords(z);
+        const sy = y >> 4;
+        const key = `${cx},${cz},${sy}`;
+        const data = this.getOrCreate(cx, cz, sy);
         data.writeUInt16LE(blockState & 0xFFFF, sectionIndex(x & 15, y & 15, z & 15) * 2);
+        this.dirty.add(key);
+        this.compressed.delete(key);
         return true;
     }
 
-    
+    *storedSections() {
+        for (const [key, data] of this.sections.entries()) {
+            const [cx, cz, sy] = key.split(',').map(Number);
+            yield { cx, cz, sy, data };
+        }
+    }
+
     forEachModifiedBlock(callback) {
         for (const [key, data] of this.sections.entries()) {
             const [cx, cz, sy] = key.split(',').map(Number);
@@ -111,7 +126,6 @@ class SubChunkStore {
         }
     }
 
-    
     getChunkSections(cx, cz) {
         const result = [];
         for (let sy = 0; sy <= MAX_SECTION_INDEX; sy++) {
@@ -121,18 +135,24 @@ class SubChunkStore {
         return result;
     }
 
-
-    
     serializeSections() {
         const out = [];
         for (const [key, data] of this.sections.entries()) {
+            let compressed = this.compressed.get(key);
+            if (compressed === undefined || this.dirty.has(key)) {
+                compressed = deflate(data);
+                this.compressed.set(key, compressed);
+            }
             const [cx, cz, sy] = key.split(',').map(Number);
-            out.push({ cx, cz, sy, data: deflate(data) });
+            out.push({ cx, cz, sy, data: compressed });
         }
         return out;
     }
 
-    
+    markSaved() {
+        this.dirty.clear();
+    }
+
     static decompressSection(compressed, expectedBytes = SECTION_DATA_BYTES) {
         let raw;
         try {
@@ -147,7 +167,9 @@ class SubChunkStore {
     loadSection(cx, cz, sy, compressed) {
         const data = SubChunkStore.decompressSection(compressed);
         if (!data) return false;
-        this.sections.set(`${cx},${cz},${sy}`, data);
+        const key = `${cx},${cz},${sy}`;
+        this.sections.set(key, data);
+        this.compressed.set(key, compressed);
         return true;
     }
 }

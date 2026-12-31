@@ -7,8 +7,6 @@ export default class ItemChorusFruit extends ItemFood {
         super(id, "chorus_fruit", "Chorus Fruit", 2);
     }
 
-    // Chorus fruit is always edible, even with a full health bar, and teleports
-    // the eater somewhere nearby instead of only healing like other foods.
     onUse(world, x, y, z, itemstack) {
         const minecraft = world.minecraft;
         const player = minecraft ? minecraft.player : null;

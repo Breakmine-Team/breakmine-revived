@@ -1,12 +1,8 @@
 
-
 const P = (pixels) => pixels / 16;
-
 
 const ROD_MIN = 6;
 const ROD_MAX = 10;
-
-
 
 const COG_PARTS = [
     {u: [-1, 17], v: [6.5, 9.5], w: [6.5, 9.5], teeth: true},
@@ -19,17 +15,14 @@ const COG_PARTS = [
 
 export default class ShaftRenderer {
 
-    
     static AXIS = Object.freeze({Y: 0, X: 1, Z: 2});
 
-    
     static PART = Object.freeze({
         SHAFT: 'shaft',
         HALF_SHAFT: 'halfShaft',
         COG: 'cog'
     });
 
-    
     static DEFAULT_RPM = 16;
 
     static getAxis(data) {
@@ -39,14 +32,12 @@ export default class ShaftRenderer {
             : ShaftRenderer.AXIS.Y;
     }
 
-    
     static getAxisFromFace(face) {
         if (face === 4 || face === 5) return ShaftRenderer.AXIS.X;
         if (face === 2 || face === 3) return ShaftRenderer.AXIS.Z;
         return ShaftRenderer.AXIS.Y;
     }
 
-    
     static getRotationForAxis(axis, angle) {
         if (axis === ShaftRenderer.AXIS.X) {
             return {x: angle, y: 0, z: 0};
@@ -57,7 +48,6 @@ export default class ShaftRenderer {
         return {x: 0, y: angle, z: 0};
     }
 
-    
     static angleFor(rpm, direction, tick) {
         const rate = Number(rpm);
         const safeRate = Number.isFinite(rate) ? rate : ShaftRenderer.DEFAULT_RPM;
@@ -68,7 +58,6 @@ export default class ShaftRenderer {
         return (step * degreesPerTick * sign) % 360;
     }
 
-    
     static getRotation(axis, rpm, direction, tick) {
         return ShaftRenderer.getRotationForAxis(
             axis,
@@ -76,7 +65,6 @@ export default class ShaftRenderer {
         );
     }
 
-    
     static getPartBoxes(part, options = {}) {
         switch (part) {
             case ShaftRenderer.PART.COG:
@@ -97,7 +85,6 @@ export default class ShaftRenderer {
         }
     }
 
-    
     static getParts(part, axis, options = {}) {
         const texture = options.texture || 'stone';
         const teethTexture = options.teethTexture || texture;
@@ -118,7 +105,6 @@ export default class ShaftRenderer {
         });
     }
 
-    
     static buildParts(descriptors, axis) {
         const parts = [];
 
@@ -132,7 +118,6 @@ export default class ShaftRenderer {
         return parts;
     }
 
-    
     static toBox(box, axis) {
         const [u0, u1] = box.u;
         const [v0, v1] = box.v;

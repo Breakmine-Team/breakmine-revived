@@ -19,7 +19,13 @@ export default class ItemRenderer extends EntityRenderer {
         if (this.mesh) {
             this.group.remove(this.mesh);
             if (this.geometry) {
-                this.geometry.dispose(); 
+                this.geometry.dispose();
+            }
+            if (this.mesh.material) {
+                if (this.mesh.material.userData?.ownsMap === true) {
+                    this.mesh.material.map?.dispose?.();
+                }
+                this.mesh.material.dispose?.();
             }
             this.geometry = null;
             this.mesh = null;
@@ -44,17 +50,30 @@ export default class ItemRenderer extends EntityRenderer {
         if (block) {
             this.group.visible = true;
             let brightness = meta.brightness;
-            this.mesh = this.blockRenderer.renderBlockInNullWorld(
-                this.group,
-                block,
-                brightness
-            );
+            if (typeof block.isItem === 'function' && block.isItem()
+                && typeof this.blockRenderer.createGeneratedItemMesh === 'function') {
+                this.mesh = this.blockRenderer.createGeneratedItemMesh(block, brightness);
+                if (this.mesh) {
+                    this.group.add(this.mesh);
+                    if (this.mesh.material?.color) {
+                        const light = Math.max(0, Math.min(1, Number(brightness) || 0));
+                        this.mesh.material.color.setScalar(light);
+                    }
+                }
+            }
+            if (!this.mesh) {
+                this.mesh = this.blockRenderer.renderBlockInNullWorld(
+                    this.group,
+                    block,
+                    brightness
+                );
+            }
 
             if (this.mesh) {
                 this.geometry = this.mesh.geometry;
                 this.mesh.position.set(0, 0.2, 0);
-                this.mesh.renderOrder = 10000;
-                this.mesh.material.depthWrite = false;
+                this.mesh.material.depthTest = true;
+                this.mesh.material.depthWrite = true;
             }
         } else {
             this.group.visible = false;
@@ -113,6 +132,11 @@ export default class ItemRenderer extends EntityRenderer {
         let currentMeta = {};
         this.fillMeta(entity, currentMeta);
         let previousMeta = this.group.buildMeta;
-        return JSON.stringify(currentMeta) !== JSON.stringify(previousMeta);
+        for (let key in currentMeta) {
+            if (currentMeta[key] !== previousMeta[key]) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -1,6 +1,7 @@
 import Block from "../Block.js";
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import MathHelper from "../../../../util/MathHelper.js";
 
 export default class BlockChair extends Block {
 
@@ -15,12 +16,16 @@ export default class BlockChair extends Block {
         new BoundingBox(13 / 16, 0, 13 / 16, 15 / 16, 7 / 16, 15 / 16)
     ];
 
-    // Direction the backrest faces. The base model has its back on the south
-    // (+z) side, then the whole shape turns a quarter per metadata value.
     static FACING_SOUTH = 0;
     static FACING_EAST = 1;
     static FACING_NORTH = 2;
     static FACING_WEST = 3;
+
+    static SEAT_TOP = 9 / 16;
+
+    static SEAT_BACK_OFFSET = 0.15;
+
+    static SEAT_YAW = [180, 90, 0, 270];
 
     static rotateBox(box, steps) {
         let minX = box.minX;
@@ -103,6 +108,95 @@ export default class BlockChair extends Block {
             BlockChair.FACING_NORTH,
             BlockChair.FACING_EAST
         ][dirIndex];
+    }
+
+    getSeatCount() {
+        return 1;
+    }
+
+    getSeatSpot(slot) {
+        return {u: 0.5, v: 0.5};
+    }
+
+    static rotateSpot(spot, steps) {
+        let u = spot.u;
+        let v = spot.v;
+
+        for (let i = 0; i < ((steps % 4) + 4) % 4; i++) {
+            const nextU = v;
+            v = 1 - u;
+            u = nextU;
+        }
+
+        return {u, v};
+    }
+
+    static isSeatTaken(world, x, y, z, slot) {
+        const entities = Array.isArray(world?.entities) ? world.entities : [];
+
+        for (const entity of entities) {
+            const seat = typeof entity.getSeatCell === "function" ? entity.getSeatCell() : null;
+            if (seat !== null && seat.x === x && seat.y === y && seat.z === z
+                && seat.slot === slot) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    findFreeSeat(world, x, y, z) {
+        const count = this.getSeatCount();
+
+        for (let slot = 0; slot < count; slot++) {
+            if (!BlockChair.isSeatTaken(world, x, y, z, slot)) {
+                return slot;
+            }
+        }
+
+        return null;
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+
+        const player = world?.minecraft?.player;
+        if (!player || typeof player.sitAt !== "function") {
+            return false;
+        }
+
+        if (player.isSitting() === true) {
+            return true;
+        }
+
+        return this.sitPlayer(world, x, y, z, player);
+    }
+
+    sitPlayer(world, x, y, z, player) {
+        const slot = this.findFreeSeat(world, x, y, z);
+        if (slot === null) {
+            return true;
+        }
+
+        const facing = this.getFacing(world, x, y, z) & 3;
+        const yaw = BlockChair.SEAT_YAW[facing];
+        const spot = BlockChair.rotateSpot(this.getSeatSpot(slot), facing);
+        const radians = MathHelper.toRadians(yaw);
+
+        const backX = Math.sin(radians) * BlockChair.SEAT_BACK_OFFSET;
+        const backZ = -Math.cos(radians) * BlockChair.SEAT_BACK_OFFSET;
+
+        return player.sitAt({
+            x: x + spot.u + backX,
+            y: y + BlockChair.SEAT_TOP,
+            z: z + spot.v + backZ,
+            yaw: yaw,
+            blockId: this.id,
+            cell: {x, y, z},
+            slot: slot
+        }) === true;
     }
 
     onBlockPlaced(world, x, y, z, face) {

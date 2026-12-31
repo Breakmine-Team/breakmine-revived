@@ -5,21 +5,11 @@ import GuiMainMenu from "../gui/screens/GuiMainMenu.js";
 import ServerPinger from "../network/pinger/ServerPinger.js";
 import { Version } from "../../../../../resources/version.js";
 
-/**
- * Launcher integration.
- *
- * Loaded only with `?launcher=1`. Installs `window.BreakmineLauncher` for the
- * host (`<webview>` + executeJavaScript) and listens for launcher messages, and
- * it signs the player in from the account the launcher passes in the URL.
- *
- * See LAUNCHER_API.md for the protocol and the method reference.
- */
-
 const API_VERSION = 1;
 const MAX_QUEUED_EVENTS = 100;
 const MODS_SITE = "https://mods.breakmine.com";
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // wiki/app.py MAX_FILE_SIZE
-const TEMP_UPLOAD_TTL_SECONDS = 300; // wiki/app.py /tempmod timer
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; 
+const TEMP_UPLOAD_TTL_SECONDS = 300; 
 const PING_TIMEOUT_MS = 10000;
 
 const MESSAGE_CALL = "breakmine:launcher:call";
@@ -149,8 +139,6 @@ export default class LauncherApi {
         };
     }
 
-    // --- Info -----------------------------------------------------------------
-
     info() {
         const account = this.getAccount();
 
@@ -163,8 +151,6 @@ export default class LauncherApi {
             authError: this.lastAuthError,
         };
     }
-
-    // --- Accounts -------------------------------------------------------------
 
     getAccount() {
         const settings = this.minecraft && this.minecraft.settings ? this.minecraft.settings : {};
@@ -246,10 +232,6 @@ export default class LauncherApi {
         return null;
     }
 
-    /**
-     * Called by whoever changed the session (this API, or the in-game Account
-     * screen), so the launcher always sees the current account.
-     */
     onAccountChanged() {
         const account = this.getAccount();
         const key = this.accountKey(account);
@@ -296,8 +278,6 @@ export default class LauncherApi {
         }
     }
 
-    // --- Mods -----------------------------------------------------------------
-
     async listMods() {
         if (!this.minecraft || !this.minecraft.modLoader) {
             return [];
@@ -337,11 +317,6 @@ export default class LauncherApi {
         return this.listMods();
     }
 
-    /**
-     * Rebuilds the installed mod's files into a .zip and returns it as base64,
-     * so the launcher can upload the package to a mod site without needing to
-     * know how Patchwork stores mods on disk.
-     */
     async readModPackage({ id } = {}) {
         const loader = this.minecraft ? this.minecraft.modLoader : null;
         const modId = String(id || "").trim();
@@ -397,14 +372,6 @@ export default class LauncherApi {
         return { opened: true };
     }
 
-    // --- Mod site -------------------------------------------------------------
-
-    /**
-     * Stages a package on mods.breakmine.com through its unauthenticated
-     * `/tempmod/upload/<id>` route, which keeps the file for five minutes.
-     * Publishing it as a catalogue entry still goes through the site's
-     * session-authenticated `/upload` form (`mods.openUploadPage`).
-     */
     async uploadModPackage({ id, base64, filename } = {}) {
         if (!base64) {
             throw new Error("mods.upload requires 'base64' (the .zip contents).");
@@ -499,8 +466,6 @@ export default class LauncherApi {
         throw new Error("This environment cannot open external links.");
     }
 
-    // --- Server ---------------------------------------------------------------
-
     getServerPlayers() {
         const handler = this.minecraft?.playerController?.getNetworkHandler?.();
         const playerInfoMap = handler && typeof handler.getPlayerInfoMap === "function"
@@ -575,13 +540,6 @@ export default class LauncherApi {
         });
     }
 
-    // --- Discord --------------------------------------------------------------
-
-    /**
-     * The mods app's session-based Discord OAuth entry point. The launcher can
-     * open it in a browser; linking is finished by Discord + the Flask session,
-     * so there is no token exchange for the launcher to perform.
-     */
     discordLoginUrl() {
         return `${MODS_SITE}/login/discord`;
     }
@@ -607,8 +565,6 @@ export default class LauncherApi {
         return this.openExternal(this.discordLoginUrl());
     }
 
-    // --- Game state -----------------------------------------------------------
-
     getGameState() {
         const state = this.minecraft ? this.minecraft.gameState : null;
         if (!state || typeof state.snapshot !== "function") {
@@ -617,10 +573,6 @@ export default class LauncherApi {
         return state.snapshot();
     }
 
-    /**
-     * Hooked from Minecraft.updateGameState() so the launcher gets a state
-     * event only when the summary actually changes.
-     */
     onGameStateChanged(state) {
         const summary = {
             state: state.state,
@@ -638,8 +590,6 @@ export default class LauncherApi {
         this.lastStateKey = key;
         this.emitEvent("gameState", summary);
     }
-
-    // --- Events ---------------------------------------------------------------
 
     drainEvents() {
         const drained = this.events;
@@ -669,7 +619,6 @@ export default class LauncherApi {
         try {
             document.dispatchEvent(new CustomEvent(DOM_EVENT, { detail: payload }));
         } catch (error) {
-            // No DOM (tests); nothing else to notify locally.
         }
 
         const host = typeof window !== "undefined" ? window.breakmineHost : null;
@@ -690,12 +639,9 @@ export default class LauncherApi {
                 target.postMessage(payload, "*");
                 return;
             } catch (error) {
-                // Best effort only; the launcher can poll events.drain().
             }
         }
     }
-
-    // --- Host -> game messages ------------------------------------------------
 
     async handleMessage(event) {
         const data = event ? event.data : null;

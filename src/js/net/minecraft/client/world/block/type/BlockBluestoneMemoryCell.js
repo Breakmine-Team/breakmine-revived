@@ -113,11 +113,7 @@ export default class BlockBluestoneMemoryCell extends Block {
         const block = Block.getById(blockId);
         if (!block) return false;
 
-        if (typeof block.getPower === 'function') {
-            return block.getPower(world, x + dx, y + dy, z + dz, targetFace) > 0;
-        }
-
-        return block.isPowerSource;
+        return Block.getPowerFromNeighbor(world, x + dx, y + dy, z + dz, targetFace, x, y, z) > 0;
     }
 
     updateState(world, x, y, z) {

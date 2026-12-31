@@ -24,6 +24,7 @@ export default class GameWindow {
         this.mouseButtons = [false, false, false];
 
         this.mouseDownInterval = null;
+        this.mouseDownIntervals = {};
         this.focusState = FocusStateType.EXITED;
         this.lastIngameSwitchTime = 0;
 
@@ -73,6 +74,10 @@ export default class GameWindow {
             this.updateWindowSize();
         });
         this.registerListener(document, 'mousedown', event => {
+            if (!Keyboard.isTextEntry(event.target)) {
+                event.preventDefault();
+            }
+
             let currentScreen = this.minecraft.currentScreen;
             if (currentScreen !== null) {
                 currentScreen.mouseClicked(
@@ -81,14 +86,27 @@ export default class GameWindow {
                     event.button
                 );
             } else {
-                this.minecraft.onMouseClicked(event.button);
+                const token = 'Mouse' + event.button;
+                Keyboard.setState(token, true);
+                this.minecraft.onKeyPressed(token);
 
                 this.mouseButtons[event.button] = true;
 
                 if (this.mouseDownInterval !== null) {
                     clearInterval(this.mouseDownInterval);
+                    this.mouseDownInterval = null;
                 }
-                this.mouseDownInterval = setInterval(_ => this.minecraft.onMouseClicked(event.button), 250);
+                if (this.mouseDownIntervals[event.button] != null) {
+                    clearInterval(this.mouseDownIntervals[event.button]);
+                    delete this.mouseDownIntervals[event.button];
+                }
+                if (this.minecraft.currentScreen === null) {
+                    this.mouseDownIntervals[event.button] = setInterval(_ => {
+                        if (this.minecraft.currentScreen === null && this.mouseButtons[event.button]) {
+                            this.minecraft.onKeyPressed(token);
+                        }
+                    }, 250);
+                }
             }
 
             this.requestCursorUpdate();
@@ -98,13 +116,15 @@ export default class GameWindow {
             }
 
             this.initialSoundEngine();
-        });
+        }, false);
         this.registerListener(document, 'mousemove', event => {
             this.mouseX = event.clientX / this.scaleFactor;
             this.mouseY = event.clientY / this.scaleFactor;
 
-            this.mouseMotionX += event.movementX;
-            this.mouseMotionY += -event.movementY;
+            if (this.isCursorLockedToCanvas() || this.minecraft.settings.tvmode || this.canLookWithoutPointerLock()) {
+                this.mouseMotionX += GameWindow.clampMouseDelta(event.movementX);
+                this.mouseMotionY += GameWindow.clampMouseDelta(-event.movementY);
+            }
 
             let currentScreen = this.minecraft.currentScreen;
             if (currentScreen !== null) {
@@ -123,16 +143,27 @@ export default class GameWindow {
                 );
             }
 
+            const token = 'Mouse' + event.button;
+            Keyboard.setState(token, false);
+            this.minecraft.onKeyReleased?.(token);
+
             this.mouseButtons[event.button] = false;
 
             if (this.mouseDownInterval !== null) {
                 clearInterval(this.mouseDownInterval);
+                this.mouseDownInterval = null;
+            }
+            if (this.mouseDownIntervals[event.button] != null) {
+                clearInterval(this.mouseDownIntervals[event.button]);
+                delete this.mouseDownIntervals[event.button];
             }
         });
         this.registerListener(document, 'pointerlockchange', event => {
             if (this.minecraft.settings.tvmode || this.mobileDevice) {
                 return;
             }
+
+            this.resetMouseMotion();
 
             let intentState = this.focusState.getIntent();
             let isCursorLocked = this.isCursorLockedToCanvas();
@@ -167,9 +198,6 @@ export default class GameWindow {
             this.requestCursorUpdate();
         });
         this.registerListener(window, 'keydown', event => {
-            // A focused DOM text field owns the keyboard. This handler used to
-            // preventDefault every key, which swallowed the keystroke before the
-            // field saw it - the in-game IDE editor could not be typed into at all.
             if (this.isDomTextEntryFocused()) {
                 return;
             }
@@ -929,7 +957,6 @@ export default class GameWindow {
         }
     }
 
-    
     applyWorldResolution() {
         const renderer = this.minecraft.worldRenderer?.webRenderer;
         if (!renderer) return;
@@ -961,6 +988,10 @@ export default class GameWindow {
             scale = guiScale;
         }
 
+        if (this.minecraft.creditsScene?.active === true) {
+            scale = 3;
+        }
+
         this.scaleFactor = scale;
         this.width = Math.ceil(wrapperWidth / scale);
         this.height = Math.ceil(wrapperHeight / scale);
@@ -968,6 +999,16 @@ export default class GameWindow {
 
     isCursorLockedToCanvas() {
         return document.pointerLockElement === this.canvas;
+    }
+
+    canLookWithoutPointerLock() {
+        if (this.minecraft.settings.pointerLockDelay || this.minecraft.settings.tvmode) {
+            return false;
+        }
+        if (this.mobileDevice || !this.mouseInsideWindow) {
+            return false;
+        }
+        return this.focusState.isLock() && this.minecraft.currentScreen === null;
     }
 
     isLocked() {
@@ -996,6 +1037,10 @@ export default class GameWindow {
 
         this.focusState = state;
         document.body.style.cursor = (nextLock && !this.mobileDevice) ? 'none' : 'default';
+
+        if (prevLock !== nextLock) {
+            this.resetMouseMotion();
+        }
 
         this.requestCursorUpdate();
 
@@ -1082,6 +1127,21 @@ export default class GameWindow {
         return this.mobileDevice;
     }
 
+    resetMouseMotion() {
+        this.mouseMotionX = 0;
+        this.mouseMotionY = 0;
+        this.remoteMotionX = 0;
+        this.remoteMotionY = 0;
+    }
+
+    static clampMouseDelta(value) {
+        if (!Number.isFinite(value)) {
+            return 0;
+        }
+        const limit = 250;
+        return Math.max(-limit, Math.min(limit, value));
+    }
+
     pullMouseMotionX() {
         let value = this.mouseMotionX;
         this.mouseMotionX = 0;
@@ -1094,7 +1154,6 @@ export default class GameWindow {
         return value;
     }
 
-    
     addRemoteMotion(deltaX, deltaY) {
         this.remoteMotionX += deltaX;
         this.remoteMotionY += -deltaY;

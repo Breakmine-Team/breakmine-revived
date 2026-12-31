@@ -60,16 +60,24 @@ Ballright buddy...
 :p
 No way! That's cool!
 I'm a splash text... oh no, I'm self-aware!
-THE'RE COMING!
+THEY'RE COMING!
 Five nights at Freddy's!
 Can you survive?
+Also try Survivaft!
 >_<
 >.<
 \\_(o.o)_/
 The horizons will soon be distant...
 ATTENTION ATTENTION's a good album...
 Shinedown
-Wee-woo! New update's here!`.split('\n');
+Wee-woo! New update's here!
+PecaCS is super cool!
+Luanti <3
+ZxCuh!
+Pre-release!
+Beta!
+Alpha!
+Joe Bart!`.split('\n');
 
     static generateSplash() {
         return this.SPLASHES[Math.floor(Math.random() * this.SPLASHES.length)];

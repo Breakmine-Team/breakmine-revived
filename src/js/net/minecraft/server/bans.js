@@ -12,9 +12,6 @@ const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 const YEAR = 365 * DAY;
 
-
-
-
 const UNITS = [
     [['years', 'year', 'yrs', 'yr', 'y'], YEAR],
     [['months', 'month', 'mons', 'mon', 'mo', 'm'], MONTH],
@@ -24,12 +21,6 @@ const UNITS = [
     [['minutes', 'minute', 'mins', 'min'], MINUTE],
     [['seconds', 'second', 'secs', 'sec', 's'], 1000]
 ];
-
-
-
-
-
-
 
 function getBansFile() {
     return path.join(config.getServerDir(config.server), 'bans.json');

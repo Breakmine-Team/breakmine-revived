@@ -6,8 +6,6 @@ export default class UndergroundHouseGenerator extends Generator {
     static STRUCT = 9;    
     static HEIGHT = 6;    
 
-    // Hard limit on how many different y levels a single house may use, so a
-    // run of shaft rooms can never turn into an endless vertical corridor.
     static MAX_FLOORS = 6;
 
     static FACES = ["n", "e", "s", "w"];
@@ -48,7 +46,6 @@ export default class UndergroundHouseGenerator extends Generator {
         this.connections = [];
     }
 
-
     _mulberry32(a) {
         return function () {
             a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -70,8 +67,6 @@ export default class UndergroundHouseGenerator extends Generator {
         return this.getRandomInt(0, 100) < percent;
     }
 
-
-    
     static get PIECES() {
         return [
             { name: "storage",   conns: ["w"],       decorate: "storage" },
@@ -87,22 +82,18 @@ export default class UndergroundHouseGenerator extends Generator {
         ];
     }
 
-    
     static get SHAFT_PIECE() {
         return { name: "shaft", conns: [], decorate: "shaft" };
     }
 
-    
     static rotateFace(face, r) {
         const order = ["n", "e", "s", "w"];
         return order[(order.indexOf(face) + r) % 4];
     }
 
-    
     rotatedConns(piece, r) {
         return piece.conns.map(f => UndergroundHouseGenerator.rotateFace(f, r));
     }
-
 
     setBlock(x, y, z, id) {
         this.world.setBlockAt(x, y, z, id);
@@ -124,8 +115,6 @@ export default class UndergroundHouseGenerator extends Generator {
         return false;
     }
 
-
-    
     buildPiece(cornerX, cornerY, cornerZ, piece, r = 0) {
         const S = UndergroundHouseGenerator.STRUCT;
         const H = UndergroundHouseGenerator.HEIGHT;
@@ -165,7 +154,6 @@ export default class UndergroundHouseGenerator extends Generator {
         });
     }
 
-    
     placeLocal(cornerX, cornerY, cornerZ, r, lx, ly, lz, id) {
         const S = UndergroundHouseGenerator.STRUCT;
         let wx = lx, wz = lz;
@@ -174,7 +162,6 @@ export default class UndergroundHouseGenerator extends Generator {
         else if (r === 3) { wx = lz; wz = S - 1 - lx; }
         this.setBlock(cornerX + wx, cornerY + ly, cornerZ + wz, id);
     }
-
 
     decoratePiece(cornerX, cornerY, cornerZ, piece, r) {
         const B = this.B;
@@ -290,8 +277,6 @@ export default class UndergroundHouseGenerator extends Generator {
         (decorators[piece.decorate] || decorators.storage)();
     }
 
-
-    
     carveDoorAt(cornerX, cornerY, cornerZ, face) {
         const S = UndergroundHouseGenerator.STRUCT;
         const mid = S >> 1; 
@@ -312,7 +297,6 @@ export default class UndergroundHouseGenerator extends Generator {
         }
     }
 
-    
     carveVertical(lower, upper) {
         const B = this.B;
         const S = UndergroundHouseGenerator.STRUCT;
@@ -341,7 +325,6 @@ export default class UndergroundHouseGenerator extends Generator {
         this.connections.push({ lower, upper });
     }
 
-    
     connectHorizontal(parent, child, dir) {
         const opposite = { n: "s", s: "n", e: "w", w: "e" };
         this.carveDoorAt(parent.x, parent.y, parent.z, dir);
@@ -349,8 +332,6 @@ export default class UndergroundHouseGenerator extends Generator {
         this.connections.push({ a: parent, b: child, dir });
     }
 
-
-    
     loadStructure(structure, x, y, z, randomCobblestone = false) {
         if (structure && typeof structure === "object") {
             Object.keys(structure).forEach(key => {
@@ -366,13 +347,11 @@ export default class UndergroundHouseGenerator extends Generator {
         }
     }
 
-    
     getRandomPiece() {
         const rooms = UndergroundHouseGenerator.PIECES.filter(p => p.name !== "shaft");
         return this.pick(rooms);
     }
 
-    
     pickMatchingPiece(requiredFace) {
         const candidates = [];
         for (const piece of UndergroundHouseGenerator.PIECES) {
@@ -402,8 +381,6 @@ export default class UndergroundHouseGenerator extends Generator {
         return neighborMap;
     }
 
-
-    
     generateAtBlock(x1, y1, z1, min = 15, max = 24) {
         const G = UndergroundHouseGenerator;
         const S = G.STRUCT, H = G.HEIGHT;
@@ -429,8 +406,6 @@ export default class UndergroundHouseGenerator extends Generator {
 
         let count = 1;
 
-        // Distinct y levels used by the house. New floors are only allowed
-        // while under MAX_FLOORS, which bounds how tall the house can get.
         const floors = new Set([y1]);
 
         while (queue.length > 0 && count < MAX_ROOMS) {
@@ -463,9 +438,6 @@ export default class UndergroundHouseGenerator extends Generator {
                     rooms.push({ x: nx, y: ny, z: nz, piece, r: 0 });
                     floors.add(ny);
                 } else {
-                    // Shafts double as landings: the 2x2 chimney sits in the
-                    // middle of the piece, so a doorway on any side opens into
-                    // it and lets that floor spread out from the stairs.
                     const parentFaces = parent.piece.name === "shaft"
                         ? UndergroundHouseGenerator.FACES
                         : this.rotatedConns(parent.piece, parent.r);
@@ -482,9 +454,6 @@ export default class UndergroundHouseGenerator extends Generator {
                 return true;
             };
 
-            // Spread sideways first: every free horizontal neighbour of this
-            // room is tried before a shaft is even considered, so the house
-            // grows outwards rather than climbing.
             for (const o of shuffled) {
                 if (o.dy) continue;
                 if (branches >= maxBranches || count >= MAX_ROOMS) break;
@@ -493,9 +462,6 @@ export default class UndergroundHouseGenerator extends Generator {
                 count++;
             }
 
-            // Ordinary rooms only dig once they have nowhere to go sideways,
-            // but a shaft always keeps descending so the house can reach its
-            // other floors. Never past the floor limit either way.
             const isShaftRoom = !!here && here.piece.name === "shaft";
             if ((branches === 0 || isShaftRoom) && floors.size < G.MAX_FLOORS) {
                 for (const o of shuffled) {

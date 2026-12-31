@@ -8,6 +8,7 @@ export default class BlockConcrete extends Block {
         this.description = name;
         this.textureName = textureName;
         this.hardness = 0.8;
+        this.mass = 3.0;
         this.inventoryTab = EnumCreativeInventoryTab.BUILDING_BLOCKS;
     }
 

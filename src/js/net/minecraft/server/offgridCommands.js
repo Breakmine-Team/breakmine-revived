@@ -1,9 +1,4 @@
 
-
-
-
-
-
 import Block from '../client/world/block/Block.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import {

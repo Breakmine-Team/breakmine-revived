@@ -2,9 +2,7 @@ import * as THREE from "../../../../../../libraries/three.module.js";
 import * as AuthLib from "../network/AuthLib.js";
 import PlayerRenderer from "./entity/entity/PlayerRenderer.js";
 
-
 const MAX_CAPE_DATA_URL_LENGTH = 512 * 1024;
-
 
 const NO_CAPE = '';
 
@@ -35,8 +33,6 @@ export default class CapeManager {
             && dataUrl.length <= MAX_CAPE_DATA_URL_LENGTH;
     }
 
-    
-
     getChoice() {
         return this.choice;
     }
@@ -53,7 +49,6 @@ export default class CapeManager {
         return this.choice === NO_CAPE ? null : this.selectedTexture;
     }
 
-    
     async loadCatalog(force = false) {
         if (!this.minecraft?.settings?.loggedIn) return this.getCatalog();
         if (!force && this.choice !== undefined) return this.getCatalog();
@@ -101,7 +96,6 @@ export default class CapeManager {
         return this.catalogPromise;
     }
 
-    
     async selectCape(capeId) {
         let choice;
         let texture = null;
@@ -147,18 +141,11 @@ export default class CapeManager {
         this.sendCape(username, dataUrl);
     }
 
-    /**
-     * Redeem a gift code. The server grants the cape and equips it, so the only
-     * local work left is reloading the catalog (which also refreshes the worn
-     * cape and this account's renderers).
-     */
     async redeemCode(code) {
         const result = await AuthLib.redeemCapeCode(code);
         await this.loadCatalog(true);
         return result;
     }
-
-    
 
     getOwnUsername() {
         const username = this.minecraft?.getSession?.()?.getProfile?.()?.getUsername?.();
@@ -179,7 +166,6 @@ export default class CapeManager {
         this.ownCapePublished = false;
     }
 
-    
     handleState(username, dataUrl) {
         if (!username) return;
         this.setCape(username, dataUrl);
@@ -235,7 +221,6 @@ export default class CapeManager {
         image.src = dataUrl;
     }
 
-    
     refresh(key) {
         for (const renderer of PlayerRenderer.instances) {
             const entity = renderer.lastEntity;
@@ -246,7 +231,6 @@ export default class CapeManager {
         }
     }
 
-    
     onJoin(networkManager) {
         this.networkManager = networkManager || null;
         this.ownCapePublished = false;
@@ -254,6 +238,8 @@ export default class CapeManager {
         if (!this.networkManager) return;
 
         this.networkManager.sendJson({ type: 'cape:request' });
+        this.networkManager.sendJson({ type: 'slim:request' });
+        this.syncOwnSlim();
         this.publishOwnCape();
     }
 
@@ -292,13 +278,36 @@ export default class CapeManager {
         }
     }
 
+    sendSlim(slim) {
+        if (this.networkManager?.connected) {
+            this.networkManager.sendJson({ type: 'slim:update', slim: !!slim });
+        }
+    }
+
+    async syncOwnSlim() {
+        if (!this.minecraft?.settings?.loggedIn) return;
+        const username = this.getOwnUsername();
+        if (!username) return;
+
+        try {
+            const info = await AuthLib.getUserInfo(username);
+            if (!info || typeof info.slim !== 'boolean') return;
+            const settings = this.minecraft.settings;
+            if (settings.slimSkin !== info.slim) {
+                settings.slimSkin = info.slim;
+                settings.save();
+            }
+            this.sendSlim(info.slim);
+        } catch (error) {
+        }
+    }
+
     sendCape(username, dataUrl) {
         if (this.networkManager?.connected) {
             this.networkManager.sendJson({ type: 'cape:update', username, cape: dataUrl });
         }
     }
 
-    
     refreshOwnCape() {
         this.catalog = [];
         this.choice = undefined;
@@ -308,7 +317,6 @@ export default class CapeManager {
         this.publishOwnCape();
     }
 
-    
     clearOwnCape() {
         const username = this.getOwnUsername();
         if (username) {

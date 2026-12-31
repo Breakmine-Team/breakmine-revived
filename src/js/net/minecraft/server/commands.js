@@ -3,10 +3,13 @@ import CommandRegistry from '../client/command/CommandRegistry.js';
 import Logger from './logger.js';
 import { sendChatMessageToPlayer, createCommandContext, syncCommandState } from './CommandContext.js';
 import { getPlayers, isOp, isSuperOp, savePlayerData, loadPlayerData, normalizeInventoryState, findPlayerByUsername } from './players.js';
-import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket } from './packets.js';
+import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket, sendChatMessage, formatServerMessage } from './packets.js';
 import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describeBan } from './bans.js';
 import { reloadServerSideMods } from './ServerModLoader.js';
-import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition } from './world.js';
+import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
+import { listRagdolls, clearRagdolls, saveRagdolls } from './ragdolls.js';
+import { listMutts, clearMutts, saveMutts } from './mutts.js';
+import { listContraptions, clearContraptions, saveContraptions } from './contraptions.js';
 import { setWeatherState } from './weather.js';
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from '../util/WeatherConstants.js';
 import { cleanupPlayerChunks } from './handlers.js';
@@ -16,21 +19,12 @@ import config from './config.js';
 
 const log = Logger;
 
-
-
-
-
-
 const commandHandler = new CommandHandler(null);
 
-
-
 const OP_ONLY_COMMANDS = new Set([
-    'tp', 'gamemode', 'heal', 'give', 'setblock', 'place', 'summon', 'util',
+    'tp', 'gamemode', 'heal', 'give', 'setblock', 'fill', 'place', 'summon', 'util',
     'offgridrenderer', 'ofr', 'ofrclear'
 ]);
-
-
 
 const MODERATION_COMMANDS = new Set(['kick', 'ban', 'tempban', 'unban', 'op', 'deop', 'sop', 'unsop']);
 
@@ -47,10 +41,6 @@ const MODERATION_USAGE = {
 
 const VALID_USERNAME = /^[A-Za-z0-9_]{1,32}$/;
 
-
-
-
-
 function isOpOnlyCommand(name) {
     return OP_ONLY_COMMANDS.has(name) || CommandRegistry.isOpOnly(name);
 }
@@ -62,8 +52,6 @@ function requireOp(player) {
     sendChatMessageToPlayer(player, 'You do not have permission to use this command!');
     return false;
 }
-
-
 
 function requireSuperOp(player) {
     if (isSuperOp(player)) {
@@ -102,6 +90,11 @@ function handleCommand(player, command) {
         return;
     }
 
+    if (cmd === 'cleanup') {
+        handleCleanup(player);
+        return;
+    }
+
     if (cmd === 'time' && (args[0] === 'set' || args[0] === 'add') && !requireOp(player)) {
         return;
     }
@@ -127,6 +120,46 @@ function handleCommand(player, command) {
     }
 
     syncCommandState(player, context);
+}
+
+function handleCleanup(player) {
+    if (!requireSuperOp(player)) {
+        return;
+    }
+
+    const ragdolls = listRagdolls();
+    const contraptions = listContraptions();
+    const mutts = listMutts();
+
+    for (const peer of getPlayers().values()) {
+        if (!peer.ws || peer.ws.readyState !== 1) {
+            continue;
+        }
+
+        for (const state of ragdolls) {
+            peer.ws.send(JSON.stringify({type: 'ragdoll:remove', id: state.id}));
+        }
+        for (const state of contraptions) {
+            peer.ws.send(JSON.stringify({type: 'contraption:remove', id: state.id}));
+        }
+        for (const state of mutts) {
+            peer.ws.send(JSON.stringify({type: 'mutt:remove', id: state.id}));
+        }
+    }
+
+    clearRagdolls();
+    clearContraptions();
+    clearMutts();
+
+    const worldDir = getWorldDir(getCurrentWorldName());
+    saveRagdolls(worldDir);
+    saveContraptions(worldDir);
+    saveMutts(worldDir);
+
+    sendChatMessageToPlayer(player, `Removed ${ragdolls.length} `
+        + `ragdoll${ragdolls.length === 1 ? '' : 's'} and ${contraptions.length} `
+        + `contraption${contraptions.length === 1 ? '' : 's'} and ${mutts.length} `
+        + `mutt${mutts.length === 1 ? '' : 's'}.`);
 }
 
 function handleWeatherCommand(player, args) {
@@ -414,10 +447,16 @@ function handleServer(player, args) {
 
     if (subCommand === 'list') {
         const servers = config.listServers();
+        const ports = new Map((process.env.MULTISERVER_PORTS || '')
+            .split(',')
+            .filter(entry => entry.includes(':'))
+            .map(entry => [entry.slice(0, entry.lastIndexOf(':')), entry.slice(entry.lastIndexOf(':') + 1)]));
+
         sendChatMessageToPlayer(player, 'Available servers:');
         servers.forEach(server => {
             const isCurrent = server === getCurrentWorldName() ? ' (current)' : '';
-            sendChatMessageToPlayer(player, `- ${server}${isCurrent}`);
+            const port = ports.has(server) ? ` (port ${ports.get(server)})` : '';
+            sendChatMessageToPlayer(player, `- ${server}${port}${isCurrent}`);
         });
         return;
     }
@@ -425,6 +464,11 @@ function handleServer(player, args) {
     const serverName = subCommand;
 
     if (!requireOp(player)) {
+        return;
+    }
+
+    if (process.env.MULTISERVER_CHILD === '1' && serverName !== getCurrentWorldName()) {
+        sendChatMessageToPlayer(player, 'This server runs multiserver; connect to that server\'s own port to play it.');
         return;
     }
 
@@ -507,6 +551,46 @@ function handleServer(player, args) {
 
         sendOffGridState(p);
     }
+}
+
+export function broadcastConsoleMessage(message) {
+    const trimmed = typeof message === 'string' ? message.trim() : '';
+    if (trimmed.length === 0) {
+        return;
+    }
+
+    log.info('Console', `<SERVER> ${trimmed}`);
+    sendChatMessage(formatServerMessage(trimmed));
+}
+
+export function executeConsoleCommand(command) {
+    const trimmed = typeof command === 'string' ? command.trim() : '';
+    if (trimmed.length === 0) {
+        return;
+    }
+
+    const spawn = getSpawnPosition();
+    const consolePlayer = {
+        isConsole: true,
+        ws: null,
+        eid: -1,
+        username: 'CONSOLE',
+        x: spawn.x,
+        y: spawn.y,
+        z: spawn.z,
+        yaw: 0,
+        pitch: 0,
+        onGround: true,
+        dimension: 0,
+        gamemode: 1,
+        health: 20,
+        isFlying: false,
+        inventory: normalizeInventoryState([]),
+        joinTime: Date.now()
+    };
+
+    log.info('Console', `> ${trimmed}`);
+    handleCommand(consolePlayer, trimmed);
 }
 
 export {

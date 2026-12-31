@@ -1,9 +1,4 @@
-// Every file under src/js is registered here, so a mod can patch any of them.
-// Vite turns the glob into lazy loaders; a raw (non-bundled) deployment leaves
-// the registry empty and patching reports itself as unavailable.
-// Called directly, not behind a `typeof` guard: Vite replaces the call at build
-// time, but the guard would survive into the browser (where import.meta.glob does
-// not exist) and leave the patch layer with no files at all.
+
 let sourceLoaders = {};
 try {
     sourceLoaders = import.meta.glob('/src/js/**/*.js');
@@ -49,9 +44,40 @@ export default class ModulePatcher {
         return [...loaders.keys()].sort();
     }
 
-    // Live namespace of a game file. Files already in the page's module graph
-    // are not evaluated twice: the import resolves to the same module object,
-    // which is what makes patching an already-loaded class work.
+    static resolveFile(file, specifier) {
+        const key = normalizeFile(file);
+        if (typeof specifier !== 'string' || specifier.trim() === '') {
+            throw new Error('A module path is required');
+        }
+
+        const target = specifier.replace(/\\/g, '/').trim();
+        let resolved;
+
+        if (target.startsWith('/')) {
+            resolved = target.replace(/^\/+/, '');
+            if (resolved.startsWith(SRC_ROOT)) resolved = resolved.slice(SRC_ROOT.length);
+        } else if (target.startsWith('.')) {
+            const parts = key.split('/');
+            parts.pop();
+            for (const part of target.split('/')) {
+                if (part === '' || part === '.') continue;
+                if (part === '..') {
+                    if (parts.length === 0) {
+                        throw new Error(`Import '${specifier}' points outside ${SRC_ROOT}`);
+                    }
+                    parts.pop();
+                } else {
+                    parts.push(part);
+                }
+            }
+            resolved = parts.join('/');
+        } else {
+            throw new Error(`Patch imports must be relative to the patched file (got '${specifier}')`);
+        }
+
+        return normalizeFile(resolved);
+    }
+
     static async loadModule(file) {
         const key = normalizeFile(file);
         const loader = loaders.get(key);
@@ -70,8 +96,6 @@ export default class ModulePatcher {
         return this.#modules.get(key);
     }
 
-    // Applies one patch. `fn` receives the file's live exports object and may
-    // return a cleanup function that puts the file back the way it was.
     static async patch(modId, file, fn) {
         if (typeof fn !== 'function') {
             throw new Error('A patch function is required');
@@ -96,11 +120,19 @@ export default class ModulePatcher {
         return handle;
     }
 
-    // Evaluates a mod's patch source. The source is plain JavaScript (no
-    // import/export) that runs with `exports` bound to the target file's live
-    // module namespace and may return a cleanup function.
     static async applySource(modId, file, source) {
-        const run = new Function('exports', 'api', '"use strict";\n' + source);
+        const text = String(source);
+        const specifiers = new Set();
+        const pattern = /\bapi\.(?:import|require)\(\s*(['"])([^'"\n]+)\1\s*\)/g;
+
+        let match;
+        while ((match = pattern.exec(text)) !== null) specifiers.add(match[2]);
+
+        if (specifiers.size > 0) {
+            await Promise.all([...specifiers].map((specifier) => this.loadModule(this.resolveFile(file, specifier))));
+        }
+
+        const run = new Function('exports', 'api', '"use strict";\n' + text);
         return this.patch(modId, file, (exports, api) => run(exports, api));
     }
 
@@ -116,9 +148,6 @@ export default class ModulePatcher {
         return [...files].sort();
     }
 
-    // Removes every patch a mod applied. Files that other mods still patch are
-    // unwound completely and then patched again in their original order, so two
-    // mods touching the same file can never leave it half-patched.
     static revert(modId) {
         const handles = this.#patches.get(modId);
         if (!handles) return 0;
@@ -166,6 +195,14 @@ export default class ModulePatcher {
         return {
             modId: handle.modId,
             file: handle.file,
+            import: (specifier) => {
+                const resolved = ModulePatcher.resolveFile(handle.file, specifier);
+                const exports = this.#exports.get(resolved);
+                if (!exports) {
+                    throw new Error(`Cannot import '${specifier}' from '${handle.file}': write the path as a literal so it can be preloaded`);
+                }
+                return exports;
+            },
             log: (...args) => console.log(`[Patchwork] [${handle.modId}]`, ...args),
             warn: (...args) => console.warn(`[Patchwork] [${handle.modId}]`, ...args)
         };

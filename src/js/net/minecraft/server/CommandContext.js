@@ -4,14 +4,27 @@ import {
     createEntityTeleportPacket,
     sendPlayerListEntry,
     createSpawnPlayerPacket,
+    createEntityEquipmentPacket,
     createDestroyEntityPacket,
     sendBlockChange,
     sendTimeUpdate
 } from './packets.js';
+import Logger from './logger.js';
 import { getPlayers, isSpectator, savePlayerData, findPlayerByUsername } from './players.js';
 import { getWorldTime, setWorldTime, addWorldChange, getBlockAt as getServerBlockAt } from './world.js';
 import { makePacket, writeString } from './protocol.js';
 import config from './config.js';
+
+const ENTITY_VIEW_RANGE = 64;
+
+function isEntityInRange(viewer, entity) {
+    if (!viewer || !entity || viewer.ws?.readyState !== 1) return false;
+    if (entity.dimension !== undefined && (viewer.dimension ?? 0) !== (entity.dimension ?? 0)) return false;
+    const dx = (viewer.x ?? 0) - (entity.x ?? 0);
+    const dy = (viewer.y ?? 0) - (entity.y ?? 0);
+    const dz = (viewer.z ?? 0) - (entity.z ?? 0);
+    return dx * dx + dy * dy + dz * dz <= ENTITY_VIEW_RANGE * ENTITY_VIEW_RANGE;
+}
 
 function canSee(viewer, target) {
     if (isSpectator(target)) {
@@ -20,8 +33,13 @@ function canSee(viewer, target) {
     return true;
 }
 
-
 export function sendChatMessageToPlayer(player, message) {
+    if (!player || !player.ws || player.ws.readyState !== 1) {
+        if (player && player.isConsole) {
+            Logger.info('Console', String(message ?? '').replace(/§./g, ''));
+        }
+        return;
+    }
     const chatJson = JSON.stringify({ text: message });
     const chatData = Buffer.alloc(Buffer.byteLength(chatJson) + 6);
     let offset = 0;
@@ -48,24 +66,19 @@ function broadcastBlockChange(x, y, z, typeId) {
     }
 }
 
-
-
 function snapshotState(player) {
     const healths = new Map();
+    const positions = new Map();
     for (const [eid, p] of getPlayers()) {
         healths.set(eid, p.health);
+        positions.set(eid, { x: p.x, y: p.y, z: p.z });
     }
     return {
-        x: player.x,
-        y: player.y,
-        z: player.z,
         gamemode: player.gamemode,
-        healths
+        healths,
+        positions
     };
 }
-
-
-
 
 function createPlayerAdapter(player) {
     const flags = {
@@ -197,8 +210,6 @@ function createPlayerAdapter(player) {
     return adapter;
 }
 
-
-
 function createWorldAdapter() {
     return {
         get time() {
@@ -224,9 +235,6 @@ function createWorldAdapter() {
     };
 }
 
-
-
-
 export function createCommandContext(player, commandHandler) {
     const playerAdapter = createPlayerAdapter(player);
 
@@ -243,6 +251,16 @@ export function createCommandContext(player, commandHandler) {
             }
             return null;
         },
+        getPlayers: () => {
+            const adapters = [];
+            for (const p of getPlayers().values()) {
+                if (!p.ws || p.ws.readyState !== 1) {
+                    continue;
+                }
+                adapters.push(p === player ? playerAdapter : createPlayerAdapter(p));
+            }
+            return adapters;
+        },
         broadcastEntitySpawn: (entity) => {
             const msg = JSON.stringify({
                 type: 'spawnEntity',
@@ -254,7 +272,7 @@ export function createCommandContext(player, commandHandler) {
                 pitch: entity.pitch || 0
             });
             for (const [eid, p] of getPlayers()) {
-                if (p.ws.readyState === 1) {
+                if (isEntityInRange(p, entity)) {
                     p.ws.send(msg);
                 }
             }
@@ -269,9 +287,10 @@ export function createCommandContext(player, commandHandler) {
     return context;
 }
 
-
-
 function applyGamemodeChange(player, oldGamemode, gamemode) {
+    if (player.isConsole) {
+        return;
+    }
     if (player.ws.readyState === 1) {
         player.ws.send(JSON.stringify({ type: 'gamemode', gamemode, flying: player.isFlying }));
     }
@@ -288,6 +307,7 @@ function applyGamemodeChange(player, oldGamemode, gamemode) {
         } else if (newVisible && !oldVisible) {
             p.ws.send(sendPlayerListEntry([player], 0));
             p.ws.send(createSpawnPlayerPacket(player));
+            p.ws.send(createEntityEquipmentPacket(player));
         } else if (!newVisible && oldVisible) {
             p.ws.send(createDestroyEntityPacket(player.eid));
             p.ws.send(sendPlayerListEntry([player], 4));
@@ -297,8 +317,6 @@ function applyGamemodeChange(player, oldGamemode, gamemode) {
     }
 }
 
-
-
 export function syncCommandState(player, context) {
     const before = context._before;
     if (!before) {
@@ -307,12 +325,20 @@ export function syncCommandState(player, context) {
 
     let changed = false;
 
-    if (player.x !== before.x || player.y !== before.y || player.z !== before.z) {
-        sendPlayerPositionLook(player);
-        const packet = createEntityTeleportPacket(player);
-        for (const [eid, p] of getPlayers()) {
-            if (eid !== player.eid && p.ws.readyState === 1 && canSee(p, player)) {
-                p.ws.send(packet);
+    for (const [eid, p] of getPlayers()) {
+        const oldPosition = before.positions.get(eid);
+        if (!oldPosition || (p.x === oldPosition.x && p.y === oldPosition.y && p.z === oldPosition.z)) {
+            continue;
+        }
+
+        if (p.ws.readyState === 1) {
+            sendPlayerPositionLook(p);
+        }
+
+        const packet = createEntityTeleportPacket(p);
+        for (const [otherEid, other] of getPlayers()) {
+            if (otherEid !== eid && canSee(other, p) && isEntityInRange(other, p)) {
+                other.ws.send(packet);
             }
         }
         changed = true;
@@ -330,12 +356,12 @@ export function syncCommandState(player, context) {
         }
     }
 
-    if (context.player._inventoryChanged && player.ws.readyState === 1) {
+    if (context.player._inventoryChanged && player.ws && player.ws.readyState === 1) {
         player.ws.send(JSON.stringify({ type: 'inventory', inventory: player.inventory }));
         changed = true;
     }
 
-    if (changed && player.username) {
+    if (changed && player.username && !player.isConsole) {
         savePlayerData(player);
     }
 }

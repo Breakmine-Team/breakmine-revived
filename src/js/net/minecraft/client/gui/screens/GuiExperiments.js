@@ -38,6 +38,20 @@ export default class GuiExperiments extends GuiScreen {
                         settingKey: "experimentalUi",
                         type: "toggle",
                         tooltip: "JPH modding system"
+                    },
+                    {
+                        name: "MCPE Menu",
+                        settingKey: "mcpeMenu",
+                        type: "toggle",
+                        tooltip: "Pocket Edition style main menu"
+                    },
+                    {
+                        name: "Credits Scene",
+                        type: "action",
+                        tooltip: "Open a side-scrolling world with credits",
+                        action: (gui, minecraft) => {
+                            minecraft.startCreditsScene();
+                        }
                     }
                 ]
             }

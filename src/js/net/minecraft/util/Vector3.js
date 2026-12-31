@@ -21,7 +21,6 @@ export default class Vector3 {
         return d0 * d0 + d1 * d1 + d2 * d2;
     }
 
-    
     getIntermediateWithXValue(vec, x) {
         let d0 = vec.x - this.x;
         let d1 = vec.y - this.y;
@@ -35,7 +34,6 @@ export default class Vector3 {
         }
     }
 
-    
     getIntermediateWithYValue(vec, y) {
         let d0 = vec.x - this.x;
         let d1 = vec.y - this.y;
@@ -49,7 +47,6 @@ export default class Vector3 {
         }
     }
 
-    
     getIntermediateWithZValue(vec, z) {
         let d0 = vec.x - this.x;
         let d1 = vec.y - this.y;
@@ -63,7 +60,6 @@ export default class Vector3 {
         }
     }
 
-    
     interpolateTo(vector, partialTicks) {
         let interpolatedX = this.x + (vector.x - this.x) * partialTicks;
         let interpolatedY = this.y + (vector.y - this.y) * partialTicks;

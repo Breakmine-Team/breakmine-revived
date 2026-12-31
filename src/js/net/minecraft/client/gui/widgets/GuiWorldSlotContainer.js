@@ -55,7 +55,6 @@ export default class GuiWorldSlotContainer extends GuiScreen {
         this.parentGui.setSelectedWorld(index);
     }
 
-
     getContentHeight() {
         return this.slotList.length * (this.slotHeight + this.slotSpacing) + 11;
     }
@@ -120,7 +119,6 @@ export default class GuiWorldSlotContainer extends GuiScreen {
         const ratio = Math.max(0, Math.min(1, relativeY / usable));
         this.amountScrolled = ratio * this.getMaxScroll();
     }
-
 
     drawScreen(stack, mouseX, mouseY, partialTicks) {
         this.clampScroll();
@@ -212,11 +210,9 @@ export default class GuiWorldSlotContainer extends GuiScreen {
         this.parentGui.drawRect(stack, this.viewLeft, top, this.viewRight, bottom, "rgba(0, 0, 0, 0.5)");
     }
 
-    
     drawOverlayFades(stack, top, bottom) {
         this.drawEdgeFades(stack, this.viewLeft, this.viewRight, top, bottom);
     }
-
 
     getSlotIndexAt(mouseX, mouseY) {
         if (mouseY < this.top || mouseY > this.bottom) return -1;
@@ -234,7 +230,6 @@ export default class GuiWorldSlotContainer extends GuiScreen {
         }
         return -1;
     }
-
 
     mouseClicked(mouseX, mouseY, mouseButton) {
         const sb = this.getScrollBarBounds();

@@ -59,12 +59,9 @@ export default class GuiTooltip extends Gui {
         const screenWidth = this.minecraft?.window?.width || 1920;
         const screenHeight = this.minecraft?.window?.height || 1080;
 
-        // Size of the whole tooltip, border included, so it can snap to the
-        // screen edges without the border getting cut off.
         const boxWidth = maxWidth + padding * 2 + border + 1;
         const boxHeight = k + padding * 2 + border + 2;
 
-        // Flip to the other side of the cursor when there is no room left.
         if (l1 - padding - border + boxWidth > screenWidth) {
             l1 = Math.floor(mouseX) - 12 - boxWidth + padding + border;
         }
@@ -72,7 +69,6 @@ export default class GuiTooltip extends Gui {
             i2 = Math.floor(mouseY) - 12 - boxHeight + padding + border;
         }
 
-        // Snap to the screen edges, keeping the border on screen.
         const minL1 = padding + border;
         const maxL1 = Math.max(minL1, screenWidth - boxWidth + padding + border);
         const minI2 = padding + border;

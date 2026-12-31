@@ -28,6 +28,24 @@ function ctrlMessage(type, extra = {}) {
     return JSON.stringify({ [CTRL_KEY]: true, type, ...extra });
 }
 
+function normalizeStringProp(msg, lowerKey, upperKey, fallback = '') {
+    const raw = msg[lowerKey] !== undefined ? msg[lowerKey] : msg[upperKey];
+    if (raw === undefined || raw === null) return fallback;
+    return String(raw).trim();
+}
+
+function normalizeBoolProp(msg, lowerKey, upperKey, fallback = false) {
+    const raw = msg[lowerKey] !== undefined ? msg[lowerKey] : msg[upperKey];
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw === 'boolean') return raw;
+    if (typeof raw === 'string') {
+        const v = raw.trim().toLowerCase();
+        if (v === 'true' || v === '1' || v === 'yes') return true;
+        if (v === 'false' || v === '0' || v === 'no') return false;
+    }
+    return Boolean(raw);
+}
+
 class TunnelServer {
     /**
      * @param {object}  [opts]
@@ -38,15 +56,20 @@ class TunnelServer {
      * @param {number}  [opts.maxPayload]      max frame size in bytes (default 10 MB)
      */
     constructor({ port = TUNNEL_PORT, host = '0.0.0.0', ttlMs, maxPayload } = {}) {
-        this.port  = port;
-        this.host  = host;
-        this.ttlMs = ttlMs ?? TUNNEL_TTL_MS;
+        this.port       = port;
+        this.host       = host;
+        this.ttlMs      = ttlMs ?? TUNNEL_TTL_MS;
+        this.maxPayload = maxPayload ?? (10 * 1024 * 1024);
 
-        /** @type {Map<string, { provider: WebSocket, joiners: Set<WebSocket>, maxJoiners: number, createdAt: number, buffer: Array<{data, isBinary}> | null }>} */
+        /** @type {Map<string, { provider: WebSocket, joiners: Set<WebSocket>, maxJoiners: number, name: string, author: string, version: string, public: boolean, createdAt: number, lastActivityAt: number, buffer: Array<{data, isBinary}> | null }>} */
         this.tunnels = new Map();
 
-        this.wss    = null;
-        this.server = null;
+        /** @type {Set<WebSocket>} */
+        this.roomSubscribers = new Set();
+
+        this.wss      = null;
+        this.roomsWss = null;
+        this.server   = null;
         this._cleanupHandle = null;
     }
 
@@ -54,11 +77,37 @@ class TunnelServer {
     start() {
         this.server = http.createServer((req, res) => this._onHttpRequest(req, res));
         this.wss = new WebSocketServer({
-            server: this.server,
-            maxPayload: 10 * 1024 * 1024,
+            noServer: true,
+            maxPayload: this.maxPayload,
+        });
+        this.roomsWss = new WebSocketServer({
+            noServer: true,
+            maxPayload: 64 * 1024,
+        });
+
+        this.server.on('upgrade', (req, socket, head) => {
+            const pathname = (req.url || '/').split('?')[0].replace(/\/+$/, '') || '/';
+
+            if (pathname === '/rooms') {
+                this.roomsWss.handleUpgrade(req, socket, head, (ws) => {
+                    this._onRoomsConnection(ws);
+                });
+                return;
+            }
+
+            if (pathname === '/') {
+                this.wss.handleUpgrade(req, socket, head, (ws) => {
+                    this._onConnection(ws);
+                });
+                return;
+            }
+
+            socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+            socket.destroy();
         });
 
         this.wss.on('connection', (ws, _req) => this._onConnection(ws));
+        this.roomsWss.on('connection', (ws, _req) => this._onRoomsConnection(ws));
 
         return new Promise((resolve, reject) => {
             this.server.on('error', reject);
@@ -73,6 +122,11 @@ class TunnelServer {
     stop() {
         if (this._cleanupHandle) clearInterval(this._cleanupHandle);
 
+        for (const ws of this.roomSubscribers) {
+            this._closeWs(ws, 1001, 'Server shutting down');
+        }
+        this.roomSubscribers.clear();
+
         for (const [, tunnel] of this.tunnels) {
             this._closeWs(tunnel.provider, 1001, 'Server shutting down');
             for (const j of tunnel.joiners) this._closeWs(j, 1001, 'Server shutting down');
@@ -80,10 +134,25 @@ class TunnelServer {
         this.tunnels.clear();
 
         return new Promise((resolve) => {
-            if (!this.wss) return resolve();
-            this.wss.close(() => {
-                this.server.close(() => resolve());
-            });
+            let pending = 0;
+            const done = () => {
+                pending -= 1;
+                if (pending <= 0) resolve();
+            };
+
+            if (this.wss) {
+                pending += 1;
+                this.wss.close(done);
+            }
+            if (this.roomsWss) {
+                pending += 1;
+                this.roomsWss.close(done);
+            }
+            if (this.server) {
+                pending += 1;
+                this.server.close(done);
+            }
+            if (pending === 0) resolve();
         });
     }
 
@@ -95,6 +164,8 @@ class TunnelServer {
     startCleanup(intervalMs = CLEANUP_INTERVAL) {
         this._cleanupHandle = setInterval(() => {
             const now = Date.now();
+            let changed = false;
+
             for (const [code, tunnel] of this.tunnels) {
                 // A tunnel whose host is still connected is live, however old
                 // it is, and joiners must keep reaching it. Expiring it by age
@@ -108,8 +179,31 @@ class TunnelServer {
                 console.log(`[Tunnel] Expired: ${code} (host connection lost)`);
                 for (const j of tunnel.joiners) this._closeWs(j, 1001, 'Host closed the world');
                 this.tunnels.delete(code);
+                changed = true;
             }
+
+            if (changed) this._broadcastPublicRooms();
         }, intervalMs);
+    }
+
+    /** Return all currently discoverable (public) rooms and their codes. */
+    getPublicRooms() {
+        const rooms = [];
+        for (const [code, tunnel] of this.tunnels) {
+            if (!tunnel.public) continue;
+            if (!tunnel.provider || tunnel.provider.readyState !== 1) continue;
+
+            rooms.push({
+                code,
+                name: tunnel.name,
+                author: tunnel.author,
+                version: tunnel.version,
+                peers: tunnel.joiners.size,
+                maxJoiners: tunnel.maxJoiners,
+                createdAt: tunnel.createdAt,
+            });
+        }
+        return rooms;
     }
 
     /** Snapshot of active tunnels and connected peers. */
@@ -117,6 +211,53 @@ class TunnelServer {
         let totalPeers = 0;
         for (const t of this.tunnels.values()) totalPeers += t.joiners.size;
         return { activeTunnels: this.tunnels.size, totalPeers };
+    }
+
+    /** Send the current list of public rooms to a subscriber socket. */
+    _sendPublicRooms(ws) {
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({
+            type: 'rooms',
+            rooms: this.getPublicRooms(),
+        }));
+    }
+
+    /** Push updated public rooms to all `/rooms` WebSocket clients. */
+    _broadcastPublicRooms() {
+        if (this.roomSubscribers.size === 0) return;
+        const payload = JSON.stringify({
+            type: 'rooms',
+            rooms: this.getPublicRooms(),
+        });
+        for (const ws of this.roomSubscribers) {
+            if (ws.readyState === 1) ws.send(payload);
+        }
+    }
+
+    /** Handle connections to the `/rooms` discovery WebSocket endpoint. */
+    _onRoomsConnection(ws) {
+        this.roomSubscribers.add(ws);
+        this._sendPublicRooms(ws);
+
+        ws.on('message', (data, isBinary) => {
+            if (isBinary) return;
+            try {
+                const msg = JSON.parse(data.toString());
+                if (msg && (msg.type === 'list' || msg.type === 'refresh' || msg.type === 'discover')) {
+                    this._sendPublicRooms(ws);
+                }
+            } catch {
+                // ignore malformed frames
+            }
+        });
+
+        ws.on('close', () => {
+            this.roomSubscribers.delete(ws);
+        });
+
+        ws.on('error', () => {
+            // ws will emit 'close' immediately after
+        });
     }
 
     /**
@@ -166,8 +307,8 @@ class TunnelServer {
 
     /**
      * Handle every incoming WebSocket connection.
-     * The first text frame MUST be a JSON handshake (`create` or `join`).
-     * After the handshake the connection enters pure-relay mode.
+     * The first text frame MUST be a JSON handshake (`create`, `join`, or `list`).
+     * After a `create` or `join` handshake the connection enters pure-relay mode.
      */
     _onConnection(ws) {
         let role = null;        // 'provider' | 'joiner'
@@ -178,8 +319,10 @@ class TunnelServer {
         const cleanupProvider = () => {
             const tunnel = this.tunnels.get(tunnelCode);
             if (!tunnel) return;
+            const wasPublic = tunnel.public;
             for (const j of tunnel.joiners) this._closeWs(j, 1001, 'Host closed the world');
             this.tunnels.delete(tunnelCode);
+            if (wasPublic) this._broadcastPublicRooms();
         };
 
         const cleanupJoiner = () => {
@@ -187,6 +330,7 @@ class TunnelServer {
             if (!tunnel) return;
             tunnel.joiners.delete(ws);
             tunnel.lastActivityAt = Date.now();
+            if (tunnel.public) this._broadcastPublicRooms();
             // Notify provider so it can optionally tear down the target conn
             if (tunnel.provider.readyState === 1) {
                 tunnel.provider.send(ctrlMessage('peer_disconnected', {
@@ -203,6 +347,12 @@ class TunnelServer {
                 let msg;
                 try { msg = JSON.parse(data.toString()); } catch { this._closeWs(ws, 1002, 'Invalid JSON'); return; }
 
+                if (msg.type === 'list' || msg.type === 'discover') {
+                    this._sendPublicRooms(ws);
+                    this._closeWs(ws, 1000, 'Rooms list sent');
+                    return;
+                }
+
                 if (msg.type === 'create') {
                     role = 'provider';
 
@@ -216,19 +366,39 @@ class TunnelServer {
                     tunnelCode = code;
                     const maxJoiners = (typeof msg.maxJoiners === 'number' && msg.maxJoiners > 0)
                         ? msg.maxJoiners : 5;
+                    const name = normalizeStringProp(msg, 'name', 'Name', '');
+                    const author = normalizeStringProp(msg, 'author', 'Author', '');
+                    const version = normalizeStringProp(msg, 'version', 'Version', '');
+                    const isPublic = normalizeBoolProp(msg, 'public', 'Public', false);
 
                     this.tunnels.set(code, {
                         provider: ws,
                         joiners: new Set(),
                         maxJoiners,
+                        name,
+                        author,
+                        version,
+                        public: isPublic,
                         createdAt: Date.now(),
                         lastActivityAt: Date.now(),
                         buffer: [],
                     });
 
                     handshakeDone = true;
-                    ws.send(JSON.stringify({ type: 'created', code }));
-                    console.log(`[Tunnel] Created: ${code}  (max ${maxJoiners} joiner${maxJoiners === 1 ? '' : 's'})`);
+                    ws.send(JSON.stringify({
+                        type: 'created',
+                        code,
+                        name,
+                        author,
+                        version,
+                        public: isPublic,
+                    }));
+                    console.log(
+                        `[Tunnel] Created: ${code}  (max ${maxJoiners} joiner${maxJoiners === 1 ? '' : 's'}, ` +
+                        `name="${name}", author="${author}", version="${version}", public=${isPublic})`
+                    );
+
+                    if (isPublic) this._broadcastPublicRooms();
                     return;
                 }
 
@@ -261,6 +431,8 @@ class TunnelServer {
 
                         ws.send(JSON.stringify({ type: 'joined', code }));
                         console.log(`[Tunnel] Join: ${code}  (now ${tunnel.joiners.size}/${tunnel.maxJoiners})`);
+
+                        if (tunnel.public) this._broadcastPublicRooms();
 
                         // Flush any data the provider already sent
                         if (tunnel.buffer && tunnel.buffer.length > 0) {

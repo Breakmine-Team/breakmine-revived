@@ -87,7 +87,6 @@ export default class BlockTNT extends Block {
         }
     }
 
-    
     ignite(world, x, y, z) {
         if (!this.isExplosionEnabled(world)) {
             return false;
@@ -97,7 +96,6 @@ export default class BlockTNT extends Block {
         return true;
     }
 
-    
     getHeldItemId(world) {
         const stack = world?.minecraft?.player?.inventory?.getItemInSelectedSlot?.();
         return stack && typeof stack.getType === "function" ? (stack.getType() || 0) : 0;
@@ -107,19 +105,18 @@ export default class BlockTNT extends Block {
         return heldItemId > 0 && heldItemId === BlockRegistry.FLINT_AND_STEEL?.id;
     }
 
-    
     isBluestonePowered(world, x, y, z) {
         if (!world || typeof world.getBlockAt !== "function") {
             return false;
         }
 
         const neighbors = [
-            [1, 0, 0], [-1, 0, 0],
-            [0, 0, 1], [0, 0, -1],
-            [0, -1, 0], [0, 1, 0],
+            [1, 0, 0, EnumBlockFace.WEST], [-1, 0, 0, EnumBlockFace.EAST],
+            [0, 0, 1, EnumBlockFace.NORTH], [0, 0, -1, EnumBlockFace.SOUTH],
+            [0, -1, 0, EnumBlockFace.TOP], [0, 1, 0, EnumBlockFace.BOTTOM],
         ];
 
-        for (const [dx, dy, dz] of neighbors) {
+        for (const [dx, dy, dz, neighborFace] of neighbors) {
             const nx = x + dx;
             const ny = y + dy;
             const nz = z + dz;
@@ -128,11 +125,7 @@ export default class BlockTNT extends Block {
                 continue;
             }
 
-            if (typeof block.getPower === "function") {
-                if (block.getPower(world, nx, ny, nz) > 0) {
-                    return true;
-                }
-            } else if (block.isPowerSource) {
+            if (Block.getPowerFromNeighbor(world, nx, ny, nz, neighborFace, x, y, z) > 0) {
                 return true;
             }
         }

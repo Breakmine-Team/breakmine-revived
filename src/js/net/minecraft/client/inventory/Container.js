@@ -12,7 +12,7 @@ export default class Container {
         this.slots.push(slot);
     }
 
-    getBlockInventory(player, position, size, prefix = "block") {
+    getBlockInventory(player, position, size, prefix = "block", keyPosition = position) {
         const world = player?.minecraft?.world;
         if (!world || !position || position.x === undefined || position.y === undefined || position.z === undefined) {
             return new InventoryBasic(size);
@@ -22,7 +22,7 @@ export default class Container {
             world.blockInventories = new Map();
         }
 
-        const key = `${prefix}:${position.x}:${position.y}:${position.z}`;
+        const key = `${prefix}:${keyPosition.x}:${keyPosition.y}:${keyPosition.z}`;
         if (!world.blockInventories.has(key)) {
             world.blockInventories.set(key, new InventoryBasic(size));
         }
@@ -46,6 +46,10 @@ export default class Container {
         let inventoryPlayer = player.inventory;
         let slotItem = slot.inventory.getItemInSlot(slot.index);
         let cursorItem = inventoryPlayer.itemInCursor;
+
+        if (!cursorItem.isEmpty() && typeof slot.accepts === 'function' && !slot.accepts(cursorItem)) {
+            return;
+        }
 
         if (mouseButton === 1) {
             if (!player.creative) return;

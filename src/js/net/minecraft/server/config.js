@@ -3,11 +3,17 @@ import path from '../util/path.js';
 
 const MODULE_DIR = path.moduleDir();
 
-
-
 const ENV = (typeof process !== 'undefined' && process.env) || {};
-const PROJECT_ROOT = ENV.DATA_DIR || path.join(MODULE_DIR, '..', '..', '..', '..', '..');
+
+const APP_ROOT = path.join(MODULE_DIR, '..', '..', '..', '..', '..');
+
+const SAVE_DIR = ENV.SAVE_DIR || ENV.DATA_DIR || '';
+const PROJECT_ROOT = SAVE_DIR
+    ? (path.isAbsolute(SAVE_DIR) ? path.normalize(SAVE_DIR) : path.join(APP_ROOT, SAVE_DIR))
+    : APP_ROOT;
 const WORLDS_DIR = path.join(PROJECT_ROOT, 'worlds');
+
+const VOLUME_CONFIG = path.join(PROJECT_ROOT, 'serverconfig.conf');
 
 const defaults = {
     server: 'main',
@@ -24,9 +30,12 @@ const defaults = {
     serverMods: true,
     serverModsDir: 'servermods',
     worldType: 'flat',
+    clientWorldGen: true,
+    forcePlains: false,
     seed: 0,
     allowTNT: true,
     allowLiquidFlow: true,
+    allowMobGriefing: true,
     icon: null 
 };
 
@@ -35,7 +44,6 @@ function isEnvEnabled(name) {
     return typeof value === 'string'
         && ['1', 'true', 'yes', 'on'].includes(value.trim().toLowerCase());
 }
-
 
 function parseNameList(value) {
     if (typeof value !== 'string') {
@@ -67,6 +75,9 @@ function applyEnvOverrides(config) {
     if (isEnvEnabled('SERVER_DISABLE_LIQUID_FLOW')) {
         config.allowLiquidFlow = false;
     }
+    if (isEnvEnabled('SERVER_DISABLE_MOB_GRIEFING')) {
+        config.allowMobGriefing = false;
+    }
     return config;
 }
 
@@ -86,7 +97,20 @@ function getServerDir(serverName) {
 }
 
 function getConfigPath(serverName) {
-    return path.join(getServerDir(serverName), 'serverconfig.conf');
+    const name = sanitizeServerName(serverName);
+
+    if (name === 'main') {
+        if (fs.existsSync(VOLUME_CONFIG)) {
+            return VOLUME_CONFIG;
+        }
+        const dataConfig = path.join(PROJECT_ROOT, 'serverconfig.conf');
+        if (fs.existsSync(dataConfig)) {
+            return dataConfig;
+        }
+        return path.join(APP_ROOT, 'serverconfig.conf');
+    }
+
+    return path.join(getServerDir(name), 'serverconfig.conf');
 }
 
 function parseValue(value) {
@@ -134,12 +158,13 @@ function loadConfig(serverName = 'main') {
     }
 
     config.worldType = normalizeWorldType(config.worldType);
+
+    if (requestedPort !== null) {
+        config.port = requestedPort;
+    }
+
     return applyEnvOverrides(config);
 }
-
-
-
-
 
 function getRequestedServer() {
     if (typeof process === 'undefined' || !Array.isArray(process.argv)) {
@@ -152,15 +177,22 @@ function getRequestedServer() {
     return null;
 }
 
+function getRequestedPort() {
+    if (typeof process === 'undefined' || !Array.isArray(process.argv)) {
+        return null;
+    }
+    const idx = process.argv.indexOf('--port');
+    if (idx === -1) {
+        return null;
+    }
+    const port = parseInt(process.argv[idx + 1], 10);
+    return Number.isInteger(port) && port > 0 && port < 65536 ? port : null;
+}
+
 const requestedServer = getRequestedServer();
-
-
+const requestedPort = getRequestedPort();
 
 const config = loadConfig(requestedServer || 'main');
-
-
-
-
 
 function reloadConfig(serverName) {
     const target = sanitizeServerName(serverName);
@@ -180,8 +212,6 @@ function reloadConfig(serverName) {
 
     cachedIcon = null;
 }
-
-
 
 function listServers() {
     if (Array.isArray(config.servers) && config.servers.length > 0) {
@@ -209,9 +239,11 @@ function listServers() {
 
 config.reload = reloadConfig;
 config.requestedServer = requestedServer;
+config.requestedPort = requestedPort;
 config.listServers = listServers;
 config.getServerDir = getServerDir;
 
+config.loadConfig = loadConfig;
 
 let cachedIcon = null;
 const MAX_ICON_SIZE = 64 * 1024; 

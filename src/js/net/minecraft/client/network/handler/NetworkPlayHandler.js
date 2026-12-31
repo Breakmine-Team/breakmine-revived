@@ -11,7 +11,11 @@ import ClientConfirmTransactionPacket from "../packet/play/client/ClientConfirmT
 import ClientOffGridRequestPacket from "../packet/play/client/ClientOffGridRequestPacket.js";
 import { applyOffGridState, applyOffGridUpdate } from "../../render/OffGridClientSync.js";
 import ItemEntity from "../../entity/ItemEntity.js";
+import ItemStack from "../../item/ItemStack.js";
 import Block from "../../world/block/Block.js";
+import BlockRenderType from "../../../util/BlockRenderType.js";
+import BlockRadio from "../../world/block/type/BlockRadio.js";
+import { RADIO_SOURCE_BLOCK } from "../../../util/RadioConstants.js";
 
 export default class NetworkPlayHandler extends PacketHandler {
 
@@ -32,12 +36,27 @@ export default class NetworkPlayHandler extends PacketHandler {
 
     handleJoinGame(packet) {
         this.minecraft.playerController = new PlayerControllerMultiplayer(this.minecraft, this, packet.entityId);
+        this.minecraft.serverEntityId = packet.entityId;
         let world = new WorldClient(this.minecraft);
         world.setWorldType(packet.worldType);
+        world.dimension = packet.dimension ?? 0;
         this.minecraft.worldLoadPromise = this.minecraft.loadWorld(world);
         this.minecraft.ingameOverlay.chatOverlay.clearChat();
 
         this.networkManager.sendPacket(new ClientOffGridRequestPacket());
+
+        Promise.resolve(this.minecraft.worldLoadPromise).then(() => {
+            if (this.networkManager.isConnected()) {
+                this.networkManager.sendJson({type: 'ragdoll:request'});
+                this.networkManager.sendJson({type: 'contraption:request'});
+                this.networkManager.sendJson({type: 'paint:request'});
+                this.networkManager.sendJson({type: 'rope:request'});
+                this.networkManager.sendJson({type: 'seat:request'});
+                this.networkManager.sendJson({type: 'blocking:request'});
+                this.networkManager.sendJson({type: 'cart:request'});
+                this.networkManager.sendJson({type: 'mutt:request'});
+            }
+        });
 
         this.minecraft.capeManager?.onJoin(this.networkManager);
         this.minecraft.cctvManager?.onJoin(this.networkManager);
@@ -62,7 +81,11 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
 
         if (this.minecraft.player) {
-            this.minecraft.player.setPosition(world.spawnX, world.spawnY, world.spawnZ);
+            const player = this.minecraft.player;
+            player.setPositionAndRotation(
+                world.spawnX, world.spawnY, world.spawnZ,
+                player.rotationYaw, player.rotationPitch
+            );
         }
     }
 
@@ -276,6 +299,19 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
     }
 
+    handleEntityEquipment(packet) {
+        const entity = this.minecraft.world.getEntityById(packet.getEntityId());
+        if (!entity || !entity.inventory || entity === this.minecraft.player) {
+            return;
+        }
+
+        const slot = Math.max(0, Math.min(8, Math.floor(packet.getSlot())));
+        const typeId = packet.getItemId() > 0 ? packet.getItemId() : 0;
+
+        entity.inventory.selectedSlotIndex = slot;
+        entity.inventory.items[slot] = new ItemStack(typeId, typeId ? Math.max(1, packet.getCount()) : 0);
+    }
+
     handleEntityHeadLook(packet) {
         let entity = this.minecraft.world.getEntityById(packet.getEntityId());
         if (entity !== null) {
@@ -294,8 +330,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         }
     }
 
-    // Another player broke or placed a block nearby: replay the local effects
-    // (break particles / block sound) so their actions are visible to us.
     handleBlockEffect(packet) {
         const world = this.minecraft.world;
         const player = this.minecraft.player;
@@ -321,6 +355,15 @@ export default class NetworkPlayHandler extends PacketHandler {
                 sound.getBreakSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()
             );
             this.minecraft.particleRenderer.spawnBlockBreakParticle(world, x, y, z, null, block);
+        } else if (action === ServerBlockEffectPacket.INTERACT) {
+            if (typeof block.getInteractSound === "function") {
+                const interactSound = block.getInteractSound(world, x, y, z);
+                if (interactSound) {
+                    this.minecraft.soundManager.playSound(
+                        interactSound, x + 0.5, y + 0.5, z + 0.5, 1.0, 1.0
+                    );
+                }
+            }
         } else {
             this.minecraft.soundManager.playSound(
                 sound.getStepSound(), x + 0.5, y + 0.5, z + 0.5, 1.0, sound.getPitch()
@@ -392,9 +435,8 @@ export default class NetworkPlayHandler extends PacketHandler {
         let typeId = blockState >> 4;
         let blockData = blockState & 0xF;
 
-        // A cell carried by an off-grid field owns that position; writing the
-        // server's copy into the world would leave a hidden block behind that
-        // still culls the faces of its neighbours.
+        BlockRadio.blockSourceInvalidated(this.minecraft.world, position.getX(), position.getY(), position.getZ(), typeId);
+
         const world = this.minecraft.world;
         const field = world && typeof world.getOffGridFieldAt === "function"
             ? world.getOffGridFieldAt(position.getX(), position.getY(), position.getZ())
@@ -427,10 +469,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         this.minecraft.world.setBlockAtNoEvents(position.getX(), position.getY(), position.getZ(), typeId, blockData);
     }
 
-    // A server announces a block move as two block changes: the source turns
-    // into air, then the block appears in the next cell. Pair them up and play
-    // the same slide the local simulation uses, so falls and pushes are smooth
-    // online as well.
     smoothBlockChange(x, y, z, typeId) {
         const world = this.minecraft ? this.minecraft.world : null;
         if (!world || typeof world.animateBlockMove !== "function") return false;
@@ -465,7 +503,6 @@ export default class NetworkPlayHandler extends PacketHandler {
                 time: now
             });
 
-            // Keep the cell empty underneath; the animation draws the block.
             world.setBlockAtNoEvents(x, y, z, 0, 0);
             return true;
         }
@@ -503,20 +540,79 @@ export default class NetworkPlayHandler extends PacketHandler {
     handleSignTextUpdate(packet) {
         let position = packet.getBlockPosition();
         let text = packet.getText();
+        const world = this.minecraft.world;
 
-        if (this.minecraft.world && this.minecraft.world.blockInventories) {
+        if (world && world.blockInventories) {
             const key = `${position.getX()},${position.getY()},${position.getZ()}`;
-            this.minecraft.world.blockInventories.set(key, { text: text });
+            let entry = world.blockInventories.get(key);
+            if (!entry || typeof entry !== 'object') {
+                entry = {
+                    toNetworkState() {
+                        return { size: 0, items: [] };
+                    }
+                };
+            }
+            entry.text = text;
+            world.blockInventories.set(key, entry);
 
-            if (this.minecraft.worldRenderer && this.minecraft.worldRenderer.signTextRenderer) {
-                this.minecraft.worldRenderer.signTextRenderer.updateSign(
-                    this.minecraft.world,
+            const renderer = this.minecraft.worldRenderer?.signTextRenderer;
+            if (renderer) {
+                const block = Block.getById(world.getBlockAt(
                     position.getX(),
                     position.getY(),
                     position.getZ()
-                );
+                ));
+
+                if (block && block.getRenderType() === BlockRenderType.SIGN) {
+                    renderer.updateSign(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                } else {
+                    renderer.updateBlockLabel(
+                        world,
+                        position.getX(),
+                        position.getY(),
+                        position.getZ()
+                    );
+                }
+            }
+
+            if (typeof world.onBlockChanged === "function") {
+                world.onBlockChanged(position.getX(), position.getY(), position.getZ());
             }
         }
+    }
+
+    handleRadioState(packet) {
+        const world = this.minecraft.world;
+        if (!world) {
+            return;
+        }
+
+        if (packet.getKind() === RADIO_SOURCE_BLOCK) {
+            const position = packet.getPosition();
+            if (!position) {
+                return;
+            }
+
+            BlockRadio.setRemoteBlock(world, position.x, position.y, position.z, packet.getStation());
+            return;
+        }
+
+        const player = this.minecraft.player;
+        if (!player) {
+            return;
+        }
+
+        const entity = world.getEntityById(packet.getEntityId());
+        if (!entity || entity === player) {
+            return;
+        }
+
+        BlockRadio.setRemotePortable(world, entity, packet.getStation());
     }
 
     handleServerOffGridState(packet) {
@@ -539,7 +635,6 @@ export default class NetworkPlayHandler extends PacketHandler {
         this.showDisconnectScreen(reason);
     }
 
-    
     showDisconnectScreen(reason) {
         const screen = new GuiDisconnected(this.disconnectReason || reason || "Disconnected from server");
         this.minecraft.displayScreen(screen);

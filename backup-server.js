@@ -3,7 +3,10 @@ const fs = require('fs');
 const path = require('path');
 
 const PORT = 8081;
-const DATA_DIR = process.env.DATA_DIR || '/data';
+// SAVE_DIR sets the folder: absolute, or relative to the project root.
+// DATA_DIR is accepted as the old name.
+const SAVE_DIR_ENV = process.env.SAVE_DIR || process.env.DATA_DIR || '';
+const DATA_DIR = SAVE_DIR_ENV ? path.resolve(__dirname, SAVE_DIR_ENV) : '/data';
 const WORLD_FILE = path.join(DATA_DIR, 'world_data.bin');
 
 const server = http.createServer((req, res) => {

@@ -4,7 +4,6 @@ import Triangle from "./Triangle.js";
 
 export default class IsometricRenderer {
 
-
     static render(stack, triangles, callback) {
         for (let triangle of triangles) {
             IsometricRenderer.drawTriangle(
@@ -102,7 +101,6 @@ export default class IsometricRenderer {
         return triangles;
     }
 
-
     static drawTriangle(stack, x0, y0, x1, y1, x2, y2, sx0, sy0, sx1, sy1, sx2, sy2, callback) {
         stack.save();
 
@@ -112,8 +110,6 @@ export default class IsometricRenderer {
         stack.lineTo(x2, y2);
         stack.closePath();
         stack.clip();
-
-        
 
         let denom = sx0 * (sy2 - sy1) - sx1 * sy2 + sx2 * sy1 + (sx1 - sx2) * sy0;
         if (denom === 0) {

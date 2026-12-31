@@ -1,9 +1,16 @@
-import BoundingBox from "../../../../util/BoundingBox.js";
-import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import Block from "../Block.js";
+import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import BlockEntitySlicedFood from "../entity/BlockEntitySlicedFood.js";
+import {
+    SLICE_COUNT,
+    getSliceBoundingBox,
+    getTotalSlices,
+    sliceSlicedFood
+} from "./SlicedFoodHelper.js";
 
 export default class BlockCheese extends Block {
-    static SLICE_COUNT = 4;
+
+    static SLICE_COUNT = SLICE_COUNT;
 
     constructor(id, textureSlotId) {
         super(id, textureSlotId);
@@ -12,12 +19,20 @@ export default class BlockCheese extends Block {
         this.hardness = 0.5;
         this.sound = Block.sounds.cloth;
         this.inventoryTab = EnumCreativeInventoryTab.FOODSTUFFS;
+        this.sliceItemId = null;
+        this.hasBlockEntityFlag = true;
+    }
+
+    hasBlockEntity() {
+        return true;
+    }
+
+    createBlockEntity(world, x, y, z) {
+        return new BlockEntitySlicedFood(world, x, y, z);
     }
 
     getBoundingBox(world, x, y, z) {
-        const eatenSlices = world ? world.getBlockDataAt(x, y, z) || 0 : 0;
-        const inset = eatenSlices / (BlockCheese.SLICE_COUNT * 2);
-        return new BoundingBox(inset, inset, inset, 1 - inset, 1 - inset, 1 - inset);
+        return getSliceBoundingBox(world, x, y, z);
     }
 
     getCollisionBoundingBox(world, x, y, z) {
@@ -25,37 +40,33 @@ export default class BlockCheese extends Block {
     }
 
     getOpacity(world, x, y, z, block) {
-        return !world || (world.getBlockDataAt(x, y, z) || 0) === 0 ? 1 : 0;
+        return !world || getTotalSlices(world, x, y, z) === 0 ? 1 : 0;
     }
 
-    onMouseButton(world, x, y, z, button) {
+    onMouseButton(world, x, y, z, button, heldItemId, face, player) {
         if (button !== 2) {
             return false;
         }
 
-        const eatenSlices = world.getBlockDataAt(x, y, z) || 0;
-        if (eatenSlices >= BlockCheese.SLICE_COUNT - 1) {
-            world.setBlockAt(x, y, z, 0);
-        } else {
-            world.setBlockDataAt(x, y, z, eatenSlices + 1);
-            if (world.minecraft?.worldRenderer) {
-                world.onBlockChanged(x, y, z);
-            }
+        const held = heldItemId !== undefined ? Block.getById(heldItemId) : null;
+        if (held && held.toolType === 'knife') {
+            return sliceSlicedFood(this, world, x, y, z, face, {
+                itemId: this.sliceItemId,
+                sound: 'step.cloth'
+            });
         }
 
-        const player = world.minecraft?.player;
-        if (player) {
-            player.health = Math.min(20, player.health + 8);
-            player.sendHealthUpdate();
-            player.swingArm();
-            world.minecraft.soundManager.playSound(
-                "random.eat",
-                player.x,
-                player.y,
-                player.z,
-                10,
-                1.0
-            );
+        if (!sliceSlicedFood(this, world, x, y, z, face, {
+            itemId: null,
+            sound: 'random.eat'
+        })) {
+            return false;
+        }
+
+        const playerEntity = world.minecraft?.player;
+        if (playerEntity) {
+            playerEntity.health = Math.min(20, playerEntity.health + 8);
+            playerEntity.sendHealthUpdate();
         }
         return true;
     }

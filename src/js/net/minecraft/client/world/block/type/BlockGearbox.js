@@ -132,18 +132,15 @@ export default class BlockGearbox extends BlockShaftPart {
         this.isGearbox = true;
     }
 
-    
     getFacing(data) {
         const facing = (data | 0) & 7;
         return facing >= 2 && facing <= 5 ? facing : 3;
     }
 
-    
     getFacingAxis(data) {
         return ShaftRenderer.getAxisFromFace(this.getFacing(data));
     }
 
-    
     getAxis(data) {
         const facingAxis = this.getFacingAxis(data);
         if (this.vertical !== true) {
@@ -153,7 +150,6 @@ export default class BlockGearbox extends BlockShaftPart {
         return facingAxis === ShaftRenderer.AXIS.Z ? ShaftRenderer.AXIS.X : ShaftRenderer.AXIS.Z;
     }
 
-    
     getCrossAxis(data) {
         return this.getAxis(data) === ShaftRenderer.AXIS.Z
             ? ShaftRenderer.AXIS.X
@@ -165,17 +161,14 @@ export default class BlockGearbox extends BlockShaftPart {
         return BlockGearbox.YAW_TO_FACE[dirIndex];
     }
 
-    
     getTextureForFace(face) {
         return BlockGearbox.TEXTURE;
     }
 
-    
     getShaftParts() {
         return [];
     }
 
-    
     getAxleParts(axis) {
         return [
             ...ShaftRenderer.getParts(ShaftRenderer.PART.HALF_SHAFT, axis, {texture: BlockGearbox.AXLE_TEXTURE, negative: true}),
@@ -183,7 +176,6 @@ export default class BlockGearbox extends BlockShaftPart {
         ];
     }
 
-    
     getVerticalAxleParts() {
         return [
             ...ShaftRenderer.getParts(ShaftRenderer.PART.HALF_SHAFT, ShaftRenderer.AXIS.Y, {texture: BlockGearbox.AXLE_TEXTURE, negative: true}),
@@ -191,7 +183,6 @@ export default class BlockGearbox extends BlockShaftPart {
         ];
     }
 
-    
     getMovingParts(data) {
         if (this.vertical === true) {
             return [...this.getAxleParts(this.getAxis(data)), ...this.getVerticalAxleParts()];
@@ -207,26 +198,22 @@ export default class BlockGearbox extends BlockShaftPart {
         return BlockGearbox.getCasingParts(this.vertical, this.getFacing(data));
     }
 
-    
     getMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
 
         return [...this.getCasingParts(data), ...this.getMovingParts(data)];
     }
 
-    
     getStaticMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         return this.getCasingParts(data);
     }
 
-    
     getRotatingMultipart(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         return this.getMovingParts(data);
     }
 
-    
     getRotatingGroups(world, x, y, z) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         const axis = this.getAxis(data);
@@ -245,7 +232,6 @@ export default class BlockGearbox extends BlockShaftPart {
         ];
     }
 
-    
     getGroupRotation(index, world, x, y, z, tick) {
         const data = world ? world.getBlockDataAt(x, y, z) : 0;
         const groups = this.getRotatingGroups(world, x, y, z);

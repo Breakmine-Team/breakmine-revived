@@ -1,7 +1,6 @@
 import { Version } from "../../../../../resources/version.js";
 import Block from "../world/block/Block.js";
 
-
 export default class Patchwork {
     static version = Version.PATCHWORK_VERSION;
     static timestamp = Version.TIMESTAMP;

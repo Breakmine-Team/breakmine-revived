@@ -1,15 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
 import Block from '../client/world/block/Block.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { OFF_GRID_MAX_CELLS, OFF_GRID_MAX_DIM, OFF_GRID_MAX_GHOSTS, OFF_GRID_PROTOCOL_VERSION, OFF_GRID_UPDATE_POSE, OFF_GRID_UPDATE_SET_CELL, OFF_GRID_WORLD_HEIGHT } from '../util/OffGridConstants.js';
@@ -316,10 +305,6 @@ function applyClear() {
     dirty = true;
 }
 
-
-
-
-
 function sendState(player) {
     if (!player || !player.ws || player.ws.readyState !== 1) return;
     player.ws.send(createOffGridStatePacket(getSnapshot()));
@@ -360,13 +345,6 @@ function broadcastUpdateExcept(exclude, update) {
     }
 }
 
-
-
-
-
-
-
-
 export function applyBearingCell(x, y, z, cellX, cellY, cellZ, typeId, data = 0) {
     if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) return false;
     if (!Number.isInteger(cellX) || !Number.isInteger(cellY) || !Number.isInteger(cellZ)) return false;
@@ -395,7 +373,6 @@ export function applyBearingCell(x, y, z, cellX, cellY, cellZ, typeId, data = 0)
     return true;
 }
 
-
 export function applyBearingPose(x, y, z, axis, angle, pivot, source = null) {
     if (!isFiniteNumber(angle)) return false;
 
@@ -418,10 +395,6 @@ export function applyBearingPose(x, y, z, axis, angle, pivot, source = null) {
 
     return true;
 }
-
-
-
-
 
 function readStateFile(file) {
     const raw = fs.readFileSync(file, 'utf8');

@@ -4,7 +4,6 @@ import ModelBase from "../ModelBase.js";
 
 export default class ModelCreeper extends ModelBase {
 
-    
     constructor() {
         super();
 

@@ -3,8 +3,11 @@ import { createCapeGeometry } from "../../CapeGeometry.js";
 import EntityRenderer from "../EntityRenderer.js";
 import Block from "../../../world/block/Block.js";
 import BlockRenderType from "../../../../util/BlockRenderType.js";
+import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import Tessellator from "../../Tessellator.js";
 import * as AuthLib from "../../../network/AuthLib.js";
+import { attachArmor, clearArmor, getArmorSignature } from "../../model/ArmorModel.js";
+import { getSkinMeta } from "../../SkinLayout.js";
 import * as THREE from "../../../../../../../../libraries/three.module.js";
 
 const skinLoadVersions = new Map();
@@ -12,6 +15,23 @@ const skinLoadVersions = new Map();
 export default class PlayerRenderer extends EntityRenderer {
 
     static instances = new Set();
+    static syncedSlimSkins = new Map();
+
+    static setSlimState(username, slim) {
+        const key = String(username || '').toLowerCase();
+        if (!key) return;
+
+        const value = slim === true;
+        if (PlayerRenderer.syncedSlimSkins.get(key) === value) return;
+        PlayerRenderer.syncedSlimSkins.set(key, value);
+
+        for (const renderer of PlayerRenderer.instances) {
+            const entity = renderer.lastEntity;
+            if (!entity || String(entity.username || '').toLowerCase() !== key) continue;
+            renderer.group.buildMeta = undefined;
+            renderer.rebuild(entity);
+        }
+    }
 
     constructor(worldRenderer) {
         super(new ModelPlayer());
@@ -26,6 +46,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         this.skinTextures = new Map();
         this.pendingSkinLoads = new Map();
+        this.skinMeta = new Map();
         this.lastEntity = null;
 
         this.capeMesh = null;
@@ -36,6 +57,8 @@ export default class PlayerRenderer extends EntityRenderer {
         this.heldItemTextureName = null;
         this.firstPersonGroup = new THREE.Object3D();
         this.worldRenderer.overlay.add(this.firstPersonGroup);
+
+        this.armorMeshes = [];
 
         this.nametagGroup = new THREE.Object3D();
         this.nametagSprite = null;
@@ -59,12 +82,37 @@ export default class PlayerRenderer extends EntityRenderer {
             if (renderer.pendingSkinLoads) {
                 renderer.pendingSkinLoads.delete(username);
             }
+            if (renderer.skinMeta) {
+                renderer.skinMeta.delete(String(username).toLowerCase());
+            }
             if (renderer.lastEntity) {
                 renderer.rebuild(renderer.lastEntity);
             } else {
                 renderer.group.buildMeta = undefined;
             }
         }
+    }
+
+    getSkinMetaForEntity(entity) {
+        const username = entity && entity.username ? entity.username : null;
+        const key = username ? String(username).toLowerCase() : null;
+        const stored = key ? this.skinMeta.get(key) : null;
+        const modern = stored ? stored.modern === true : false;
+        const scale = stored ? stored.scale : 1;
+
+        let slim;
+        if (entity === this.worldRenderer.minecraft.player) {
+            slim = this.worldRenderer.minecraft.settings.isSlimSkin();
+        } else {
+            const synced = key ? PlayerRenderer.syncedSlimSkins.get(key) : undefined;
+            slim = typeof synced === 'boolean' ? synced : (stored ? stored.slim === true : false);
+        }
+
+        return { modern, slim: Boolean(slim), scale };
+    }
+
+    getSlimSkinState(entity) {
+        return this.getSkinMetaForEntity(entity).slim;
     }
 
     getTextureForEntity(entity) {
@@ -103,6 +151,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 texture.generateMipmaps = false;
 
                 this.skinTextures.set(username, texture);
+                this.skinMeta.set(String(username).toLowerCase(), getSkinMeta(image));
                 this.pendingSkinLoads.delete(username);
 
                 this.group.buildMeta = undefined;
@@ -116,11 +165,13 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
 
                 this.pendingSkinLoads.delete(username);
+                this.skinMeta.delete(String(username).toLowerCase());
                 this.skinTextures.set(username, this.defaultTexture);
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
             this.pendingSkinLoads.delete(username);
+            this.skinMeta.delete(String(username).toLowerCase());
             this.skinTextures.set(username, this.defaultTexture);
             console.warn(`Failed to load skin for ${username}:`, error);
         }
@@ -132,6 +183,9 @@ export default class PlayerRenderer extends EntityRenderer {
         this.heldItemMesh = null;
         this.heldItemTextureName = null;
 
+        const skinMeta = this.getSkinMetaForEntity(entity);
+        this.model.setSkinLayout(skinMeta.modern, skinMeta.slim, skinMeta.scale);
+
         let isSelf = entity === this.worldRenderer.minecraft.player;
         let firstPerson = this.worldRenderer.minecraft.settings.thirdPersonView === 0;
         let itemStack = firstPerson && isSelf ? this.worldRenderer.itemToRender : entity.inventory.getItemInSelectedSlot();
@@ -140,6 +194,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         if (firstPerson && hasItem && isSelf) {
             super.rebuild(entity);
+            clearArmor(this.armorMeshes);
 
             this.firstPersonGroup.clear();
             let itemGroup = new THREE.Object3D();
@@ -152,15 +207,33 @@ export default class PlayerRenderer extends EntityRenderer {
                 if (itemGroup.children.length > 0) {
                     let mesh = itemGroup.children[0];
                     mesh.material = mesh.material.clone();
-                    if (mesh.geometry?.getAttribute('aTileRect')) {
-                        Tessellator.applyTileWrap(mesh.material);
-                    }
+                    Tessellator.applyTileWrap(mesh.material);
                     mesh.material.depthTest = false;
                 }
             }
         } else {
             this.tessellator.bindTexture(this.getTextureForEntity(entity));
             super.rebuild(entity);
+            clearArmor(this.armorMeshes);
+
+            this.firstPersonGroup.clear();
+            this.handModel = this.model.rightArm.clone();
+            this.firstPersonGroup.add(this.handModel.bone);
+
+            for (const handNode of this.handModel.bone.children) {
+                if (!handNode.isMesh) continue;
+                handNode.material = this.tessellator.unlitMaterial.clone();
+                handNode.material.depthTest = false;
+                if (handNode.userData.overlay) {
+                    handNode.material.alphaTest = 0.01;
+                    handNode.material.transparent = true;
+                    handNode.material.depthWrite = false;
+                    handNode.material.side = THREE.FrontSide;
+                    handNode.renderOrder = 1;
+                }
+            }
+
+            attachArmor(this.model, entity.inventory, entity.getEntityBrightness?.() ?? 1, this.armorMeshes, this.worldRenderer.minecraft);
 
             if (hasItem) {
                 let block = Block.getById(itemId);
@@ -170,25 +243,55 @@ export default class PlayerRenderer extends EntityRenderer {
 
                     if (group.children.length > 0) {
                         let itemMesh = group.children[group.children.length - 1];
-                        itemMesh.material.depthTest = false;
-                        itemMesh.material.depthWrite = false;
-                        itemMesh.renderOrder = 1;
+                        itemMesh.material.depthTest = true;
+                        itemMesh.material.depthWrite = true;
 
                         this.heldItemMesh = itemMesh;
                         this.heldItemTextureName = block.getRenderType() === BlockRenderType.ITEM
                             ? this.worldRenderer.blockRenderer.getHeldItemTextureName(block, entity)
                             : null;
+
+                        if (this.heldItemTextureName !== null) {
+                            const stackColor = typeof itemStack.getColor === 'function' ? itemStack.getColor() : null;
+                            const tint = stackColor !== null && stackColor !== undefined
+                                ? stackColor
+                                : block.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                            if (tint !== 0xffffff) {
+                                itemMesh.material.color?.setHex(tint);
+                            }
+                        }
                     }
                 }
             }
 
-            this.firstPersonGroup.clear();
-            this.handModel = this.model.rightArm.clone();
-            this.firstPersonGroup.add(this.handModel.bone);
+            const offhandStack = entity.inventory.getItemInSlot(40);
+            if (offhandStack && !offhandStack.isEmpty()) {
+                const offBlock = Block.getById(offhandStack.getType());
+                if (offBlock !== null) {
+                    let offGroup = this.model.leftArm.bone;
+                    this.worldRenderer.blockRenderer.renderBlockInHandThirdPerson(offGroup, offBlock, entity.getEntityBrightness());
 
-            let mesh = this.handModel.bone.children[0];
-            mesh.material = this.tessellator.unlitMaterial.clone();
-            mesh.material.depthTest = false;
+                    if (offGroup.children.length > 0) {
+                        let offMesh = offGroup.children[offGroup.children.length - 1];
+                        offMesh.material.depthTest = true;
+                        offMesh.material.depthWrite = true;
+
+                        if (offBlock.getRenderType() === BlockRenderType.ITEM) {
+                            const offTextureName = this.worldRenderer.blockRenderer.getHeldItemTextureName(offBlock, entity);
+                            if (offTextureName !== null) {
+                                const stackColor = typeof offhandStack.getColor === 'function' ? offhandStack.getColor() : null;
+                                const tint = stackColor !== null && stackColor !== undefined
+                                    ? stackColor
+                                    : offBlock.getColor(null, 0, 0, 0, EnumBlockFace.NORTH);
+                                if (tint !== 0xffffff) {
+                                    offMesh.material.color?.setHex(tint);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
         }
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
@@ -215,7 +318,6 @@ export default class PlayerRenderer extends EntityRenderer {
         }
     }
 
-    
     buildCape(entity) {
         this.capeMesh = null;
         this.capeAngle = 0;
@@ -229,7 +331,16 @@ export default class PlayerRenderer extends EntityRenderer {
         const rawBrightness = entity?.getEntityBrightness?.();
         const brightness = Number.isFinite(rawBrightness) ? Math.max(0, Math.min(1, rawBrightness)) : 1;
         const vertexCount = geometry.getAttribute('position').count;
-        const colors = new Float32Array(vertexCount * 3).fill(brightness);
+        const baseColors = geometry.getAttribute('color');
+        const colors = new Float32Array(vertexCount * 3);
+        for (let i = 0; i < vertexCount; i++) {
+            const r = baseColors ? baseColors.getX(i) : 1;
+            const g = baseColors ? baseColors.getY(i) : 1;
+            const b = baseColors ? baseColors.getZ(i) : 1;
+            colors[i * 3] = r * brightness;
+            colors[i * 3 + 1] = g * brightness;
+            colors[i * 3 + 2] = b * brightness;
+        }
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
         const material = new THREE.MeshBasicMaterial({
@@ -242,7 +353,7 @@ export default class PlayerRenderer extends EntityRenderer {
         });
 
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(0, 0, 2.1);
+        mesh.position.set(0, 0, 2.05);
         mesh.castShadow = false;
         mesh.receiveShadow = false;
 
@@ -250,7 +361,6 @@ export default class PlayerRenderer extends EntityRenderer {
         this.capeMesh = mesh;
     }
 
-    
     updateCape(entity) {
         if (!this.capeMesh) return;
 
@@ -284,6 +394,9 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = entity.prevSwingProgress + swingProgress * partialTicks;
         this.model.hasItemInHand = !entity.inventory.getItemInSelectedSlot().isEmpty();
         this.model.isSneaking = entity.isSneaking();
+        this.model.isSitting = typeof entity.isSitting === 'function' && entity.isSitting() === true;
+        this.model.isSleeping = typeof entity.isSleeping === 'function' && entity.isSleeping() === true;
+        this.model.isBlocking = typeof entity.isBlocking === 'function' && entity.isBlocking() === true;
 
         if (entity !== this.worldRenderer.minecraft.player) {
             this.firstPersonGroup.visible = false;
@@ -293,6 +406,7 @@ export default class PlayerRenderer extends EntityRenderer {
 
         this.updateHeldItemTexture(entity);
         this.updateCape(entity);
+        this.updateOverlaySides(entity, partialTicks);
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
         capeService?.render?.(this, entity, partialTicks);
@@ -302,16 +416,35 @@ export default class PlayerRenderer extends EntityRenderer {
         let isThirdPerson = this.worldRenderer.minecraft.settings.thirdPersonView !== 0;
         const isSelf = entity === this.worldRenderer.minecraft.player;
         const viewingCamera = this.worldRenderer.minecraft.cctvManager?.isViewing() === true;
+        const creditsScene = this.worldRenderer.minecraft.creditsScene;
 
-        if ((!isSelf || (isThirdPerson && !viewingCamera)) && entity.username && !entity.isSneaking()) {
+        if ((!isSelf || (isThirdPerson && !viewingCamera)) && creditsScene?.active !== true && entity.username && !entity.isSneaking()) {
             this.renderNametag(entity, partialTicks);
         } else {
             this.nametagGroup.visible = false;
         }
     }
 
+    updateOverlaySides(entity, partialTicks) {
+        const camera = this.worldRenderer.camera;
+        if (!camera) return;
+
+        const x = entity.prevX + (entity.x - entity.prevX) * partialTicks;
+        const y = entity.prevY + (entity.y - entity.prevY) * partialTicks + 1.0;
+        const z = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
+        const dx = x - camera.position.x;
+        const dy = y - camera.position.y;
+        const dz = z - camera.position.z;
+        const side = dx * dx + dy * dy + dz * dz <= 49 ? THREE.DoubleSide : THREE.FrontSide;
+
+        this.group.traverse((node) => {
+            if (!node.isMesh || !node.userData.overlay || !node.material) return;
+            if (node.material.side !== side) node.material.side = side;
+        });
+    }
+
     renderShadow(entity, partialTicks) {
-        if (!this.worldRenderer.shadowsEnabled) {
+        if (this.worldRenderer.shadowsEnabled) {
             this.shadowGroup.visible = false;
             return;
         }
@@ -363,6 +496,7 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.swingProgress = 0;
         this.model.hasItemInHand = false;
         this.model.isSneaking = false;
+        this.model.isSitting = false;
         this.model.setRotationAngles(player, 0, 0, 0, 0, 0, 0);
         this.handModel.copyTransformOf(this.model.rightArm);
 
@@ -375,7 +509,11 @@ export default class PlayerRenderer extends EntityRenderer {
         let firstPerson = this.worldRenderer.minecraft.settings.thirdPersonView === 0;
 
         meta.firstPerson = firstPerson;
+        meta.slim = this.getSlimSkinState(entity);
         meta.itemInHand = firstPerson ? this.worldRenderer.itemToRender : entity.inventory.getItemInSelectedSlot();
+        const offhand = entity.inventory.getItemInSlot(40);
+        meta.offhand = offhand && !offhand.isEmpty() ? offhand.getType() : 0;
+        meta.armor = getArmorSignature(entity.inventory);
 
         const capeService = this.worldRenderer.minecraft.modLoader?.getService('cape_plus');
         if (capeService?.getVersion) {
@@ -432,7 +570,11 @@ export default class PlayerRenderer extends EntityRenderer {
         let interpolatedY = entity.prevY + (entity.y - entity.prevY) * partialTicks;
         let interpolatedZ = entity.prevZ + (entity.z - entity.prevZ) * partialTicks;
 
-        this.nametagGroup.position.set(interpolatedX, interpolatedY + 2.0, interpolatedZ);
+        const nameLift = typeof entity.isSitting === 'function' && entity.isSitting()
+            ? 2.0 - ModelPlayer.SEATED_LIFT
+            : 2.0;
+
+        this.nametagGroup.position.set(interpolatedX, interpolatedY + nameLift, interpolatedZ);
 
         const worldScale = 0.016;
         this.nametagSprite.scale.set(

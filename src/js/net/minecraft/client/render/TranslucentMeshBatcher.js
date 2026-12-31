@@ -9,6 +9,9 @@ export default class TranslucentMeshBatcher {
         this.colors = new Float32Array(this.maxVertices * 4);
         this.uvs = new Float32Array(this.maxVertices * 2);
         this.normals = new Float32Array(this.maxVertices * 3);
+        this.waters = new Float32Array(this.maxVertices);
+        this.liquids = new Float32Array(this.maxVertices);
+        this.tileRects = new Float32Array(this.maxVertices * 4);
         this.indices = new Uint32Array(this.maxIndices);
         this.sortedIndices = new Uint32Array(this.maxIndices);
 
@@ -22,6 +25,9 @@ export default class TranslucentMeshBatcher {
         this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 4).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('uv', new THREE.BufferAttribute(this.uvs, 2).setUsage(THREE.DynamicDrawUsage));
         this.geometry.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage));
+        this.geometry.setAttribute('aWater', new THREE.BufferAttribute(this.waters, 1).setUsage(THREE.DynamicDrawUsage));
+        this.geometry.setAttribute('aLiquid', new THREE.BufferAttribute(this.liquids, 1).setUsage(THREE.DynamicDrawUsage));
+        this.geometry.setAttribute('aTileRect', new THREE.BufferAttribute(this.tileRects, 4).setUsage(THREE.DynamicDrawUsage));
 
         this.indexAttribute = new THREE.BufferAttribute(this.indices, 1).setUsage(THREE.DynamicDrawUsage);
         this.geometry.setIndex(this.indexAttribute);
@@ -31,7 +37,7 @@ export default class TranslucentMeshBatcher {
         this.mesh.renderOrder = 9999;
         this.mesh.userData.isTranslucent = true;
         this.mesh.castShadow = false;
-        this.mesh.receiveShadow = true;
+        this.mesh.receiveShadow = false;
         scene.add(this.mesh);
 
         this.currentVertex = 0;
@@ -48,7 +54,6 @@ export default class TranslucentMeshBatcher {
         this.cacheValid = false;
     }
 
-    
     static rawArray(attribute) {
         return attribute && !attribute.isInterleavedBufferAttribute && attribute.array
             ? attribute.array
@@ -61,13 +66,11 @@ export default class TranslucentMeshBatcher {
         this.sourceCount = 0;
     }
 
-    
     addMesh(chunkMesh) {
         this.sources[this.sourceCount] = chunkMesh;
         this.sourceCount++;
     }
 
-    
     invalidate() {
         this.cacheValid = false;
     }
@@ -196,6 +199,48 @@ export default class TranslucentMeshBatcher {
 
         let nrmAttr = geo.getAttribute('normal');
         const nrmArray = nrmAttr ? TranslucentMeshBatcher.rawArray(nrmAttr) : null;
+
+        let waterAttr = geo.getAttribute('aWater');
+        if (waterAttr) {
+            const waterArray = TranslucentMeshBatcher.rawArray(waterAttr);
+            for (let i = 0; i < vertexCount; i++) {
+                this.waters[vOffset + i] = waterArray ? waterArray[i] : waterAttr.getX(i);
+            }
+        } else {
+            this.waters.fill(0, vOffset, vOffset + vertexCount);
+        }
+
+        let liquidAttr = geo.getAttribute('aLiquid');
+        if (liquidAttr) {
+            const liquidArray = TranslucentMeshBatcher.rawArray(liquidAttr);
+            for (let i = 0; i < vertexCount; i++) {
+                this.liquids[vOffset + i] = liquidArray ? liquidArray[i] : liquidAttr.getX(i);
+            }
+        } else {
+            this.liquids.fill(0, vOffset, vOffset + vertexCount);
+        }
+
+        let rectAttr = geo.getAttribute('aTileRect');
+        if (rectAttr) {
+            const rectArray = TranslucentMeshBatcher.rawArray(rectAttr);
+            for (let i = 0; i < vertexCount; i++) {
+                const dst = (vOffset + i) * 4;
+                const src = i * 4;
+                if (rectArray) {
+                    this.tileRects[dst]     = rectArray[src];
+                    this.tileRects[dst + 1] = rectArray[src + 1];
+                    this.tileRects[dst + 2] = rectArray[src + 2];
+                    this.tileRects[dst + 3] = rectArray[src + 3];
+                } else {
+                    this.tileRects[dst]     = rectAttr.getX(i);
+                    this.tileRects[dst + 1] = rectAttr.getY(i);
+                    this.tileRects[dst + 2] = rectAttr.getZ(i);
+                    this.tileRects[dst + 3] = rectAttr.getW(i);
+                }
+            }
+        } else {
+            this.tileRects.fill(0, vOffset * 4, (vOffset + vertexCount) * 4);
+        }
 
         if (nrmAttr && pureTranslation) {
             for (let i = 0; i < vertexCount; i++) {
@@ -364,6 +409,26 @@ export default class TranslucentMeshBatcher {
         uvAttr.updateRange.offset = 0;
         uvAttr.updateRange.count = this.currentVertex * 2;
         uvAttr.needsUpdate = true;
+
+        let nrmAttr = this.geometry.getAttribute('normal');
+        nrmAttr.updateRange.offset = 0;
+        nrmAttr.updateRange.count = this.currentVertex * 3;
+        nrmAttr.needsUpdate = true;
+
+        let waterAttr = this.geometry.getAttribute('aWater');
+        waterAttr.updateRange.offset = 0;
+        waterAttr.updateRange.count = this.currentVertex;
+        waterAttr.needsUpdate = true;
+
+        let liquidAttr = this.geometry.getAttribute('aLiquid');
+        liquidAttr.updateRange.offset = 0;
+        liquidAttr.updateRange.count = this.currentVertex;
+        liquidAttr.needsUpdate = true;
+
+        let rectAttr = this.geometry.getAttribute('aTileRect');
+        rectAttr.updateRange.offset = 0;
+        rectAttr.updateRange.count = this.currentVertex * 4;
+        rectAttr.needsUpdate = true;
 
         this.geometry.setDrawRange(0, this.currentIndex);
     }

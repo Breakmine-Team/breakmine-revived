@@ -1,17 +1,22 @@
-import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
+import { initWorld, saveWorld, getSubChunkStore, loadCurrentWorld, getWorldTime, setWorldTime, tickWorldTime, setBlockInventory, getBlockInventories, getCurrentWorldName, setActiveDimension, getBlockAt } from './world.js';
 import { tickAllFurnaces, broadcastFurnaceChanges } from './Furnace.js';
 import { sendTimeUpdate, sendWeatherUpdate, sendChatMessage, sendPlayerListEntry } from './packets.js';
-import { handlePacket, handlePushBlock, cleanupPlayerChunks, respawnPlayer, flushSaveWorld } from './handlers.js';
+import { handlePacket, handlePushBlock, handleMoverMuttBlock, cleanupPlayerChunks, respawnPlayer, safeSaveWorld, flushSaveWorld, broadcastPlayerEquipment, emitServerBlockAction } from './handlers.js';
 import { tickWeather, getWeatherVersion, getWeatherState } from './weather.js';
-import { createConnectionGate } from './security.js';
-import { verifyConnection } from './security.js';
-
-export { verifyConnection };
+import { tickMobSpawning } from './mobs.js';
 import { addPlayer, removePlayer, getPlayerCount, getPlayers, savePlayerData, normalizeInventoryState } from './players.js';
+import { clearRadio } from './radios.js';
 import Logger from './logger.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
 import { handleModMessage, loadServerSideMods } from './ServerModLoader.js';
+import { getRagdoll, listRagdolls, removeRagdoll, setRagdollOwner, storeRagdoll, isRagdollReportSuppressed } from './ragdolls.js';
+import { getMutt, listMutts, removeMutt, setMuttOwner, storeMutt } from './mutts.js';
+import { getContraption, listContraptions, removeContraption, setContraptionOwner, storeContraption, storeContraptionPose, updateContraptionPose, applyCellEdits as applyContraptionCellEdits, isContraptionReportSuppressed } from './contraptions.js';
 import { handleStructurePaste } from './structurePaste.js';
+import { setPaintTint, getPaintTint, listPaintTints } from './paintTints.js';
+import Rope from '../util/Rope.js';
+import { addRope, getRope, removeRope, listRopes } from './ropes.js';
+import { storeCart, getCart, removeCart, listCarts } from './carts.js';
 import getServerWorld from './World.js';
 import config from './config.js';
 import * as protocol from './protocol.js';
@@ -23,9 +28,670 @@ let autosaveInterval = null;
 let playerSaveInterval = null;
 let latencyInterval = null;
 let started = false;
+let paused = false;
 let lastWeatherVersion = -1;
 
 const MAX_CAPE_DATA_URL_LENGTH = 512 * 1024;
+
+function broadcastPaint(entry) {
+    const message = JSON.stringify({
+        type: 'paint',
+        dimension: entry.dimension,
+        x: entry.x,
+        y: entry.y,
+        z: entry.z,
+        color: entry.color
+    });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function sendPaintTints(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    target.ws.send(JSON.stringify({ type: 'paintTints', tints: listPaintTints() }));
+}
+
+function handlePaintMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const x = Math.trunc(Number(payload.x));
+    const y = Math.trunc(Number(payload.y));
+    const z = Math.trunc(Number(payload.z));
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+
+    const dimension = player.dimension ?? 0;
+
+    const interactAction = emitServerBlockAction('interact', player, x, y, z, { face: null });
+    if (interactAction.canceled) {
+        if (player.ws && player.ws.readyState === 1) {
+            player.ws.send(JSON.stringify({
+                type: 'paint',
+                dimension: dimension,
+                x: x,
+                y: y,
+                z: z,
+                color: getPaintTint(x, y, z, dimension)
+            }));
+        }
+        return;
+    }
+
+    const entry = setPaintTint(x, y, z, payload.color, dimension);
+    if (entry === null) return;
+
+    broadcastPaint(entry);
+}
+
+function broadcastRope(rope) {
+    const message = JSON.stringify({ type: 'rope:add', rope });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function broadcastRopeRemoved(id) {
+    const message = JSON.stringify({ type: 'rope:remove', id });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function sendRopes(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    target.ws.send(JSON.stringify({ type: 'ropes', ropes: listRopes() }));
+}
+
+function isWithinRopeReach(player, x, y, z) {
+    if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y) || !Number.isFinite(player.z)) {
+        return false;
+    }
+
+    const dx = x + 0.5 - player.x;
+    const dy = y + 0.5 - player.y;
+    const dz = z + 0.5 - player.z;
+    return dx * dx + dy * dy + dz * dz <= 64;
+}
+
+function handleRopeAddMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const dimension = player.dimension ?? 0;
+    const source = payload && typeof payload.rope === 'object' ? payload.rope : payload;
+    const rope = Rope.normalize({ ...source, dimension });
+    if (rope === null) return;
+
+    if (getBlockAt(rope.x1, rope.y1, rope.z1, dimension) === 0
+        || getBlockAt(rope.x2, rope.y2, rope.z2, dimension) === 0) {
+        return;
+    }
+
+    if (!isWithinRopeReach(player, rope.x1, rope.y1, rope.z1)
+        || !isWithinRopeReach(player, rope.x2, rope.y2, rope.z2)) {
+        return;
+    }
+
+    const added = addRope(rope);
+    if (added === null) return;
+
+    safeSaveWorld();
+    broadcastRope(added);
+}
+
+function handleRopeRemoveMessage(player, payload) {
+    if (!player || !payload || payload.id === undefined) return;
+
+    const rope = getRope(payload.id);
+    if (rope === null) return;
+
+    if (!isWithinRopeReach(player, rope.x1, rope.y1, rope.z1)
+        && !isWithinRopeReach(player, rope.x2, rope.y2, rope.z2)) {
+        return;
+    }
+
+    if (!removeRope(rope.id)) return;
+
+    safeSaveWorld();
+    broadcastRopeRemoved(rope.id);
+}
+
+function sendRagdolls(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const state of listRagdolls()) {
+        if (state.owner == null && target.eid != null) {
+            setRagdollOwner(state.id, target.eid);
+        }
+        target.ws.send(JSON.stringify(state));
+    }
+}
+
+function relayRagdolls(player, state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sanitizeSeatBlock(block) {
+    if (!block || typeof block !== 'object') return null;
+
+    const x = Math.floor(Number(block.x));
+    const y = Math.floor(Number(block.y));
+    const z = Math.floor(Number(block.z));
+
+    if (![x, y, z].every((value) => Number.isFinite(value) && Math.abs(value) <= MAX_WORLD_COORD)) {
+        return null;
+    }
+
+    return {x, y, z};
+}
+
+function sanitizeSeatState(seat) {
+    if (!seat || seat.sitting !== true) return null;
+
+    if (seat.cart === true) return {sitting: true, cart: true, yaw: null, block: null, slot: 0};
+
+    const yaw = Number(seat.yaw);
+    if (!Number.isFinite(yaw)) return null;
+
+    const slot = Math.floor(Number(seat.slot));
+
+    return {
+        sitting: true,
+        cart: false,
+        yaw: ((yaw % 360) + 360) % 360,
+        block: sanitizeSeatBlock(seat.block),
+        slot: Number.isFinite(slot) && slot >= 0 && slot < 8 ? slot : 0
+    };
+}
+
+function seatStateMessage(player) {
+    return JSON.stringify({type: 'seat:state', eid: player.eid, seat: player.seat || null});
+}
+
+function handleSeatState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    player.seat = sanitizeSeatState(payload.seat);
+
+    const message = seatStateMessage(player);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendSeatStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const peer of getPlayers().values()) {
+        if (peer.eid == null || peer.eid === target.eid) continue;
+        if (peer.seat) target.ws.send(seatStateMessage(peer));
+    }
+}
+
+function blockingStateMessage(player) {
+    return JSON.stringify({type: 'blocking:state', eid: player.eid, blocking: player.blocking === true});
+}
+
+function handleBlockingState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    player.blocking = payload.blocking === true;
+
+    const message = blockingStateMessage(player);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendBlockingStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const peer of getPlayers().values()) {
+        if (peer.eid == null || peer.eid === target.eid) continue;
+        if (peer.blocking === true) target.ws.send(blockingStateMessage(peer));
+    }
+}
+
+const cartRuntime = new Map(); 
+
+const CLIENT_CART_TIMEOUT_MS = 10 * 1000;
+
+function sanitizeCartState(payload) {
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    const z = Number(payload.z);
+
+    if (![x, y, z].every((value) => Number.isFinite(value) && Math.abs(value) <= MAX_WORLD_COORD)) {
+        return null;
+    }
+
+    const yaw = Number(payload.yaw);
+
+    return {
+        x, y, z,
+        yaw: Number.isFinite(yaw) ? ((yaw % 360) + 360) % 360 : 0,
+        occupant: payload.occupant === true
+    };
+}
+
+function cartStateMessage(cart) {
+    const runtime = cartRuntime.get(cart.id);
+
+    return JSON.stringify({
+        type: 'cart:state',
+        id: cart.id,
+        dimension: cart.dimension,
+        x: cart.x,
+        y: cart.y,
+        z: cart.z,
+        yaw: cart.yaw,
+        occupant: runtime?.occupant === true
+    });
+}
+
+function relayCarts(sourceEid, message) {
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === sourceEid) continue;
+        if (peer.ws.readyState !== 1) continue;
+        peer.ws.send(message);
+    }
+}
+
+function handleCartState(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.owner != null && runtime.owner !== player.eid) return;
+
+    const state = sanitizeCartState(payload);
+    if (state === null) return;
+
+    const cart = storeCart({
+        id,
+        dimension: player.dimension ?? 0,
+        x: state.x,
+        y: state.y,
+        z: state.z,
+        yaw: state.yaw
+    });
+    if (cart === null) return;
+
+    cartRuntime.set(id, {owner: player.eid, occupant: state.occupant, updatedAt: Date.now()});
+
+    relayCarts(player.eid, cartStateMessage(cart));
+}
+
+function handleCartClaim(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const cart = getCart(id);
+    if (cart === null) return;
+
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.occupant === true) return;
+    if (runtime && runtime.owner === player.eid) return;
+
+    cartRuntime.set(id, {owner: player.eid, occupant: false, updatedAt: Date.now()});
+
+    relayCarts(null, JSON.stringify({type: 'cart:owner', id, owner: player.eid}));
+}
+
+function dropCart(id) {
+    removeCart(id);
+    cartRuntime.delete(id);
+
+    relayCarts(null, JSON.stringify({type: 'cart:remove', id}));
+}
+
+function handleCartRemove(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (getCart(id) === null) return;
+
+    const runtime = cartRuntime.get(id);
+    if (runtime && runtime.occupant === true) return;
+
+    dropCart(id);
+}
+
+function sendCarts(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const cart of listCarts()) {
+        target.ws.send(cartStateMessage(cart));
+    }
+}
+
+function expireCarts() {
+    const cutoff = Date.now() - CLIENT_CART_TIMEOUT_MS;
+
+    for (const [id, runtime] of cartRuntime) {
+        if (runtime.owner == null) continue;
+        if (runtime.updatedAt >= cutoff) continue;
+
+        cartRuntime.set(id, {owner: null, occupant: false, updatedAt: 0});
+    }
+}
+
+function releaseCartsFor(player) {
+    for (const [id, runtime] of cartRuntime) {
+        if (runtime.owner !== player.eid) continue;
+        cartRuntime.set(id, {owner: null, occupant: false, updatedAt: 0});
+    }
+}
+
+function broadcastRagdoll(state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function handleRagdollMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const existing = getRagdoll(id);
+
+    if (payload.type === 'ragdoll:remove') {
+        if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+            return;
+        }
+        if (removeRagdoll(id)) {
+            relayRagdolls(player, {type: 'ragdoll:remove', id: id});
+        }
+        return;
+    }
+
+    if (isRagdollReportSuppressed()) return;
+
+    if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+        return;
+    }
+
+    const state = storeRagdoll(id, payload, player.eid);
+    if (state === null) return;
+
+    if (existing === null || existing.owner == null) {
+        broadcastRagdoll({type: 'ragdoll:owner', id: id, owner: player.eid});
+    }
+
+    relayRagdolls(player, state);
+}
+
+function handleRagdollClaim(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    const state = setRagdollOwner(id, player.eid);
+    if (state === null) return;
+
+    broadcastRagdoll({type: 'ragdoll:owner', id: id, owner: player.eid});
+
+    if (player.ws && player.ws.readyState === 1) {
+        player.ws.send(JSON.stringify(state));
+    }
+}
+
+function removeRagdollsFor(player) {
+    if (!player || player.eid == null) return;
+
+    const peers = [...getPlayers().values()].filter((peer) =>
+        peer.eid !== player.eid && peer.ws && peer.ws.readyState === 1);
+
+    let index = 0;
+    for (const state of listRagdolls()) {
+        if (state.owner !== player.eid) continue;
+
+        const nextOwner = peers.length === 0 ? null : peers[index++ % peers.length].eid;
+        setRagdollOwner(state.id, nextOwner);
+        broadcastRagdoll({type: 'ragdoll:owner', id: state.id, owner: nextOwner});
+    }
+}
+
+function broadcastMutt(state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
+function relayMutts(player, state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function sendMutts(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const state of listMutts()) {
+        if (state.owner == null && target.eid != null) {
+            setMuttOwner(state.id, target.eid);
+            broadcastMutt({type: 'mutt:owner', id: state.id, owner: target.eid});
+        }
+        target.ws.send(JSON.stringify(state));
+    }
+}
+
+function handleMuttMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const existing = getMutt(id);
+
+    if (payload.type === 'mutt:remove') {
+        if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+            return;
+        }
+        if (removeMutt(id)) {
+            relayMutts(player, {type: 'mutt:remove', id: id});
+            safeSaveWorld();
+        }
+        return;
+    }
+
+    if (existing !== null && existing.owner != null && existing.owner !== player.eid) {
+        return;
+    }
+
+    const state = storeMutt(id, payload, player.eid);
+    if (state === null) return;
+
+    if (existing === null || existing.owner == null) {
+        broadcastMutt({type: 'mutt:owner', id: id, owner: player.eid});
+    }
+
+    relayMutts(player, state);
+}
+
+function removeMuttsFor(player) {
+    if (!player || player.eid == null) return;
+
+    const peers = [...getPlayers().values()].filter((peer) =>
+        peer.eid !== player.eid && peer.ws && peer.ws.readyState === 1);
+
+    let index = 0;
+    for (const state of listMutts()) {
+        if (state.owner !== player.eid) continue;
+
+        const nextOwner = peers.length === 0 ? null : peers[index++ % peers.length].eid;
+        setMuttOwner(state.id, nextOwner);
+        broadcastMutt({type: 'mutt:owner', id: state.id, owner: nextOwner});
+    }
+}
+
+function sendContraptions(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+
+    for (const state of listContraptions()) {
+        if (state.owner == null && target.eid != null) {
+            setContraptionOwner(state.id, target.eid);
+        }
+
+        target.ws.send(JSON.stringify(state));
+    }
+}
+
+function removeContraptionsFor(player) {
+    if (!player || player.eid == null) return;
+
+    const peers = [...getPlayers().values()].filter((peer) =>
+        peer.eid !== player.eid && peer.ws && peer.ws.readyState === 1);
+
+    let index = 0;
+    for (const state of listContraptions()) {
+        if (state.owner !== player.eid) continue;
+
+        const next = peers.length === 0 ? null : peers[index++ % peers.length];
+        setContraptionOwner(state.id, next === null ? null : next.eid);
+
+        if (next !== null) {
+            try {
+                next.ws.send(JSON.stringify(state));
+            } catch (error) {
+            }
+        }
+    }
+}
+
+function relayContraptions(player, state) {
+    const message = JSON.stringify(state);
+    for (const peer of getPlayers().values()) {
+        if (peer.eid === player.eid) continue;
+        if (peer.ws.readyState === 1) peer.ws.send(message);
+    }
+}
+
+function handleContraptionMessage(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    if (payload.type === 'contraption:remove') {
+        if (removeContraption(id)) {
+            relayContraptions(player, {type: 'contraption:remove', id: id});
+        }
+        return;
+    }
+
+    if (isContraptionReportSuppressed()) return;
+
+    const stored = getContraption(id);
+
+    if (stored !== null) {
+        if (stored.owner != null && stored.owner !== player.eid) return;
+
+        const state = updateContraptionPose(id, payload);
+        if (state === null) return;
+
+        relayContraptions(player, state);
+        return;
+    }
+
+    const state = storeContraption(id, payload, false, player.eid);
+    if (state === null) return;
+
+    relayContraptions(player, state);
+}
+
+function handleContraptionClaim(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const state = setContraptionOwner(id, player.eid);
+    if (state === null) return;
+
+    relayContraptions(player, state);
+}
+
+function handleContraptionCell(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const message = applyContraptionCellEdits(id, payload.add, payload.remove);
+    if (message === null) return;
+
+    relayContraptions(player, message);
+}
+
+function handleContraptionControl(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const state = getContraption(id);
+    if (state === null || state.owner == null || state.owner === player.eid) return;
+
+    const forward = Number(payload.forward);
+    const strafe = Number(payload.strafe);
+    if (!Number.isFinite(forward) || !Number.isFinite(strafe)) return;
+
+    const owner = getPlayers().get(state.owner);
+    if (!owner || !owner.ws || owner.ws.readyState !== 1) return;
+
+    const yaw = Number(payload.yaw);
+
+    try {
+        owner.ws.send(JSON.stringify({
+            type: 'contraption:control',
+            id: id,
+            forward: Math.max(-1, Math.min(1, forward)),
+            strafe: Math.max(-1, Math.min(1, strafe)),
+            yaw: Number.isFinite(yaw) ? yaw : 0
+        }));
+    } catch (error) {
+    }
+}
+
+function handleContraptionPose(player, payload) {
+    if (!player || player.eid == null) return;
+
+    const id = typeof payload.id === 'string' ? payload.id.slice(0, 64) : '';
+    if (id.length === 0) return;
+
+    const stored = getContraption(id);
+    if (stored === null || (stored.owner != null && stored.owner !== player.eid)) return;
+
+    const pose = storeContraptionPose(id, payload);
+    if (pose === null) return;
+
+    relayContraptions(player, pose);
+}
 
 function isValidCapeDataUrl(value) {
     return value === null || (
@@ -58,6 +724,32 @@ function broadcastCapeState(player) {
     }
 }
 
+function sendSlimStates(target) {
+    if (!target?.ws || target.ws.readyState !== 1) return;
+    for (const player of getPlayers().values()) {
+        if (!player.username) continue;
+        target.ws.send(JSON.stringify({
+            type: 'slim:state',
+            username: player.username,
+            slim: player.slim === true
+        }));
+    }
+}
+
+function broadcastSlimState(player) {
+    if (!player?.username) return;
+    const message = JSON.stringify({
+        type: 'slim:state',
+        username: player.username,
+        slim: player.slim === true
+    });
+    for (const peer of getPlayers().values()) {
+        if (peer.ws && peer.ws.readyState === 1) {
+            peer.ws.send(message);
+        }
+    }
+}
+
 function sendCctvState(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
     target.ws.send(JSON.stringify({
@@ -87,10 +779,6 @@ function handleCctvPair(player, payload) {
     sendCctvState(player);
 }
 
-
-
-
-
 function probeLatency(player) {
     if (!player?.ws || player.ws.readyState !== 1) return;
 
@@ -106,18 +794,20 @@ function probeLatency(player) {
     }
 }
 
-
-
+export function setServerPaused(value) {
+    paused = value === true;
+}
 
 export function initServer() {
     if (started) {
         return;
     }
     started = true;
+    paused = false;
 
     const currentWorld = config.requestedServer || loadCurrentWorld();
     config.reload(currentWorld);
-    log.info('Server', `TNT ${config.allowTNT !== false ? 'enabled' : 'disabled'}, liquid flow ${config.allowLiquidFlow !== false ? 'enabled' : 'disabled'}`);
+    log.info('Server', `TNT ${config.allowTNT !== false ? 'enabled' : 'disabled'}, liquid flow ${config.allowLiquidFlow !== false ? 'enabled' : 'disabled'}, mob griefing ${config.allowMobGriefing !== false ? 'enabled' : 'disabled'}`);
     initWorld(currentWorld);
     BlockRegistry.create(); 
     loadServerSideMods(); 
@@ -126,11 +816,16 @@ export function initServer() {
     serverWorld.seedScheduledTicks(getSubChunkStore());
 
     tickInterval = setInterval(() => {
+        if (paused && getPlayerCount() <= 1) {
+            return;
+        }
         try {
             setActiveDimension(0);
             serverWorld.onTick();
             tickWorldTime();
             tickWeather();
+            tickMobSpawning();
+            expireCarts();
 
             if (getWeatherVersion() !== lastWeatherVersion) {
                 lastWeatherVersion = getWeatherVersion();
@@ -178,9 +873,6 @@ export function initServer() {
     log.info('Server', `Minecraft server started (world: ${getCurrentWorldName()})`);
 }
 
-
-
-
 export function onConnection(ws, req) {
     const player = {
         ws,
@@ -193,27 +885,12 @@ export function onConnection(ws, req) {
         yaw: 0.0,
         pitch: 0.0,
         onGround: true,
-        isSneaking: false
+        isSneaking: false,
+
+        seat: null,
+
+        blocking: false
     };
-
-    const gate = createConnectionGate(req, ws);
-    if (gate) {
-        player.ip = gate.ip;
-        player.gate = gate;
-    }
-
-    let loginTimer = null;
-    if (gate) {
-        loginTimer = setTimeout(() => {
-            if (player.protocolState !== 'play' && ws.readyState === 1) {
-                try {
-                    ws.close();
-                } catch (e) {
-                }
-            }
-        }, 60 * 1000);
-        if (typeof loginTimer.unref === 'function') loginTimer.unref();
-    }
 
     const handleMessage = (message, isBinary) => {
         try {
@@ -245,17 +922,30 @@ export function onConnection(ws, req) {
                     }
                     player.pingSentAt = 0;
                 }
+            } else if (payload && payload.type === 'clientCapabilities') {
+                player.clientWorldGen = payload.clientWorldGen === true;
             } else if (payload && payload.type === 'inventory') {
                 player.inventory = normalizeInventoryState(payload.inventory);
+                broadcastPlayerEquipment(player);
                 savePlayerData(player);
             } else if (payload && payload.type === 'structurePaste') {
                 handleStructurePaste(player, payload);
             } else if (payload && payload.type === 'pushBlock') {
                 handlePushBlock(player, payload);
+            } else if (payload && payload.type === 'moverMuttBlock') {
+                handleMoverMuttBlock(player, payload);
             } else if (payload && payload.type === 'modMessage') {
                 if (player.username && typeof payload.modId === 'string' && payload.modId.length <= 64) {
                     handleModMessage(player, payload.modId, payload.payload);
                 }
+            } else if (payload && payload.type === 'slim:request') {
+                sendSlimStates(player);
+            } else if (payload && payload.type === 'slim:update') {
+                if (typeof payload.slim !== 'boolean') return;
+                if (player.slim === payload.slim) return;
+                player.slim = payload.slim;
+                savePlayerData(player);
+                broadcastSlimState(player);
             } else if (payload && payload.type === 'cape:request') {
                 sendCapeStates(player);
             } else if (payload && payload.type === 'cape:update') {
@@ -269,6 +959,50 @@ export function onConnection(ws, req) {
                 player.cape = payload.cape;
                 savePlayerData(player);
                 broadcastCapeState(player);
+            } else if (payload && payload.type === 'seat:state') {
+                handleSeatState(player, payload);
+            } else if (payload && payload.type === 'seat:request') {
+                sendSeatStates(player);
+            } else if (payload && payload.type === 'blocking:state') {
+                handleBlockingState(player, payload);
+            } else if (payload && payload.type === 'blocking:request') {
+                sendBlockingStates(player);
+            } else if (payload && payload.type === 'cart:state') {
+                handleCartState(player, payload);
+            } else if (payload && payload.type === 'cart:remove') {
+                handleCartRemove(player, payload);
+            } else if (payload && payload.type === 'cart:claim') {
+                handleCartClaim(player, payload);
+            } else if (payload && payload.type === 'cart:request') {
+                sendCarts(player);
+            } else if (payload && payload.type === 'ragdoll:state') {
+                handleRagdollMessage(player, payload);
+            } else if (payload && payload.type === 'ragdoll:remove') {
+                handleRagdollMessage(player, payload);
+            } else if (payload && payload.type === 'ragdoll:claim') {
+                handleRagdollClaim(player, payload);
+            } else if (payload && payload.type === 'ragdoll:request') {
+                sendRagdolls(player);
+            } else if (payload && payload.type === 'mutt:state') {
+                handleMuttMessage(player, payload);
+            } else if (payload && payload.type === 'mutt:remove') {
+                handleMuttMessage(player, payload);
+            } else if (payload && payload.type === 'mutt:request') {
+                sendMutts(player);
+            } else if (payload && payload.type === 'contraption:state') {
+                handleContraptionMessage(player, payload);
+            } else if (payload && payload.type === 'contraption:pose') {
+                handleContraptionPose(player, payload);
+            } else if (payload && payload.type === 'contraption:control') {
+                handleContraptionControl(player, payload);
+            } else if (payload && payload.type === 'contraption:remove') {
+                handleContraptionMessage(player, payload);
+            } else if (payload && payload.type === 'contraption:cell') {
+                handleContraptionCell(player, payload);
+            } else if (payload && payload.type === 'contraption:claim') {
+                handleContraptionClaim(player, payload);
+            } else if (payload && payload.type === 'contraption:request') {
+                sendContraptions(player);
             } else if (payload && payload.type === 'cctv:request' && player) {
                 sendCctvState(player);
             } else if (payload && payload.type === 'cctv:pair' && player) {
@@ -287,12 +1021,39 @@ export function onConnection(ws, req) {
                     savePlayerData(player);
                     protocol.broadcast(sendPlayerListEntry([player], 1), getPlayers());
                 }
+            } else if (payload && payload.type === 'signal:state') {
+                const blockKey = typeof payload.key === 'string' ? payload.key : null;
+                if (blockKey && blockKey.length <= 64 && payload.state && typeof payload.state === 'object') {
+                    const state = {};
+                    if (typeof payload.state.text === 'string') state.text = payload.state.text.slice(0, 4000);
+                    if (typeof payload.state.id === 'string') state.id = payload.state.id.slice(0, 64);
+                    if (typeof payload.state.code === 'string') state.code = payload.state.code.slice(0, 100000);
+                    if (typeof payload.state.speaker === 'string') state.speaker = payload.state.speaker.slice(0, 64);
+                    setBlockInventory(blockKey, state);
+                    saveWorld();
+                    const message = JSON.stringify({ type: 'signal:state', key: blockKey, state });
+                    for (const peer of getPlayers().values()) {
+                        if (peer.ws && peer.ws.readyState === 1) {
+                            peer.ws.send(message);
+                        }
+                    }
+                }
             } else if (payload && payload.type === 'blockInventory') {
                 const blockKey = payload.key || `chest:${payload.position?.x}:${payload.position?.y}:${payload.position?.z}`;
                 if (blockKey && payload.inventory) {
                     setBlockInventory(blockKey, payload.inventory);
                     saveWorld();
                 }
+            } else if (payload && payload.type === 'rope:add') {
+                handleRopeAddMessage(player, payload);
+            } else if (payload && payload.type === 'rope:remove') {
+                handleRopeRemoveMessage(player, payload);
+            } else if (payload && payload.type === 'rope:request') {
+                sendRopes(player);
+            } else if (payload && payload.type === 'paint') {
+                handlePaintMessage(player, payload);
+            } else if (payload && payload.type === 'paint:request') {
+                sendPaintTints(player);
             } else if (payload && payload.type === 'death' && player) {
                 const deathMsg = `§e${payload.username} ${payload.message}`;
                 sendChatMessage(deathMsg);
@@ -300,13 +1061,28 @@ export function onConnection(ws, req) {
                 savePlayerData(player);
             } else if (payload && payload.type === 'respawn' && player) {
                 respawnPlayer(player);
+            } else if (payload && payload.type === 'sleep' && player) {
+                const wakeTime = Number(payload.time);
+                if (Number.isFinite(wakeTime)) {
+                    const wrapped = ((Math.floor(wakeTime) % 24000) + 24000) % 24000;
+                    setWorldTime(wrapped, player.dimension ?? 0);
+                }
             } else if (payload && payload.type === 'attack' && player) {
                 const targetId = payload.target;
                 const damage = payload.damage || 2;
                 const attacker = player.username;
+                const now = Date.now();
+                const cooldownMs = Math.max(250, Math.min(1000, Number(payload.cooldown) * 50 || 250));
+                if (now - (player.lastAttackTime || 0) < cooldownMs) {
+                    return;
+                }
+                player.lastAttackTime = now;
                 if (targetId != null) {
                     const players = getPlayers();
-                    const hurtPacket = JSON.stringify({ type: 'hurt', eid: targetId, damage, attacker });
+                    const hurtPacket = JSON.stringify({
+                        type: 'hurt', eid: targetId, damage, attacker,
+                        fromX: payload.fromX, fromZ: payload.fromZ, knockback: payload.knockback
+                    });
                     for (const [eid, p] of players) {
                         if (eid !== player.eid && p.ws.readyState === 1) {
                             p.ws.send(hurtPacket);
@@ -334,40 +1110,31 @@ export function onConnection(ws, req) {
     };
 
     ws.on('message', (message, isBinary) => {
-        if (gate) {
-            const action = gate.beforeMessage(message, isBinary);
-            if (action !== 'ok') return;
-        }
         handleMessage(message, isBinary);
     });
-
-    if (gate) {
-        gate.onFlush = (message, isBinary) => handleMessage(message, isBinary);
-    }
 
     ws.on('error', () => {
     });
 
     ws.on('close', () => {
-        if (loginTimer !== null) clearTimeout(loginTimer);
-        if (gate) {
-            gate.dispose();
-            gate.onFlush = null;
-        }
         if (player.eid !== null) {
+            removeRagdollsFor(player);
+            removeMuttsFor(player);
+            removeContraptionsFor(player);
+            releaseCartsFor(player);
+            clearRadio(player);
             removePlayer(player);
             cleanupPlayerChunks(player.eid);
         }
     });
 }
 
-
-
 export function stopServer() {
     if (!started) {
         return;
     }
     started = false;
+    paused = false;
 
     if (tickInterval !== null) clearInterval(tickInterval);
     if (autosaveInterval !== null) clearInterval(autosaveInterval);

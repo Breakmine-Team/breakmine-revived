@@ -1,7 +1,9 @@
 import Block from "../Block.js";
+import { BlockRegistry } from "../BlockRegistry.js";
 import EnumBlockFace from "../../../../util/EnumBlockFace.js";
 import BoundingBox from "../../../../util/BoundingBox.js";
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
+import BlockRenderType from "../../../../util/BlockRenderType.js";
 
 export default class BlockBed extends Block {
 
@@ -10,7 +12,6 @@ export default class BlockBed extends Block {
 
     static HEIGHT = 9 / 16;
 
-    // Facing metadata: 0 = south (+Z), 1 = west (-X), 2 = north (-Z), 3 = east (+X).
     static OFFSETS = [
         [0, 1],
         [-1, 0],
@@ -18,8 +19,6 @@ export default class BlockBed extends Block {
         [1, 0]
     ];
 
-    // The long side that is mirrored for each facing so the pillow/board end
-    // lines up with the head direction.
     static SIDE_FLIP_FACE = [
         EnumBlockFace.EAST,
         EnumBlockFace.SOUTH,
@@ -48,10 +47,46 @@ export default class BlockBed extends Block {
         this.hardness = 0.2;
         this.sound = Block.sounds.cloth;
         this.boundingBox = new BoundingBox(0, 0, 0, 1, BlockBed.HEIGHT, 1);
-        this.inventoryTab = isHead
-            ? EnumCreativeInventoryTab.NOTLISTED
-            : EnumCreativeInventoryTab.DECORATION;
+        this.inventoryTab = EnumCreativeInventoryTab.NOTLISTED;
         this.noFaceCull = true;
+        this.bedFootId = BlockBed.FOOT_ID;
+        this.bedHeadId = BlockBed.HEAD_ID;
+    }
+
+    getRenderType() {
+        return BlockRenderType.ITEM;
+    }
+
+    onMouseButton(world, x, y, z, button) {
+        if (button !== 2) {
+            return false;
+        }
+
+        const player = world?.minecraft?.player;
+        if (!player || typeof player.sleepAt !== 'function') {
+            return false;
+        }
+
+        if (player.isDead || player.spectator) {
+            return false;
+        }
+
+        if (player.isSleeping?.() === true || player.isSitting?.() === true) {
+            return true;
+        }
+
+        const data = typeof world.getBlockDataAt === 'function'
+            ? world.getBlockDataAt(x, y, z) : 0;
+        const facing = data & 3;
+        const [dx, dz] = BlockBed.OFFSETS[facing];
+
+        const footX = this.isHead ? x - dx : x;
+        const footZ = this.isHead ? z - dz : z;
+
+        return player.sleepAt({
+            y, facing, footX, footZ,
+            blockId: this.id
+        }) === true;
     }
 
     isSolid() {
@@ -83,7 +118,6 @@ export default class BlockBed extends Block {
             return true;
         }
 
-        // Faces shared horizontally with another bed are interior faces.
         if (world && face.y === 0) {
             const neighborId = prefetchedTypeId !== undefined
                 ? prefetchedTypeId
@@ -96,7 +130,11 @@ export default class BlockBed extends Block {
         return super.shouldRenderFace(world, x, y, z, face, prefetchedTypeId);
     }
 
-    getTextureForFace(face, data = 0) {
+    getTextureForFace(face, data = 0, x, y, z, world) {
+        if (!world || data === undefined || world.getBlockAt(x, y, z) !== this.id) {
+            return 'bed_head_top';
+        }
+
         const isHead = this.isHead;
         const top = isHead ? "bed_head_top" : "bed_feet_top";
         const side = isHead ? "bed_head_side" : "bed_feet_side";
@@ -128,8 +166,6 @@ export default class BlockBed extends Block {
             return 0;
         }
 
-        // The pillow is authored on the +X half. Quarter-turn the top face so
-        // it points at the head end when the bed runs along the Z axis.
         const facing = data & 3;
         if (facing === 0) {
             return 3;
@@ -196,11 +232,11 @@ export default class BlockBed extends Block {
     }
 
     getDrop() {
-        return [BlockBed.FOOT_ID, 1];
+        return [BlockRegistry.ITEM_BED_PLACER.id, 1];
     }
 
     pickedItem() {
-        return BlockBed.FOOT_ID;
+        return BlockRegistry.ITEM_BED_PLACER.id;
     }
 
     onBlockRemoved(world, x, y, z) {
@@ -208,8 +244,6 @@ export default class BlockBed extends Block {
             return;
         }
 
-        // Find the part that actually points at this cell so neighbouring beds
-        // placed end to end are not removed by mistake.
         for (const [dx, dz] of BlockBed.OFFSETS) {
             const otherX = x + dx;
             const otherZ = z + dz;

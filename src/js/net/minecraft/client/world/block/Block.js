@@ -10,14 +10,10 @@ export default class Block {
 
     static sounds = {};
 
-    // Selection ray for blocks that opt into setSelectionBoxFull: the whole
-    // 1x1x1 cell is pickable even when the block is rendered as a smaller shape.
     static FULL_SELECTION_BOX = new BoundingBox(0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
 
     static handHardnessMultiplier = 1.0;
 
-    // Placement rotation modes: set this.rotationType in a block constructor
-    // to get yaw-based facing metadata for free.
     static ROTATION_NONE = 0;
     static ROTATION_HORIZONTAL = 1;
 
@@ -36,15 +32,16 @@ export default class Block {
 
         this.hardness = 1.0;
 
+        this.mass = 1.0;
+
         Block.blocks.set(id, this);
 
         this.path = false;
         this.noFaceCull = false;
         this.multipart = false;
 
-        // Blocks whose mesh must be animated even when their current rotation
-        // is zero. Their section mesh would otherwise be built as static and
-        // never rebuilt when power reaches them from another subchunk.
+        this.isTerrain = false;
+
         this.alwaysAnimated = false;
 
         this.renderInside = null;
@@ -56,6 +53,8 @@ export default class Block {
         this.hasBlockEntityFlag = false;
 
         this.rotationType = Block.ROTATION_NONE;
+
+        this.hasBlockLabel = false;
     }
 
     hasBlockEntity() {
@@ -93,6 +92,11 @@ export default class Block {
 
     setHardness(hardness) {
         this.hardness = hardness;
+        return this;
+    }
+
+    setMass(mass) {
+        this.mass = Number.isFinite(mass) && mass > 0.0 ? mass : 1.0;
         return this;
     }
 
@@ -175,6 +179,10 @@ export default class Block {
         return 'missing';
     }
 
+    getBlockLabel(world, x, y, z) {
+        return null;
+    }
+
     getRotationForFace(face, data, x, y, z, world) {
         return 0;
     }
@@ -184,7 +192,6 @@ export default class Block {
     static FLIP_V = 2;
     static FLIP_BOTH = 3;
 
-    // Return a bitmask of Block.FLIP_* flags to mirror this face's UVs.
     getFlipForFace(face, data, x, y, z, world) {
         return Block.FLIP_NONE;
     }
@@ -227,11 +234,26 @@ export default class Block {
         }
 
         let block = Block.getById(typeId);
-        return block === null || !block.occludesNeighborFaces();
+        if (block === null) {
+            return true;
+        }
+        return !block.occludesNeighborFace(world, x + face.x, y + face.y, z + face.z, face);
+    }
+
+    occludesNeighborFace(world, x, y, z, neighborFace) {
+        return this.occludesNeighborFaces();
+    }
+
+    getInteractSound(world, x, y, z) {
+        return null;
     }
 
     getColor(world, x, y, z, face) {
         return 0xffffff;
+    }
+
+    tintExcludesColor() {
+        return false;
     }
 
     getParticleColor(world, x, y, z) {
@@ -240,6 +262,11 @@ export default class Block {
 
     pickedItem() {
         return this.id;
+    }
+
+    getMiddleClick() {
+        const picked = this.pickedItem();
+        return picked === this.id ? this : Block.getById(picked);
     }
 
     getLightValue(world, x, y, z) {
@@ -417,7 +444,6 @@ export default class Block {
         return new MovingObjectPosition(vec36.addVector(x, y, z), face, x, y, z);
     }
 
-    
     isVecInsideYZBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.y >= bounds.minY
@@ -426,7 +452,6 @@ export default class Block {
             && point.z <= bounds.maxZ;
     }
 
-    
     isVecInsideXZBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.x >= bounds.minX
@@ -435,7 +460,6 @@ export default class Block {
             && point.z <= bounds.maxZ;
     }
 
-    
     isVecInsideXYBounds(point, bbox = null) {
         let bounds = bbox || this.boundingBox;
         return point == null ? false : point.x >= bounds.minX
@@ -446,6 +470,173 @@ export default class Block {
 
     onMouseButton(world, x, y, z, button) {
         return false;
+    }
+
+    static faceDirection(face) {
+        if (typeof face === "number") return face;
+        if (!face) return 0;
+        if (face.y === 1) return 1;
+        if (face.y === -1) return 0;
+        if (face.z === -1) return 2;
+        if (face.z === 1) return 3;
+        if (face.x === -1) return 4;
+        if (face.x === 1) return 5;
+        return 0;
+    }
+
+    static getPlacedCollisionBoxes(world, block, x, y, z, face, yaw = 0, dataOverride = null) {
+        if (!block || !world) return [];
+
+        const direction = Block.faceDirection(face);
+        let data = 0;
+        if (dataOverride !== null && dataOverride !== undefined) {
+            data = dataOverride;
+        } else if (typeof block.getPlacementMetadata === "function") {
+            data = block.getPlacementMetadata(world, x, y, z, direction, yaw);
+            if (typeof data !== "number" || !Number.isFinite(data)) {
+                const directions = [EnumBlockFace.BOTTOM, EnumBlockFace.TOP, EnumBlockFace.NORTH, EnumBlockFace.SOUTH, EnumBlockFace.WEST, EnumBlockFace.EAST];
+                data = block.getPlacementMetadata(world, x, y, z, directions[direction] ?? EnumBlockFace.TOP, yaw);
+            }
+            if (typeof data !== "number" || !Number.isFinite(data)) {
+                data = 0;
+            }
+        }
+        data &= 15;
+
+        const cells = new Map();
+        const key = (cx, cy, cz) => cx + "," + cy + "," + cz;
+        cells.set(key(x, y, z), { x, y, z, id: block.id, data });
+
+        const shapeWorld = Block.createShapeWorld(world, cells);
+        const boxes = [];
+        for (const cell of cells.values()) {
+            Block.addCellCollisionBoxes(block, shapeWorld, cell, boxes);
+        }
+        return boxes;
+    }
+
+    static createShapeWorld(world, cells) {
+        const getCell = (x, y, z) => cells.get(x + "," + y + "," + z);
+        const getBlockAt = (x, y, z) => {
+            const cell = getCell(x, y, z);
+            return cell ? cell.id : world.getBlockAt(x, y, z);
+        };
+        const getBlockDataAt = (x, y, z) => {
+            const cell = getCell(x, y, z);
+            return cell ? cell.data : world.getBlockDataAt(x, y, z);
+        };
+        const overrides = {
+            getBlockAt,
+            getBlockDataAt,
+            getBlockAtFace: (x, y, z, face) => getBlockAt(x + face.x, y + face.y, z + face.z),
+            isSolidBlockAt: (x, y, z) => {
+                const id = getBlockAt(x, y, z);
+                const other = id ? Block.getById(id) : null;
+                return other !== null && !other.multipart && other.isSolid();
+            }
+        };
+        return new Proxy(world, {
+            get(target, prop) {
+                if (Object.prototype.hasOwnProperty.call(overrides, prop)) {
+                    return overrides[prop];
+                }
+                const value = target[prop];
+                return typeof value === "function" ? value.bind(target) : value;
+            }
+        });
+    }
+
+    static addCellCollisionBoxes(block, world, cell, boxes) {
+        const { x, y, z } = cell;
+        const toWorld = (bb) => new BoundingBox(
+            x + bb.minX, y + bb.minY, z + bb.minZ,
+            x + bb.maxX, y + bb.maxY, z + bb.maxZ
+        );
+
+        if (block.multipart && block.usesMultipartShape()) {
+            const multipart = block.getMultipart(world, x, y, z);
+            if (Array.isArray(multipart) && multipart.length > 0) {
+                for (const part of multipart) {
+                    const bb = Block.getPartBoundingBox(part);
+                    if (bb) boxes.push(toWorld(bb));
+                }
+                return;
+            }
+        }
+
+        if (block.isLiquid()) return;
+
+        const collision = typeof block.getCollisionBoundingBoxFor === "function"
+            ? block.getCollisionBoundingBoxFor(world, x, y, z, null)
+            : block.getCollisionBoundingBox(world, x, y, z);
+        if (collision) {
+            boxes.push(toWorld(collision));
+            return;
+        }
+
+        if (block.isSolid()) {
+            boxes.push(new BoundingBox(x, y, z, x + 1, y + 1, z + 1));
+            return;
+        }
+
+        if (block.isHalf(world, x, y, z)) {
+            boxes.push(new BoundingBox(x, y, z, x + 1, y + 0.5, z + 1));
+        }
+    }
+
+    static isPowerConductor(block) {
+        if (!block) return false;
+        if (typeof block.isSolid !== "function" || !block.isSolid()) return false;
+        if (typeof block.occludesNeighborFaces !== "function" || !block.occludesNeighborFaces()) return false;
+        if (block.multipart || block.path || block.noFaceCull) return false;
+        if (block.isPowerSource || block.isBluestoneConsumer) return false;
+        if (block.isBluestoneDust || block.isBluestoneRod) return false;
+        if (typeof block.getPower === "function") return false;
+        return true;
+    }
+
+    static getIndirectPower(world, x, y, z, originX, originY, originZ) {
+        const offsets = [
+            [1, 0, 0, EnumBlockFace.EAST],
+            [-1, 0, 0, EnumBlockFace.WEST],
+            [0, 0, 1, EnumBlockFace.SOUTH],
+            [0, 0, -1, EnumBlockFace.NORTH],
+            [0, 1, 0, EnumBlockFace.TOP],
+            [0, -1, 0, EnumBlockFace.BOTTOM]
+        ];
+        let best = 0;
+        for (const [dx, dy, dz, face] of offsets) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const nz = z + dz;
+            if (nx === originX && ny === originY && nz === originZ) continue;
+            const id = world.getBlockAt(nx, ny, nz);
+            if (id === undefined || id === null || id === -1 || id === 0) continue;
+            const block = Block.getById(id);
+            if (!block) continue;
+            if (typeof block.getPower === "function") {
+                const p = block.getPower(world, nx, ny, nz, face.opposite()) || 0;
+                if (p > best) best = p;
+            } else if (block.isPowerSource) {
+                return 15;
+            }
+        }
+        return best;
+    }
+
+    static getPowerFromNeighbor(world, x, y, z, neighborFace, originX, originY, originZ) {
+        const id = world.getBlockAt(x, y, z);
+        if (id === undefined || id === null || id === -1 || id === 0) return 0;
+        const block = Block.getById(id);
+        if (!block) return 0;
+        if (typeof block.getPower === "function") {
+            return block.getPower(world, x, y, z, neighborFace) || 0;
+        }
+        if (block.isPowerSource) return 15;
+        if (originX !== undefined && Block.isPowerConductor(block)) {
+            return Block.getIndirectPower(world, x, y, z, originX, originY, originZ);
+        }
+        return 0;
     }
 
     static getById(typeId) {
