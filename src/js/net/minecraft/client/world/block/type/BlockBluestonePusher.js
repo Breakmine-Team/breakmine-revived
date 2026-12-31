@@ -130,6 +130,95 @@ export default class BlockBluestonePusher extends Block {
         return (data & 1) === 1 ? 1 : 0;
     }
 
+    static isAirBlockId(id) {
+        return id === undefined || id === null || id === 0 || id === -1;
+    }
+
+    // Collects the connected block cluster for a push or pull. Slime blocks
+    // glue all six neighbors into the cluster. Pusher blocks and unpushable
+    // blocks act as boundaries and are never moved.
+    static collectSlimeCluster(world, sx, sy, sz, limit = 16) {
+        const cells = new Map();
+        const keyOf = (x, y, z) => `${x},${y},${z}`;
+        const queue = [{ x: sx, y: sy, z: sz }];
+        let isStart = true;
+
+        while (queue.length > 0) {
+            const p = queue.shift();
+            const key = keyOf(p.x, p.y, p.z);
+            if (cells.has(key)) continue;
+
+            const id = world.getBlockAt(p.x, p.y, p.z);
+            if (BlockBluestonePusher.isAirBlockId(id)) continue;
+
+            const block = Block.getById(id);
+            if (!block) continue;
+
+            if (isStart) {
+                if (block.unpushable || block.isPusher) return null;
+                isStart = false;
+            } else if (block.unpushable || block.isPusher) {
+                continue;
+            }
+
+            if (cells.size >= limit) return null;
+
+            const data = typeof world.getBlockDataAt === 'function'
+                ? (world.getBlockDataAt(p.x, p.y, p.z) || 0)
+                : 0;
+            cells.set(key, { x: p.x, y: p.y, z: p.z, id, data });
+
+            if (block.isSlimeBlock === true) {
+                const neighbors = [
+                    [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]
+                ];
+                for (const [ox, oy, oz] of neighbors) {
+                    queue.push({ x: p.x + ox, y: p.y + oy, z: p.z + oz });
+                }
+            }
+        }
+
+        return cells.size > 0 ? cells : null;
+    }
+
+    static moveCluster(world, cells, dx, dy, dz) {
+        const keyOf = (x, y, z) => `${x},${y},${z}`;
+
+        for (const cell of cells.values()) {
+            const tx = cell.x + dx;
+            const ty = cell.y + dy;
+            const tz = cell.z + dz;
+            if (cells.has(keyOf(tx, ty, tz))) continue;
+            if (!BlockBluestonePusher.isAirBlockId(world.getBlockAt(tx, ty, tz))) {
+                return false;
+            }
+        }
+
+        const list = Array.from(cells.values());
+        for (const cell of list) {
+            world.setBlockAt(cell.x, cell.y, cell.z, 0);
+            if (typeof world.setBlockDataAt === 'function') {
+                world.setBlockDataAt(cell.x, cell.y, cell.z, 0);
+            }
+        }
+        for (const cell of list) {
+            const tx = cell.x + dx;
+            const ty = cell.y + dy;
+            const tz = cell.z + dz;
+            world.setBlockAt(tx, ty, tz, cell.id);
+            if (typeof world.setBlockDataAt === 'function') {
+                world.setBlockDataAt(tx, ty, tz, cell.data);
+            }
+        }
+        if (typeof world.onBlockChanged === 'function') {
+            for (const cell of list) {
+                world.onBlockChanged(cell.x, cell.y, cell.z);
+                world.onBlockChanged(cell.x + dx, cell.y + dy, cell.z + dz);
+            }
+        }
+        return true;
+    }
+
     pushBlockOnFacing(world, x, y, z) {
         const facing = this.getFacing(world, x, y, z);
         const [dx, dy, dz] = BlockBluestonePusher.getFacingVector(facing);
@@ -138,58 +227,16 @@ export default class BlockBluestonePusher extends Block {
         const startZ = z + dz;
         const targetId = world.getBlockAt(startX, startY, startZ);
 
-        if (targetId === undefined || targetId === null || targetId === 0 || targetId === -1) {
+        if (BlockBluestonePusher.isAirBlockId(targetId)) {
             return true;
         }
 
-        const MAX_PUSH_LIMIT = 16;
-        const blocksToPush = [];
-        let currX = startX;
-        let currY = startY;
-        let currZ = startZ;
-
-        for (let i = 0; i < MAX_PUSH_LIMIT; i++) {
-            const bId = world.getBlockAt(currX, currY, currZ);
-
-            if (bId === undefined || bId === null || bId === 0 || bId === -1) {
-                break;
-            }
-
-            const block = Block.getById(bId);
-            if (block && block.unpushable) {
-                return false;
-            }
-
-            const bData = world.getBlockDataAt(currX, currY, currZ) || 0;
-            blocksToPush.push({ x: currX, y: currY, z: currZ, id: bId, data: bData });
-
-            if (i === MAX_PUSH_LIMIT - 1) {
-                const nextId = world.getBlockAt(currX + dx, currY + dy, currZ + dz);
-                if (nextId !== 0 && nextId !== undefined && nextId !== null && nextId !== -1) {
-                    return false;
-                }
-            }
-
-            currX += dx;
-            currY += dy;
-            currZ += dz;
+        const cells = BlockBluestonePusher.collectSlimeCluster(world, startX, startY, startZ, 16);
+        if (cells === null) {
+            return false;
         }
 
-        for (let i = blocksToPush.length - 1; i >= 0; i--) {
-            const b = blocksToPush[i];
-            const nextX = b.x + dx;
-            const nextY = b.y + dy;
-            const nextZ = b.z + dz;
-
-            world.setBlockAt(nextX, nextY, nextZ, b.id);
-            world.setBlockDataAt(nextX, nextY, nextZ, b.data);
-            world.onBlockChanged(nextX, nextY, nextZ);
-        }
-
-        world.setBlockAt(startX, startY, startZ, 0);
-        world.setBlockDataAt(startX, startY, startZ, 0);
-        world.onBlockChanged(startX, startY, startZ);
-        return true;
+        return BlockBluestonePusher.moveCluster(world, cells, dx, dy, dz);
     }
 
     pushBlockOnTop(world, x, y, z) {

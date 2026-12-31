@@ -3,6 +3,7 @@ import GuiScreen from "../GuiScreen.js";
 import GuiOptions from "./GuiOptions.js";
 import { isIntegratedRunning } from "../../integrated/IntegratedServer.js";
 import GuiAccount from "./GuiAccount.js";
+import GuiAchievements from "./GuiAchievements.js";
 
 export default class GuiIngameMenu extends GuiScreen {
 
@@ -42,7 +43,11 @@ export default class GuiIngameMenu extends GuiScreen {
         shareButton.setEnabled(isIntegratedRunning());
         this.buttonList.push(shareButton);
 
-        this.buttonList.push(new GuiButton(this.minecraft, "Save and Quit to Title", this.width / 2 - 100, y + 24 * 3, 200, 20, async () => {
+        this.buttonList.push(new GuiButton(this.minecraft, "Achievements", this.width / 2 - 100, y + 24 * 3, 200, 20, () => {
+            this.minecraft.displayScreen(new GuiAchievements(this));
+        }));
+
+        this.buttonList.push(new GuiButton(this.minecraft, "Save and Quit to Title", this.width / 2 - 100, y + 24 * 4, 200, 20, async () => {
             await this.minecraft.loadWorld(null);
         }));
     }

@@ -64,15 +64,13 @@ export default class BlockBluestoneStickyPusher extends BlockBluestonePusher {
                 world.setBlockDataAt(fx, fy, fz, 0);
 
                 const attachedId = world.getBlockAt(ax, ay, az);
-                if (attachedId !== undefined && attachedId !== null && attachedId !== 0 && attachedId !== -1) {
+                if (!BlockBluestonePusher.isAirBlockId(attachedId)) {
                     const attachedBlock = Block.getById(attachedId);
                     if (attachedBlock && !attachedBlock.unpushable) {
-                        const attachedData = world.getBlockDataAt(ax, ay, az) || 0;
-                        world.setBlockAt(fx, fy, fz, attachedId);
-                        world.setBlockDataAt(fx, fy, fz, attachedData);
-                        world.setBlockAt(ax, ay, az, 0);
-                        world.setBlockDataAt(ax, ay, az, 0);
-                        world.onBlockChanged(ax, ay, az);
+                        const cells = BlockBluestonePusher.collectSlimeCluster(world, ax, ay, az, 16);
+                        if (cells !== null) {
+                            BlockBluestonePusher.moveCluster(world, cells, -dx, -dy, -dz);
+                        }
                     }
                 }
                 world.onBlockChanged(fx, fy, fz);

@@ -886,6 +886,26 @@ export default class PlayerEntity extends EntityLiving {
         return this.world.getBlockAt(this.getBlockPosX(), this.getBlockPosY(), this.getBlockPosZ()) === BlockRegistry.WATER.getId();
     }
 
+    isInCobweb() {
+        const minX = MathHelper.floor(this.boundingBox.minX);
+        const maxX = MathHelper.floor(this.boundingBox.maxX);
+        const minY = MathHelper.floor(this.boundingBox.minY);
+        const maxY = MathHelper.floor(this.boundingBox.maxY);
+        const minZ = MathHelper.floor(this.boundingBox.minZ);
+        const maxZ = MathHelper.floor(this.boundingBox.maxZ);
+
+        for (let x = minX; x <= maxX; x++) {
+            for (let y = minY; y <= maxY; y++) {
+                for (let z = minZ; z <= maxZ; z++) {
+                    if (this.world.getBlockAt(x, y, z) === BlockRegistry.COBWEB.getId()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     isOnLadder() {
         const ladderDetectionPadding = 0.05;
         const minX = MathHelper.floor(this.boundingBox.minX - ladderDetectionPadding);
@@ -998,6 +1018,7 @@ export default class PlayerEntity extends EntityLiving {
 
     travel(forward, vertical, strafe) {
         let isSlow = this.onGround && this.isSneaking();
+        let inWeb = !this.spectator && this.isInCobweb();
 
         let prevX = this.x;
         let prevZ = this.z;
@@ -1013,6 +1034,9 @@ export default class PlayerEntity extends EntityLiving {
                 friction = this.getAIMoveSpeed() * value;
             } else {
                 friction = this.jumpMovementFactor;
+            }
+            if (inWeb) {
+                friction *= 0.25;
             }
 
             this.moveRelative(forward, vertical, strafe, friction);
@@ -1037,11 +1061,17 @@ export default class PlayerEntity extends EntityLiving {
                 this.motionY -= 0.08;
             }
 
-            this.motionX *= slipperiness;
-            this.motionY *= 0.98;
-            this.motionZ *= slipperiness;
+            if (inWeb) {
+                this.motionX *= 0.25;
+                this.motionY *= 0.05;
+                this.motionZ *= 0.25;
+            } else {
+                this.motionX *= slipperiness;
+                this.motionY *= 0.98;
+                this.motionZ *= slipperiness;
+            }
 
-            if (isOnLadder) {
+            if (isOnLadder || inWeb) {
                 this.fallDistance = 0;
             }
             if (!this.creative && !this.spectator && !this.isDead) {

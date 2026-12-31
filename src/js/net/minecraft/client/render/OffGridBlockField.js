@@ -58,6 +58,11 @@ export default class OffGridBlockField {
         this.posedBoxCache = new Map();
         this._poseContext = null;
 
+        this._cellsVersion = 0;
+        this._localBounds = null;
+        this._localBoundsVersion = -1;
+        this._worldAabb = null;
+
         this.wheelAngles = new Map();
 
         this.pivot = null;
@@ -212,6 +217,7 @@ export default class OffGridBlockField {
             if (existing === undefined) return false;
             this.cells.delete(key);
             this.removeFromRegionIndex(x, y, z);
+            this._cellsVersion++;
         } else {
             const nextData = data || 0;
             if (existing && existing.typeId === typeId && existing.data === nextData) {
@@ -220,6 +226,7 @@ export default class OffGridBlockField {
             const paint = existing && existing.typeId === typeId ? (existing.paint || 0) : 0;
             this.cells.set(key, { x, y, z, typeId, data: nextData, paint: paint });
             this.addToRegionIndex(x, y, z);
+            this._cellsVersion++;
         }
 
         this.applyTransform();
@@ -317,6 +324,7 @@ export default class OffGridBlockField {
             });
             this.addToRegionIndex(x, y, z);
         }
+        this._cellsVersion++;
 
         const numberOrZero = (value) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
         this.previousRotation = previousRotation;
@@ -626,6 +634,7 @@ export default class OffGridBlockField {
                 }
             }
         }
+        this._cellsVersion++;
 
         this.markWorldSectionsDirty(
             minX, minY, minZ,
@@ -655,6 +664,9 @@ export default class OffGridBlockField {
         }
         this.regions.clear();
         this.cells.clear();
+        this._cellsVersion++;
+        this._localBounds = null;
+        this._worldAabb = null;
         this.regionCells.clear();
         this.localTicks.clear();
         this.localNeighborQueue = [];
@@ -764,6 +776,8 @@ export default class OffGridBlockField {
         this.group.updateMatrix();
         this.group.updateMatrixWorld(true);
 
+        this.updateWorldAabb();
+
         if (!clearCaches) {
             return;
         }
@@ -772,6 +786,54 @@ export default class OffGridBlockField {
         this._poseContext = null;
         this._localWorld = null;
         this._localWorldWorld = null;
+    }
+
+    getLocalBoundsCached() {
+        if (this._localBoundsVersion !== this._cellsVersion) {
+            this._localBounds = this.getBounds();
+            this._localBoundsVersion = this._cellsVersion;
+        }
+        return this._localBounds;
+    }
+
+    updateWorldAabb() {
+        if (this.cells.size === 0) {
+            this._worldAabb = null;
+            return;
+        }
+
+        const bounds = this.getLocalBoundsCached();
+        if (!bounds) {
+            this._worldAabb = null;
+            return;
+        }
+
+        const m = this.group.matrix.elements;
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+
+        for (let i = 0; i < 8; i++) {
+            const x = (i & 1) ? bounds.maxX + 1 : bounds.minX;
+            const y = (i & 2) ? bounds.maxY + 1 : bounds.minY;
+            const z = (i & 4) ? bounds.maxZ + 1 : bounds.minZ;
+
+            const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+            const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+            const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+
+            if (wx < minX) minX = wx;
+            if (wx > maxX) maxX = wx;
+            if (wy < minY) minY = wy;
+            if (wy > maxY) maxY = wy;
+            if (wz < minZ) minZ = wz;
+            if (wz > maxZ) maxZ = wz;
+        }
+
+        const margin = 2.0;
+        this._worldAabb = {
+            minX: minX - margin, minY: minY - margin, minZ: minZ - margin,
+            maxX: maxX + margin, maxY: maxY + margin, maxZ: maxZ + margin
+        };
     }
 
     static interpolateDegrees(from, to, blend) {
@@ -790,6 +852,8 @@ export default class OffGridBlockField {
         this.group.position.set(pose.position.x, pose.position.y, pose.position.z);
         this.group.updateMatrix();
         this.group.updateMatrixWorld(true);
+
+        this.updateWorldAabb();
     }
 
     getInterpolatedPoseTransform(partialTicks) {
@@ -889,6 +953,7 @@ export default class OffGridBlockField {
         }
 
         this.cells = next;
+        this._cellsVersion++;
 
         if (this.pivot !== null) this.pivot[axis] += amount;
 
@@ -1290,6 +1355,14 @@ export default class OffGridBlockField {
 
     addCollisionBoxes(region, out) {
         if (this.cells.size === 0) return;
+
+        const aabb = this._worldAabb;
+        if (aabb !== null && (
+            region.maxX < aabb.minX || region.minX > aabb.maxX ||
+            region.maxY < aabb.minY || region.minY > aabb.maxY ||
+            region.maxZ < aabb.minZ || region.minZ > aabb.maxZ)) {
+            return;
+        }
 
         let lMinX = Infinity;
         let lMinY = Infinity;

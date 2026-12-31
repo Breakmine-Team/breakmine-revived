@@ -1,4 +1,6 @@
 import Timer from "../util/Timer.js";
+import AchievementManager from "./achievements/AchievementManager.js";
+import { getEnchantmentLevel } from "./enchanting/EnchantmentRegistry.js";
 import GameSettings from "./GameSettings.js";
 import GameWindow from "./GameWindow.js";
 import Keyboard from "../util/Keyboard.js";
@@ -1573,6 +1575,8 @@ export default class Minecraft {
 
             this.world.onTick();
 
+            AchievementManager.tick(this);
+
             this.updatePlayerRagdoll();
 
             this.worldRenderer.onTick();
@@ -1807,6 +1811,8 @@ export default class Minecraft {
         let preferredType = block.getPreferredToolType()
         if (tool && (!preferredType || tool.toolType === preferredType)) {
             let eff = tool.efficiency() || 1
+            const efficiencyLevel = EnchantmentRegistry.getEnchantmentLevel(heldItem, 'efficiency')
+            if (efficiencyLevel > 0) eff *= 1 + efficiencyLevel * 0.5
             requiredTicks = Math.ceil(requiredTicks / eff)
         } else {
             requiredTicks = Math.ceil(requiredTicks * Block.handHardnessMultiplier)
@@ -3176,9 +3182,14 @@ export default class Minecraft {
             return 1;
         }
         let item = Block.getById(heldItem.getType());
+        let damage = 1;
         if (item && item.isTool && item.toolType && typeof item.getAttackDamage === 'function') {
-            return item.getAttackDamage();
+            damage = item.getAttackDamage();
         }
-        return 1;
+        const sharpness = EnchantmentRegistry.getEnchantmentLevel(heldItem, 'sharpness');
+        if (sharpness > 0) {
+            damage += sharpness;
+        }
+        return damage;
     }
 }

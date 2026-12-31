@@ -49,10 +49,16 @@ const BOB_DIMENSION = 2;
 const bobChunks = new SubChunkStore('bob');
 let bobTime = 6000;
 
+const ISLANDS_DIMENSION = 3;
+const islandsChunks = new SubChunkStore('islands');
+let islandsTime = worldTime;
+
 let activeDimension = 0;
 
 function setActiveDimension(dimension = 0) {
-    activeDimension = dimension === NETHER_DIMENSION || dimension === BOB_DIMENSION ? dimension : 0;
+    activeDimension = dimension === NETHER_DIMENSION || dimension === BOB_DIMENSION || dimension === ISLANDS_DIMENSION
+        ? dimension
+        : 0;
 }
 
 function getActiveDimension() {
@@ -62,12 +68,14 @@ function getActiveDimension() {
 function getDimensionType(dimension = 0) {
     if (dimension === NETHER_DIMENSION) return 'hellish';
     if (dimension === BOB_DIMENSION) return 'bob';
+    if (dimension === ISLANDS_DIMENSION) return 'islands';
     return worldGen.getWorldType();
 }
 
 function getDimensionStore(dimension = 0) {
     if (dimension === NETHER_DIMENSION) return netherChunks;
     if (dimension === BOB_DIMENSION) return bobChunks;
+    if (dimension === ISLANDS_DIMENSION) return islandsChunks;
     return subChunks;
 }
 
@@ -423,6 +431,9 @@ function initWorld(worldName = 'main') {
     bobChunks.clear();
     bobTime = loadDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin')) ?? 6000;
 
+    islandsChunks.clear();
+    islandsTime = loadDimensionFile(islandsChunks, path.join(worldDir, 'world_islands.bin')) ?? 6000;
+
     migrateOldWorld(worldName);
 
     if (!fs.existsSync(worldFile)) {
@@ -481,6 +492,7 @@ function saveWorld() {
 
     saveDimensionFile(netherChunks, path.join(worldDir, 'world_nether.bin'), netherTime);
     saveDimensionFile(bobChunks, path.join(worldDir, 'world_bob.bin'), bobTime);
+    saveDimensionFile(islandsChunks, path.join(worldDir, 'world_islands.bin'), islandsTime);
 
     const inventoryEntries = [];
     for (const [key, state] of blockInventories.entries()) {
@@ -646,6 +658,7 @@ function listWorlds() {
 function getWorldTime(dimension = 0) {
     if (dimension === NETHER_DIMENSION) return netherTime;
     if (dimension === BOB_DIMENSION) return bobTime;
+    if (dimension === ISLANDS_DIMENSION) return islandsTime;
     return worldTime;
 }
 
@@ -654,6 +667,8 @@ function setWorldTime(time, dimension = 0) {
         netherTime = time;
     } else if (dimension === BOB_DIMENSION) {
         bobTime = time;
+    } else if (dimension === ISLANDS_DIMENSION) {
+        islandsTime = time;
     } else {
         worldTime = time;
     }
@@ -674,6 +689,7 @@ function tickWorldTime() {
 
     netherTime = HELLISH_TIME;
     bobTime = worldTime;
+    islandsTime = worldTime;
 }
 
 function generateFlatChunkColumn(chunkX, chunkZ, dimension = activeDimension) {
@@ -691,6 +707,7 @@ function getSpawnPosition(dimension = 0) {
 export {
     NETHER_DIMENSION,
     BOB_DIMENSION,
+    ISLANDS_DIMENSION,
     getDimensionType,
     getDimensionStore,
     setActiveDimension,

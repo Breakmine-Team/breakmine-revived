@@ -409,8 +409,8 @@ export default class GuiMainMenu extends GuiScreen {
 
         this.drawString(stack, "Patchwork " + Version.PATCHWORK_VERSION, 2, this.height - 20, 0x00000000, false);
 
-        let mouseOver = mouseX > this.width - 190 && mouseY > this.height - 10;
-        this.drawRightString(stack, "SpinningCubes & Others under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF0000FF : 0x00000000, false);
+        let mouseOver = mouseX > this.width - 230 && mouseY > this.height - 10;
+        this.drawRightString(stack, "(c) 2027 SpinningCubes Games under SCLv1", this.width - 2, this.height - 10, mouseOver ? 0xFF0000FF : 0x00000000, false);
         
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
 
@@ -662,20 +662,20 @@ export default class GuiMainMenu extends GuiScreen {
                 imageSize: { width: 1080, height: 1080 },
                 points: [
                     {
-                        "x": 1067,
-                        "y": 422
+                        "x": 203,
+                        "y": 597
                     },
                     {
-                        "x": 1067,
-                        "y": 508
+                        "x": 234,
+                        "y": 597
                     },
                     {
-                        "x": 995,
-                        "y": 512
+                        "x": 234,
+                        "y": 622
                     },
                     {
-                        "x": 995,
-                        "y": 438
+                        "x": 203,
+                        "y": 622
                     }
                 ],
             }, this.panoramaVideoTexture);

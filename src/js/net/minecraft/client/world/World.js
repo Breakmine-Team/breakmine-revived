@@ -384,7 +384,7 @@ export default class World {
             side: THREE.DoubleSide
         });
         this.fancyClouds = new THREE.Mesh(geometry, material);
-        this.fancyClouds.position.y = 192.01;
+        this.fancyClouds.position.y = this.getCloudY();
         this.fancyClouds.visible = this.minecraft.settings.clouds === 'fancy' && this.worldType !== "hellish";
         this.group.add(this.fancyClouds);
         // Sorting is off, so transparent meshes draw in scene graph order. The
@@ -1671,14 +1671,21 @@ export default class World {
         return MathHelper.calculateCelestialAngle(this.time, partialTicks);
     }
 
+    getCloudY() {
+        return this.worldType === "islands" ? 0.01 : 192.01;
+    }
+
     setWorldType(worldType) {
         this.worldType = worldType || "normal";
 
         const hellish = this.worldType === "hellish";
+        const cloudY = this.getCloudY();
         if (this.clouds) {
+            this.clouds.position.y = cloudY;
             this.clouds.visible = !hellish && this.minecraft.settings.clouds === 'fast';
         }
         if (this.fancyClouds) {
+            this.fancyClouds.position.y = cloudY;
             this.fancyClouds.visible = !hellish && this.minecraft.settings.clouds === 'fancy';
         }
     }

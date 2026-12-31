@@ -45,6 +45,28 @@ function sanitizeItemData(data) {
         result.cameras = cameras;
     }
 
+    if (data.enchantment && typeof data.enchantment === 'object' && !Array.isArray(data.enchantment)) {
+        const id = typeof data.enchantment.id === 'string' ? data.enchantment.id.slice(0, 32) : null;
+        const level = Math.floor(Number(data.enchantment.level));
+        if (id && Number.isFinite(level) && level >= 1 && level <= 10) {
+            result.enchantment = { id, level };
+        }
+    }
+
+    if (data.enchantments && typeof data.enchantments === 'object' && !Array.isArray(data.enchantments)) {
+        const enchantments = {};
+        for (const key of Object.keys(data.enchantments).slice(0, 16)) {
+            const id = String(key).slice(0, 32);
+            const level = Math.floor(Number(data.enchantments[key]));
+            if (Number.isFinite(level) && level >= 1 && level <= 10) {
+                enchantments[id] = level;
+            }
+        }
+        if (Object.keys(enchantments).length > 0) {
+            result.enchantments = enchantments;
+        }
+    }
+
     return Object.keys(result).length > 0 ? result : null;
 }
 

@@ -7,7 +7,6 @@ export const ARMOR_COLORS = {
     iron: 0xd8d8d8,
     gold: 0xf2cf4a,
     diamond: 0x4fe0d0,
-    netherite: 0x4a4148,
     turtle: 0x2e7d3c
 };
 
@@ -65,10 +64,13 @@ function createMaterial(item, layer, minecraft, stack) {
         material.map = texture;
     }
 
+    let baseColor = 0xffffff;
     if (item.material === "leather") {
         const stackColor = stack && typeof stack.getColor === 'function' ? stack.getColor() : null;
-        material.color.setHex(stackColor !== null && stackColor !== undefined ? stackColor : ARMOR_COLORS.leather);
+        baseColor = stackColor !== null && stackColor !== undefined ? stackColor : ARMOR_COLORS.leather;
     }
+    material.color.setHex(baseColor);
+    material.userData.baseColor = baseColor;
 
     return material;
 }

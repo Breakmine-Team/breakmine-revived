@@ -549,15 +549,91 @@ function removeMuttsFor(player) {
     }
 }
 
+const CONTRAPTION_VIEW_RANGE = 96;
+const CONTRAPTION_VIEW_RANGE_SQ = CONTRAPTION_VIEW_RANGE * CONTRAPTION_VIEW_RANGE;
+
+function contraptionPositionInRange(player, pos, dimension) {
+    if (!player || !pos) return false;
+    if (![pos.x, pos.y, pos.z].every((value) => typeof value === 'number' && Number.isFinite(value))) {
+        return false;
+    }
+    if ((player.dimension ?? 0) !== (dimension ?? 0)) return false;
+
+    const dx = (player.x ?? 0) - pos.x;
+    const dy = (player.y ?? 0) - pos.y;
+    const dz = (player.z ?? 0) - pos.z;
+    return dx * dx + dy * dy + dz * dz <= CONTRAPTION_VIEW_RANGE_SQ;
+}
+
+function contraptionInRange(player, state) {
+    return !!state && contraptionPositionInRange(player, state.pos, state.dimension);
+}
+
+function getKnownContraptions(player) {
+    if (!(player.knownContraptions instanceof Set)) {
+        player.knownContraptions = new Set();
+    }
+    return player.knownContraptions;
+}
+
+function sendContraptionMessage(player, state) {
+    if (!player || !player.ws || player.ws.readyState !== 1) return;
+    try {
+        player.ws.send(JSON.stringify(state));
+    } catch (error) {
+    }
+}
+
 function sendContraptions(target) {
     if (!target?.ws || target.ws.readyState !== 1) return;
 
+    const known = getKnownContraptions(target);
+
     for (const state of listContraptions()) {
+        if (!contraptionInRange(target, state)) {
+            if (known.has(state.id) && state.owner !== target.eid) {
+                known.delete(state.id);
+                sendContraptionMessage(target, {type: 'contraption:remove', id: state.id});
+            }
+            continue;
+        }
+
         if (state.owner == null && target.eid != null) {
             setContraptionOwner(state.id, target.eid);
         }
 
-        target.ws.send(JSON.stringify(state));
+        known.add(state.id);
+        sendContraptionMessage(target, state);
+    }
+}
+
+function syncContraptionPresence() {
+    const states = listContraptions();
+    if (states.length === 0) return;
+
+    for (const player of getPlayers().values()) {
+        if (!player.ws || player.ws.readyState !== 1) continue;
+
+        const known = getKnownContraptions(player);
+        for (const state of states) {
+            if (contraptionInRange(player, state)) {
+                if (state.owner === player.eid) {
+                    known.add(state.id);
+                    continue;
+                }
+                if (!known.has(state.id)) {
+                    known.add(state.id);
+                    sendContraptionMessage(player, state);
+                }
+                continue;
+            }
+
+            if (!known.has(state.id)) continue;
+            if (state.owner === player.eid) continue;
+
+            known.delete(state.id);
+            sendContraptionMessage(player, {type: 'contraption:remove', id: state.id});
+        }
     }
 }
 
@@ -567,27 +643,57 @@ function removeContraptionsFor(player) {
     const peers = [...getPlayers().values()].filter((peer) =>
         peer.eid !== player.eid && peer.ws && peer.ws.readyState === 1);
 
-    let index = 0;
     for (const state of listContraptions()) {
         if (state.owner !== player.eid) continue;
 
-        const next = peers.length === 0 ? null : peers[index++ % peers.length];
+        let next = null;
+        let bestDistance = Infinity;
+        for (const peer of peers) {
+            const pos = state.pos;
+            const dx = (peer.x ?? 0) - (pos ? pos.x : 0);
+            const dy = (peer.y ?? 0) - (pos ? pos.y : 0);
+            const dz = (peer.z ?? 0) - (pos ? pos.z : 0);
+            const distance = dx * dx + dy * dy + dz * dz;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                next = peer;
+            }
+        }
+
         setContraptionOwner(state.id, next === null ? null : next.eid);
 
         if (next !== null) {
-            try {
-                next.ws.send(JSON.stringify(state));
-            } catch (error) {
-            }
+            getKnownContraptions(next).add(state.id);
+            sendContraptionMessage(next, state);
         }
     }
 }
 
 function relayContraptions(player, state) {
-    const message = JSON.stringify(state);
+    if (!state || typeof state.id !== 'string') return;
+
+    const id = state.id;
+    const removing = state.type === 'contraption:remove';
+    let message = null;
+
     for (const peer of getPlayers().values()) {
         if (peer.eid === player.eid) continue;
-        if (peer.ws.readyState === 1) peer.ws.send(message);
+        if (!peer.ws || peer.ws.readyState !== 1) continue;
+
+        const known = getKnownContraptions(peer);
+
+        if (removing) {
+            known.delete(id);
+            if (message === null) message = JSON.stringify(state);
+            peer.ws.send(message);
+            continue;
+        }
+
+        if (!contraptionInRange(peer, state)) continue;
+
+        known.add(id);
+        if (message === null) message = JSON.stringify(state);
+        peer.ws.send(message);
     }
 }
 
@@ -610,9 +716,11 @@ function handleContraptionMessage(player, payload) {
 
     if (stored !== null) {
         if (stored.owner != null && stored.owner !== player.eid) return;
+        stored.dimension = player.dimension ?? 0;
 
         const state = updateContraptionPose(id, payload);
         if (state === null) return;
+        state.dimension = stored.dimension;
 
         relayContraptions(player, state);
         return;
@@ -620,6 +728,7 @@ function handleContraptionMessage(player, payload) {
 
     const state = storeContraption(id, payload, false, player.eid);
     if (state === null) return;
+    state.dimension = player.dimension ?? 0;
 
     relayContraptions(player, state);
 }
@@ -632,6 +741,9 @@ function handleContraptionClaim(player, payload) {
 
     const state = setContraptionOwner(id, player.eid);
     if (state === null) return;
+    if (state.dimension === undefined) {
+        state.dimension = player.dimension ?? 0;
+    }
 
     relayContraptions(player, state);
 }
@@ -687,8 +799,13 @@ function handleContraptionPose(player, payload) {
     const stored = getContraption(id);
     if (stored === null || (stored.owner != null && stored.owner !== player.eid)) return;
 
+    if (stored.dimension === undefined) {
+        stored.dimension = player.dimension ?? 0;
+    }
+
     const pose = storeContraptionPose(id, payload);
     if (pose === null) return;
+    pose.dimension = stored.dimension;
 
     relayContraptions(player, pose);
 }
@@ -826,6 +943,7 @@ export function initServer() {
             tickWeather();
             tickMobSpawning();
             expireCarts();
+            syncContraptionPresence();
 
             if (getWeatherVersion() !== lastWeatherVersion) {
                 lastWeatherVersion = getWeatherVersion();

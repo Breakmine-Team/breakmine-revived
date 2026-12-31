@@ -4,6 +4,7 @@ import { BlockRegistry } from "../../world/block/BlockRegistry.js";
 import GuiTooltip from "../widgets/GuiTooltip.js";
 import ItemStack from "../../item/ItemStack.js";
 import Keyboard from "../../../util/Keyboard.js";
+import { describeStack } from "../../enchanting/EnchantmentRegistry.js";
 
 export default class GuiContainer extends GuiScreen {
 
@@ -87,7 +88,8 @@ export default class GuiContainer extends GuiScreen {
                 if (block && block.getDescription()) {
                     let slotX = this.x + this.hoverSlot.x;
                     let slotY = this.y + this.hoverSlot.y;
-                    let tooltipText = `${block.getDescription()}\n${this.getShiftTooltipText(block)}§8${BlockRegistry.getNamespacedKeyFromId(hoveredTypeId)} (#${hoveredTypeId})\n§9${block.mod ?? "Unknown Mod"}§r`;
+                    const enchantText = describeStack(itemStack);
+                    let tooltipText = `${block.getDescription()}${enchantText ? `\n${enchantText}` : ""}\n${this.getShiftTooltipText(block)}§8${BlockRegistry.getNamespacedKeyFromId(hoveredTypeId)} (#${hoveredTypeId})\n§9${block.mod ?? "Unknown Mod"}§r`;
                     let tooltip = new GuiTooltip(this.minecraft, tooltipText, slotX, slotY, 16, 16);
                     tooltip.render(stack, mouseX, mouseY, partialTicks);
                 }

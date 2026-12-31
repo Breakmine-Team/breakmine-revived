@@ -981,6 +981,10 @@ export default class WorldRenderer {
         }
 
         for (const field of fields) {
+            if (field && field.group && field.group.visible === false) {
+                continue;
+            }
+
             if (field && typeof field.interpolateRotation === "function") {
                 field.interpolateRotation(partialTicks);
             }

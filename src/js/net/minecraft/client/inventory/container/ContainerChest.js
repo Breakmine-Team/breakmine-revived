@@ -2,6 +2,8 @@ import Container from "../Container.js";
 import Slot from "../Slot.js";
 import ItemStack from "../../item/ItemStack.js";
 import InventoryBasic from "../inventory/InventoryBasic.js";
+import { BlockRegistry } from "../../world/block/BlockRegistry.js";
+import { createDungeonLoot } from "../../world/generator/DungeonLoot.js";
 
 const SINGLE_CHEST_SIZE = 27;
 const DOUBLE_CHEST_SIZE = 54;
@@ -18,6 +20,21 @@ export default class ContainerChest extends Container {
         this.inventoryPosition = this.getInventoryPosition();
 
         const size = this.doubleChest ? DOUBLE_CHEST_SIZE : SINGLE_CHEST_SIZE;
+
+        const world = player?.minecraft?.world;
+        const key = this.getKey();
+        const pos = this.inventoryPosition;
+        const isIslandChest = world && pos
+            && ((world.dimension ?? 0) === 3 || world.worldType === "islands")
+            && typeof world.getBlockAt === "function"
+            && world.getBlockAt(pos.x, pos.y, pos.z) === BlockRegistry.CHEST.id;
+        if (isIslandChest && key) {
+            if (!world.blockInventories) world.blockInventories = new Map();
+            if (!world.blockInventories.has(key)) {
+                world.blockInventories.set(key, createDungeonLoot(pos.x, pos.y, pos.z));
+            }
+        }
+
         this.chestInventory = this.getBlockInventory(player, blockPosition, size, "chest", this.inventoryPosition);
         this.ensureCapacity(player, size);
 

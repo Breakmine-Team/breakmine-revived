@@ -7,6 +7,8 @@ import InventoryBasic from "../inventory/inventory/InventoryBasic.js";
 import { applyBlockState } from "../world/SignalNetwork.js";
 import IsomorphicWebSocket from "../../util/IsomorphicWebSocket.js";
 import CreeperEntity from "../entity/CreeperEntity.js";
+import ZombieEntity from "../entity/ZombieEntity.js";
+import SkeletonEntity from "../entity/SkeletonEntity.js";
 import PigEntity from "../entity/PigEntity.js";
 import CowEntity from "../entity/CowEntity.js";
 import ChickenEntity from "../entity/ChickenEntity.js";
@@ -334,6 +336,7 @@ export default class NetworkManager {
                 if (this.minecraft && typeof this.minecraft.showLoadingScreen === 'function') {
                     const label = (type) => type === 'hellish' ? 'Hell'
                         : type === 'bob' ? 'the Bob Dimension'
+                        : type === 'islands' ? 'the Floating Islands'
                         : 'the Overworld';
                     this.minecraft.showLoadingScreen(payload.dimension === 0
                         ? `Leaving ${label(previousType)}...`
@@ -477,6 +480,10 @@ export default class NetworkManager {
                 let entity = null;
                 if (entityType === 'Creeper' || entityType === 'creeper') {
                     entity = new CreeperEntity(this.minecraft, world, -2, x, y, z);
+                } else if (entityType === 'Zombie' || entityType === 'zombie') {
+                    entity = new ZombieEntity(this.minecraft, world, -2, x, y, z);
+                } else if (entityType === 'Skeleton' || entityType === 'skeleton') {
+                    entity = new SkeletonEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Pig' || entityType === 'pig') {
                     entity = new PigEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Cow' || entityType === 'cow') {

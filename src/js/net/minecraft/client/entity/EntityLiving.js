@@ -1,5 +1,6 @@
 import Entity from "./Entity.js";
 import MathHelper from "../../util/MathHelper.js";
+import { getEnchantmentLevel } from "../enchanting/EnchantmentRegistry.js";
 
 export default class EntityLiving extends Entity {
 
@@ -265,10 +266,22 @@ export default class EntityLiving extends Entity {
             return amount;
         }
         const points = Math.min(20, this.getArmorPoints() || 0);
-        if (points <= 0) {
-            return amount;
+        if (points > 0) {
+            amount *= (1 - points / 25);
         }
-        return amount * (1 - points / 25);
+        const inventory = this.inventory;
+        if (inventory && typeof inventory.getItemInSlot === 'function') {
+            let protection = 0;
+            for (let slot = 36; slot <= 39; slot++) {
+                const stack = inventory.getItemInSlot(slot);
+                if (!stack || stack.isEmpty()) continue;
+                protection += getEnchantmentLevel(stack, 'protection');
+            }
+            if (protection > 0) {
+                amount *= Math.max(0.2, 1 - protection * 0.08);
+            }
+        }
+        return amount;
     }
 
     applyKnockback(fromX, fromZ, strength = 0.4) {

@@ -5,6 +5,7 @@ import NoiseGeneratorPerlin from "./noise/NoiseGeneratorPerlin.js";
 import TreeGenerator from "./structure/TreeGenerator.js";
 import VillageGenerator from "./structure/VillageGenerator.js";
 import { BiomeRegistry } from "../biome/BiomeRegistry.js";
+import DungeonGenerator from "./structure/DungeonGenerator.js";
 
 const AIR_ID = 0;
 
@@ -290,5 +291,7 @@ export default class IslandsWorldGenerator extends Generator {
             tree.generateAtBlock(totalX, totalY, totalZ);
         }
 
+        const dungeon = new DungeonGenerator(this.world, this.random.nextLong());
+        dungeon.generateAtChunk(chunkX, chunkZ);
     }
 }

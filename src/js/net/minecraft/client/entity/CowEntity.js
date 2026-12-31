@@ -27,5 +27,16 @@ export default class CowEntity extends WanderingAnimalEntity {
                 this.z
             ));
         }
+        const leatherCount = Math.floor(Math.random() * 3);
+        for (let i = 0; i < leatherCount; i++) {
+            this.world.addEntity(new ItemEntity(
+                this.minecraft,
+                this.world,
+                BlockRegistry.ITEM_LEATHER.id,
+                this.x,
+                this.y + 0.2,
+                this.z
+            ));
+        }
     }
 }

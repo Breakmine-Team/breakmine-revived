@@ -35,6 +35,8 @@ export default class ContraptionEntity extends Entity {
 
     static SYNC_INTERVAL = 20;
 
+    static REMOTE_ACTIVE_RANGE = 96;
+
     static POSE_SYNC_INTERVAL = 2;
 
     static REMOTE_BLEND = 0.35;
@@ -97,6 +99,7 @@ export default class ContraptionEntity extends Entity {
         this.hasRemotePose = false;
         this.remoteTargetPos = null;
         this.remoteTargetQuat = null;
+        this.remoteFar = false;
 
         this.body = new ContraptionBody(this.createBodyCells(this.cells, this.center));
         this.body.pos.set(x, y, z);
@@ -379,6 +382,13 @@ export default class ContraptionEntity extends Entity {
             this.remotePilot = null;
         }
 
+        if (this.remote) {
+            this.updateRemoteActivity();
+            if (this.remoteFar) {
+                return;
+            }
+        }
+
         this.updateLighting();
 
         if (this.heldByPlayer) {
@@ -447,7 +457,52 @@ export default class ContraptionEntity extends Entity {
         }
     }
 
+    isRemoteInRange() {
+        const player = this.minecraft ? this.minecraft.player : null;
+        if (!player) return true;
+        if (this.world && this.world !== player.world) return true;
+
+        const dx = player.x - this.body.pos.x;
+        const dy = player.y - this.body.pos.y;
+        const dz = player.z - this.body.pos.z;
+        const range = ContraptionEntity.REMOTE_ACTIVE_RANGE;
+        return dx * dx + dy * dy + dz * dz <= range * range;
+    }
+
+    updateRemoteActivity() {
+        if (!this.remote) return;
+
+        const inRange = this.isRemoteInRange();
+        const far = !inRange;
+
+        if (far === this.remoteFar) {
+            return;
+        }
+
+        this.remoteFar = far;
+
+        if (this.field !== null && this.field.group !== undefined) {
+            this.field.group.visible = inRange;
+        }
+
+        if (inRange) {
+            if (this.remoteTargetPos !== null) {
+                this.body.pos.copy(this.remoteTargetPos);
+            }
+            if (this.remoteTargetQuat !== null) {
+                this.body.quat.copy(this.remoteTargetQuat);
+            }
+            this.body.prevPos.copy(this.body.pos);
+            this.body.prevQuat.copy(this.body.quat);
+            this.syncFieldPose();
+            this.updateBoundingBox();
+        }
+    }
+
     updateLighting() {
+        if (this.remoteFar) {
+            return;
+        }
         if (this.field === null || this.world === null || this.field.regions.size === 0) {
             return;
         }
@@ -1759,6 +1814,13 @@ export default class ContraptionEntity extends Entity {
 
         if (this.asleep) {
             this.body.sleep();
+        }
+
+        if (this.remote) {
+            this.updateRemoteActivity();
+            if (this.remoteFar) {
+                return;
+            }
         }
 
         this.syncFieldPose(snap);

@@ -2,7 +2,7 @@ import { Buffer } from '../../../../../libraries/buffer.js';
 import { readLongBE } from './binary.js';
 import { readVarInt, readString, broadcast, ensureReadable, MalformedPacketError } from './protocol.js';
 import { addPlayer, removePlayer, getPlayers, updatePosition, loadPlayerData, findPlayerByUsername, normalizeInventoryState, savePlayerData, isSpectator, isSuperOp } from './players.js';
-import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getBlockInventory, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getDimensionStore, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION } from './world.js';
+import { addWorldChange, saveWorld, getBlockAt, getAllBlockInventoriesState, getSpawnPosition, deleteBlockInventory, getBlockInventories, getBlockInventory, getWorldTime, getBlockMetadata, setBlockInventory, setActiveDimension, getDimensionType, getDimensionStore, getSubChunkStore, NETHER_DIMENSION, BOB_DIMENSION, ISLANDS_DIMENSION } from './world.js';
 import { removeRopesAt } from './ropes.js';
 import { addItemEntity, removeItemEntity, getItemEntity, getAllItemEntities } from './entities.js';
 import { handleCommand } from './commands.js';
@@ -307,6 +307,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
         const playerData = loadPlayerData(username);
         const savedDimension = playerData ? Number(playerData.dimension) : 0;
         player.dimension = savedDimension === NETHER_DIMENSION || savedDimension === BOB_DIMENSION
+            || savedDimension === ISLANDS_DIMENSION
             ? savedDimension
             : 0;
         if (player.dimension !== 0) {
@@ -1386,15 +1387,18 @@ function handlePickupItem(player, buffer, offset) {
 
 const PORTAL_ID = 356;
 const BOB_PORTAL_ID = 417;
+const ISLAND_PORTAL_ID = 645;
 const OBSIDIAN_ID = 256;
 const BOB_FRAME_ID = 416;
+const GLOWSTONE_ID = 355;
 const PORTAL_COOLDOWN_MS = 3000;
 
 const PORTAL_GRACE_MS = 750;
 
 const PORTAL_FRAMES = [
     { frameId: OBSIDIAN_ID, portalId: PORTAL_ID },
-    { frameId: BOB_FRAME_ID, portalId: BOB_PORTAL_ID }
+    { frameId: BOB_FRAME_ID, portalId: BOB_PORTAL_ID },
+    { frameId: GLOWSTONE_ID, portalId: ISLAND_PORTAL_ID }
 ];
 
 function broadcastBlockToDimension(dimension, x, y, z, blockId, metadata) {
@@ -1471,9 +1475,15 @@ function tryLightPortal(dimension, frameId, portalId, x, y, z) {
 }
 
 function checkPortalTravel(player) {
+    const dimension = player.dimension ?? 0;
+
+    if (dimension === ISLANDS_DIMENSION && player.y < 0) {
+        teleportFromIslandFall(player);
+        return;
+    }
+
     if (Date.now() < (player.portalCooldown || 0)) return;
 
-    const dimension = player.dimension ?? 0;
     const px = Math.floor(player.x);
     const py = Math.floor(player.y);
     const pz = Math.floor(player.z);
@@ -1481,7 +1491,8 @@ function checkPortalTravel(player) {
     const feetId = getBlockAt(px, py, pz, dimension);
     const headId = getBlockAt(px, py + 1, pz, dimension);
     const inPortal = feetId === PORTAL_ID || headId === PORTAL_ID
-        || feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID;
+        || feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID
+        || feetId === ISLAND_PORTAL_ID || headId === ISLAND_PORTAL_ID;
 
     if (!inPortal) {
         player.portalArmed = true;
@@ -1492,13 +1503,16 @@ function checkPortalTravel(player) {
         return;
     }
 
-    const portalId = feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID
-        ? BOB_PORTAL_ID
-        : PORTAL_ID;
+    const portalId = feetId === ISLAND_PORTAL_ID || headId === ISLAND_PORTAL_ID
+        ? ISLAND_PORTAL_ID
+        : feetId === BOB_PORTAL_ID || headId === BOB_PORTAL_ID
+            ? BOB_PORTAL_ID
+            : PORTAL_ID;
 
     const targetDimension = dimension !== 0
         ? 0
-        : portalId === BOB_PORTAL_ID ? BOB_DIMENSION : NETHER_DIMENSION;
+        : portalId === ISLAND_PORTAL_ID ? ISLANDS_DIMENSION
+            : portalId === BOB_PORTAL_ID ? BOB_DIMENSION : NETHER_DIMENSION;
 
     travelToDimension(player, targetDimension);
 }
@@ -1513,10 +1527,16 @@ function travelToDimension(player, targetDimension) {
         : fromDimension === NETHER_DIMENSION ? 8 : 1;
     const tx = Math.floor(player.x * scale);
     const tz = Math.floor(player.z * scale);
-    const ty = Math.max(4, Math.min(Math.floor(player.y), targetDimension === NETHER_DIMENSION ? 100 : 200));
+    const ty = targetDimension === ISLANDS_DIMENSION
+        ? findIslandArrivalY(tx, tz)
+        : Math.max(4, Math.min(Math.floor(player.y), targetDimension === NETHER_DIMENSION ? 100 : 200));
 
-    const targetPortalId = targetDimension === BOB_DIMENSION ? BOB_PORTAL_ID : PORTAL_ID;
-    const targetFrameId = targetDimension === BOB_DIMENSION ? BOB_FRAME_ID : OBSIDIAN_ID;
+    const targetPortalId = targetDimension === ISLANDS_DIMENSION
+        ? ISLAND_PORTAL_ID
+        : targetDimension === BOB_DIMENSION ? BOB_PORTAL_ID : PORTAL_ID;
+    const targetFrameId = targetDimension === ISLANDS_DIMENSION
+        ? GLOWSTONE_ID
+        : targetDimension === BOB_DIMENSION ? BOB_FRAME_ID : OBSIDIAN_ID;
 
     const left = tx - 1;
     const right = tx + 2;
@@ -1555,6 +1575,19 @@ function travelToDimension(player, targetDimension) {
     player.portalArmed = false;
     player.teleportGraceUntil = Date.now() + PORTAL_GRACE_MS;
 
+    finishDimensionChange(player, targetDimension);
+}
+
+function findIslandArrivalY(tx, tz) {
+    for (let y = 140; y >= 20; y--) {
+        if (getBlockAt(tx, y, tz, ISLANDS_DIMENSION) !== 0) {
+            return y + 1;
+        }
+    }
+    return 66;
+}
+
+function finishDimensionChange(player, targetDimension) {
     playerChunks.set(player.eid, new Set());
     savePlayerData(player);
 
@@ -1579,6 +1612,17 @@ function travelToDimension(player, targetDimension) {
             p.ws.send(teleportPacket);
         }
     }
+}
+
+function teleportFromIslandFall(player) {
+    clearRadio(player);
+    player.dimension = 0;
+    player.y = 193;
+    player.onGround = false;
+    player.portalCooldown = Date.now() + PORTAL_COOLDOWN_MS;
+    player.portalArmed = false;
+    player.teleportGraceUntil = Date.now() + PORTAL_GRACE_MS;
+    finishDimensionChange(player, 0);
 }
 
 function seedGeneratedLiquids(player, playerChunkX, playerChunkZ) {

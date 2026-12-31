@@ -8,8 +8,12 @@ export default class BlockGrassPlant extends BlockFlower {
     }
 
     getDrop(world, x, y, z) {
-        if (Math.random() < 0.35) {
+        const roll = Math.random();
+        if (roll < 0.3) {
             return [BlockRegistry.ITEM_WHEAT_SEEDS.getId(), 1];
+        }
+        if (roll < 0.4) {
+            return [BlockRegistry.ITEM_BEETROOT_SEEDS.getId(), 1];
         }
         return [this.id, 1];
     }

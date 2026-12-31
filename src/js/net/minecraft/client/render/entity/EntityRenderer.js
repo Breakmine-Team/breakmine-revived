@@ -95,7 +95,10 @@ export default class EntityRenderer {
             this.group.traverse(child => {
                 if (!child.isMesh || !child.material) return;
                 if (child.userData && child.userData.skipHurtOverlay) return;
-                child.material.color.setHex(hurt ? 0xffaaaa : 0xffffff);
+                const baseColor = Number.isFinite(child.material.userData?.baseColor)
+                    ? child.material.userData.baseColor
+                    : 0xffffff;
+                child.material.color.setHex(hurt ? 0xffaaaa : baseColor);
                 child.material.vertexColors = hurt
                     ? false
                     : Boolean(child.geometry?.getAttribute?.('color'));

@@ -9,6 +9,7 @@ import EnumSkyBlock from "../../../util/EnumSkyBlock.js";
 import PlayerListOverlay from "./PlayerListOverlay.js";
 import Keyboard from "../../../util/Keyboard.js";
 import GuiFunctions from "../screens/GuiFunctions.js";
+import AchievementManager from "../../achievements/AchievementManager.js";
 
 const RADIATION_VIGNETTE_FULL = 20;
 
@@ -126,6 +127,8 @@ export default class IngameOverlay extends Gui {
         this.renderPointerLockNotice(stack);
 
         this.renderVoiceIndicator(stack);
+
+        this.renderAchievementToast(stack);
 
         if (this.minecraft.creditsScene?.active !== true) {
             stack.drawImage(this.window.canvasChat, 0, 0);
@@ -278,6 +281,18 @@ export default class IngameOverlay extends Gui {
         }
 
         context.putImageData(image, 0, 0);
+    }
+
+    renderAchievementToast(stack) {
+        const toast = AchievementManager.activeToast;
+        if (!toast) return;
+        const boxWidth = 170;
+        const boxHeight = 36;
+        const x = this.window.width - boxWidth - 6;
+        const y = 6;
+        this.drawRect(stack, x, y, x + boxWidth, y + boxHeight, 'black', 0.75);
+        this.drawString(stack, "Achievement Get!", x + 6, y + 5, 0xFFFFAA00, true, false);
+        this.drawString(stack, toast.name, x + 6, y + 18, 0xFFFFFFFF, true, false);
     }
 
     renderVoiceIndicator(stack) {

@@ -4,6 +4,7 @@ import Block from "../world/block/Block.js";
 import ShapedCraftingRecipe from "./recipe/ShapedCraftingRecipe.js";
 import ShapelessCraftingRecipe from "./recipe/ShapelessCraftingRecipe.js";
 import LeatherDyeRecipe from "./recipe/LeatherDyeRecipe.js";
+import EnchantingRecipe from "./recipe/EnchantingRecipe.js";
 
 export default class CraftingRegistry {
     static recipes = [];
@@ -498,6 +499,125 @@ export default class CraftingRegistry {
         this.registerBuildingRecipes();
         this.registerRailRecipes();
         this.registerMiscRecipes();
+        this.registerSurvivalExtras();
+    }
+
+    static registerSurvivalExtras() {
+        const B = BlockRegistry;
+        if (!B) return;
+        const IRON = B.ITEM_IRON.id;
+        const DUST = B.ITEM_BLUESTONE_DUST_PLACER.id;
+        const STICK = B.ITEM_STICK.id;
+        const STRING = B.ITEM_STRING.id;
+        const LEATHER = B.ITEM_LEATHER.id;
+
+        this.registerShapelessRecipe(B.ITEM_SLIMEBALL.id, 9, [B.SLIME.id]);
+        this.registerShapelessRecipe(B.ITEM_WHITE_DYE.id, 1, [B.ITEM_BONE_MEAL.id]);
+        this.registerShapelessRecipe(B.ITEM_LIME_DYE.id, 2, [B.ITEM_GREEN_DYE.id, B.ITEM_WHITE_DYE.id]);
+        this.registerShapelessRecipe(B.ITEM_GRAY_DYE.id, 2, [B.ITEM_BLACK_DYE.id, B.ITEM_WHITE_DYE.id]);
+        this.registerShapelessRecipe(B.ITEM_CYAN_DYE.id, 2, [B.ITEM_BLUE_DYE.id, B.ITEM_GREEN_DYE.id]);
+        this.registerShapelessRecipe(B.ITEM_PURPLE_DYE.id, 2, [B.ITEM_BLUE_DYE.id, B.ITEM_RED_DYE.id]);
+        this.registerShapelessRecipe(B.ITEM_BROWN_DYE.id, 2, [B.ITEM_RED_DYE.id, B.ITEM_GREEN_DYE.id]);
+
+        this.registerShapelessRecipe(STRING, 4, [B.WHITE_WOOL.id]);
+        this.registerShapedRecipe(B.ITEM_BOW.id, 1, 3, 3, [
+            0, STICK, STRING,
+            STICK, 0, STRING,
+            0, STICK, STRING
+        ]);
+        this.registerShapedRecipe(B.ITEM_ARROW.id, 4, 1, 3, [
+            B.FLINT.id, STICK, STRING
+        ]);
+
+        this.registerShapedRecipe(B.POLISHED_ANDESITE.id, 4, 2, 2, [
+            B.ANDESITE.id, B.ANDESITE.id,
+            B.ANDESITE.id, B.ANDESITE.id
+        ]);
+        this.registerShapedRecipe(B.POLISHED_GRANITE.id, 4, 2, 2, [
+            B.GRANITE.id, B.GRANITE.id,
+            B.GRANITE.id, B.GRANITE.id
+        ]);
+
+        this.registerShapedRecipe(B.TV.id, 1, 3, 3, [
+            IRON, B.GLASS.id, IRON,
+            IRON, B.CIRCUIT_BOARD.id, IRON,
+            IRON, IRON, IRON
+        ]);
+
+        this.registerShapelessRecipe(B.POLISHED_URANIUM_SAFE.id, 1, [
+            B.POLISHED_URANIUM.id, B.ITEM_CLAY_BALL.id
+        ]);
+
+        this.registerShapedRecipe(B.PUSH_BLOCK.id, 1, 3, 3, [
+            B.COBBLE_STONE.id, B.WOOD.id, B.COBBLE_STONE.id,
+            B.COBBLE_STONE.id, STICK, B.COBBLE_STONE.id,
+            B.COBBLE_STONE.id, B.WOOD.id, B.COBBLE_STONE.id
+        ]);
+
+        this.registerShapelessRecipe(B.ROPE.id, 1, [
+            STRING, STRING, STRING, STRING, B.ITEM_SLIMEBALL.id
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_PAINT_BRUSH.id, 1, [
+            STICK, B.WHITE_WOOL.id, B.ITEM_BLUE_DYE.id
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_ROAD_BUILDER.id, 1, [
+            B.GOLD_SHOVEL.id, DUST
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_CCTV_VIEWER.id, 1, [
+            IRON, B.GLASS.id, DUST
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_CHEESE_SLICE.id, 1, [
+            B.ITEM_BREAD_SLICE.id, B.ITEM_YELLOW_DYE.id
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_BURGER.id, 1, [
+            B.ITEM_BREAD_SLICE.id, B.ITEM_BREAD_SLICE.id,
+            B.ITEM_CHEESE_SLICE.id, B.ITEM_COOKED_BEEF.id
+        ]);
+
+        this.registerShapelessRecipe(B.MOLDY_CHEESE.id, 1, [
+            B.CHEESE.id, B.ITEM_ROTTEN_FLESH.id
+        ]);
+
+        for (const [key, material] of [
+            ['LEATHER', LEATHER],
+            ['CHAINMAIL', IRON]
+        ]) {
+            this.registerShapedRecipe(B[`${key}_HELMET`].id, 1, 3, 2, [
+                material, material, material,
+                material, 0, material
+            ]);
+            this.registerShapedRecipe(B[`${key}_CHESTPLATE`].id, 1, 3, 3, [
+                material, 0, material,
+                material, material, material,
+                material, material, material
+            ]);
+            this.registerShapedRecipe(B[`${key}_LEGGINGS`].id, 1, 3, 3, [
+                material, material, material,
+                material, 0, material,
+                material, 0, material
+            ]);
+            this.registerShapedRecipe(B[`${key}_BOOTS`].id, 1, 3, 2, [
+                material, 0, material,
+                material, 0, material
+            ]);
+        }
+
+        this.registerShapelessRecipe(B.TURTLE_HELMET.id, 1, [
+            LEATHER, LEATHER, LEATHER, LEATHER, LEATHER, B.ITEM_GREEN_DYE.id
+        ]);
+
+        this.registerShapelessRecipe(B.ITEM_STAGE2_ORB.id, 1, [
+            B.ITEM_STAGE1_ORB.id, B.ITEM_STAGE1_ORB.id
+        ]);
+        this.registerShapelessRecipe(B.ITEM_END_ORB.id, 1, [
+            B.ITEM_STAGE2_ORB.id, B.ITEM_STAGE2_ORB.id
+        ]);
+        this.registerRecipe(new EnchantingRecipe());
     }
 
     static registerMiscRecipes() {

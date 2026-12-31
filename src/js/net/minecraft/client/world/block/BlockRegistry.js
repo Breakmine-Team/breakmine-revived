@@ -56,6 +56,11 @@ import ItemChickenSpawnEgg from "./type/ItemChickenSpawnEgg.js";
 import ItemBurger from "./type/ItemBurger.js";
 import ItemGrilledCheese from "./type/ItemGrilledCheese.js";
 import ItemStick from "./type/ItemStick.js";
+import ItemBow from "./type/ItemBow.js";
+import BlockCobweb from "./type/BlockCobweb.js";
+import BlockIslandPortal from "./type/BlockIslandPortal.js";
+import ItemEnchantedBook from "./type/ItemEnchantedBook.js";
+import ItemEndOrb from "./type/ItemEndOrb.js";
 import ItemGeneric from "./type/ItemGeneric.js";
 import ItemPickaxe from "./type/ItemPickaxe.js";
 import ItemArmor from "./type/ItemArmor.js";
@@ -823,6 +828,16 @@ export class BlockRegistry {
 
         BlockRegistry.ITEM_BONE = new ItemGeneric(628, 'bone', 'Bone');
         BlockRegistry.ITEM_BONE_MEAL = new ItemBonemeal(627, 'bone_meal', 'Bone Meal');
+        BlockRegistry.ITEM_STRING = new ItemGeneric(640, 'string', 'String');
+        BlockRegistry.ITEM_ARROW = new ItemGeneric(641, 'arrow', 'Arrow');
+        BlockRegistry.ITEM_BOW = new ItemBow(642, 'Bow');
+        BlockRegistry.ITEM_LEATHER = new ItemGeneric(643, 'leather', 'Leather');
+        BlockRegistry.COBWEB = new BlockCobweb(644, 0);
+        BlockRegistry.ISLAND_PORTAL = new BlockIslandPortal(645, 0);
+        BlockRegistry.ITEM_STAGE1_ORB = new ItemGeneric(646, 'orb_stage1', 'Stage 1 Orb');
+        BlockRegistry.ITEM_STAGE2_ORB = new ItemGeneric(647, 'orb_stage2', 'Stage 2 Orb');
+        BlockRegistry.ITEM_END_ORB = new ItemEndOrb(648, 'orb_end', 'The End Orb');
+        BlockRegistry.ITEM_ENCHANTED_BOOK = new ItemEnchantedBook(649, 'Enchanted Book');
 
         BlockRegistry.ITEM_APPLE = new ItemApple(83, 14);
         BlockRegistry.ITEM_BREAD = new ItemBread(84, 15);
@@ -891,8 +906,7 @@ export class BlockRegistry {
             { key: 'CHAINMAIL', tex: 'chainmail', name: 'Chainmail', material: 'chainmail', points: { helmet: 2, chestplate: 5, leggings: 4, boots: 1 } },
             { key: 'IRON', tex: 'iron', name: 'Iron', material: 'iron', points: { helmet: 2, chestplate: 6, leggings: 5, boots: 2 } },
             { key: 'GOLD', tex: 'golden', name: 'Golden', material: 'gold', points: { helmet: 2, chestplate: 5, leggings: 3, boots: 1 } },
-            { key: 'DIAMOND', tex: 'diamond', name: 'Diamond', material: 'diamond', points: { helmet: 3, chestplate: 8, leggings: 6, boots: 3 } },
-            { key: 'NETHERITE', tex: 'netherite', name: 'Netherite', material: 'netherite', points: { helmet: 3, chestplate: 8, leggings: 6, boots: 3 } }
+            { key: 'DIAMOND', tex: 'diamond', name: 'Diamond', material: 'diamond', points: { helmet: 3, chestplate: 8, leggings: 6, boots: 3 } }
         ];
         const armorPieces = [
             ['HELMET', 'helmet', 'Helmet'],
@@ -913,7 +927,7 @@ export class BlockRegistry {
                 );
             }
         }
-        BlockRegistry.TURTLE_HELMET = new ItemArmor(armorId++, 'turtle_helmet', 'Turtle Shell', 'turtle', 'helmet', 2);
+        BlockRegistry.TURTLE_HELMET = new ItemArmor(592, 'turtle_helmet', 'Turtle Shell', 'turtle', 'helmet', 2);
 
         BlockRegistry.ITEM_BUCKET_EMPTY = new ItemBucketEmpty(118, 'bucket', 'Empty Bucket');
         BlockRegistry.ITEM_BUCKET_WATER = new ItemBucketWater(119, 'water_bucket', 'Water Bucket');
