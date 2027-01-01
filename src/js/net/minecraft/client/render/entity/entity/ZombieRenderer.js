@@ -30,6 +30,7 @@ export default class ZombieRenderer extends EntityRenderer {
         this.model.isSitting = false;
         this.model.isBlocking = false;
         this.model.isSleeping = false;
+        this.model.armPose = 'zombie';
 
         super.render(entity, partialTicks);
     }

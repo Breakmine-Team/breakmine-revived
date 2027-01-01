@@ -499,6 +499,10 @@ export default class PlayerRenderer extends EntityRenderer {
         this.model.isSitting = false;
         this.model.setRotationAngles(player, 0, 0, 0, 0, 0, 0);
         this.handModel.copyTransformOf(this.model.rightArm);
+        // Keep the first-person hand at its old offset now that the right arm
+        // pivot sits on the body side.
+        this.handModel.rotationPointX = this.model.rightArm.rotationPointX + 2.0;
+        this.handModel.rotationPointZ = this.model.rightArm.rotationPointZ - 2.0;
 
         this.handModel.render();
     }

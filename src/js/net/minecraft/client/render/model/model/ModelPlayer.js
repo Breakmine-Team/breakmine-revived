@@ -18,6 +18,7 @@ export default class ModelPlayer extends ModelBase {
         this.isSitting = false;
         this.isBlocking = false;
         this.isSleeping = false;
+        this.armPose = null;
 
         this.width = 64;
         this.height = 32;
@@ -30,10 +31,10 @@ export default class ModelPlayer extends ModelBase {
         this.body = new ModelRenderer("body", 64, 32);
 
         this.leftArm = new ModelRenderer("left_arm", 64, 32)
-            .setRotationPoint(-5.0, 2.0, 0.0);
+            .setRotationPoint(5.0, 2.0, 0.0);
 
         this.rightArm = new ModelRenderer("right_arm", 64, 32)
-            .setRotationPoint(-3.0, 2.0, -2.0);
+            .setRotationPoint(-5.0, 2.0, 0.0);
 
         this.rightLeg = new ModelRenderer("right_leg", 64, 32)
             .setRotationPoint(-2.0, 12.0, 0.0);
@@ -279,6 +280,22 @@ export default class ModelPlayer extends ModelBase {
         this.leftArm.rotateAngleZ -= Math.cos(timeAlive * 0.09) * 0.05 + 0.05;
         this.rightArm.rotateAngleX += Math.sin(timeAlive * 0.067) * 0.05;
         this.leftArm.rotateAngleX -= Math.sin(timeAlive * 0.067) * 0.05;
+
+        if (this.armPose === 'zombie') {
+            this.rightArm.rotateAngleX = -1.45 + Math.sin(timeAlive * 0.09) * 0.05;
+            this.leftArm.rotateAngleX = -1.45 - Math.sin(timeAlive * 0.09) * 0.05;
+            this.rightArm.rotateAngleY = 0.0;
+            this.leftArm.rotateAngleY = 0.0;
+            this.rightArm.rotateAngleZ = 0.0;
+            this.leftArm.rotateAngleZ = 0.0;
+        } else if (this.armPose === 'skeleton') {
+            this.rightArm.rotateAngleX = -1.25 + Math.sin(timeAlive * 0.09) * 0.05;
+            this.leftArm.rotateAngleX = -1.25 - Math.sin(timeAlive * 0.09) * 0.05;
+            this.rightArm.rotateAngleY = 0.0;
+            this.leftArm.rotateAngleY = 0.0;
+            this.rightArm.rotateAngleZ = -0.12;
+            this.leftArm.rotateAngleZ = 0.12;
+        }
     }
 
 }

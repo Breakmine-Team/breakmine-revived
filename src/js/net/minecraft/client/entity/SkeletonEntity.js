@@ -9,7 +9,8 @@ export default class SkeletonEntity extends HostileMobEntity {
     constructor(minecraft, world, id, x, y, z) {
         super(minecraft, world, id, x, y, z, 0.6, 1.99, 20.0, {
             name: "Skeleton",
-            ranged: true
+            ranged: true,
+            shootDamage: 2
         });
     }
 

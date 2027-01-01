@@ -10,10 +10,13 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         super(minecraft, world, id, x, y, z, width, height, health);
 
         this.hostileName = options.name || "Monster";
-        this.attackDamage = options.attackDamage ?? 3;
+        this.attackDamage = options.attackDamage ?? 2;
+        this.shootDamage = options.shootDamage ?? 2;
+        this.followRange = options.followRange ?? 16;
         this.ranged = options.ranged === true;
         this.attackCooldownTicks = 0;
-        this.shootCooldown = 20 + Math.floor(Math.random() * 30);
+        this.shootCooldown = 50 + Math.floor(Math.random() * 50);
+        this.sunBurnTicks = 0;
     }
 
     getEyeHeight() {
@@ -21,7 +24,7 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
     }
 
     getAIMoveSpeed() {
-        return this.ranged ? 0.1 : 0.12;
+        return this.ranged ? 0.085 : 0.09;
     }
 
     damageEntity(amount, attackerName, blockable = true, fromX = null, fromZ = null) {
@@ -48,6 +51,11 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
 
         this.fleeTicks = 0;
 
+        this.burnInDaylight();
+        if (this.isDead) {
+            return;
+        }
+
         if (this.attackCooldownTicks > 0) {
             this.attackCooldownTicks--;
         }
@@ -65,7 +73,7 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         const horizontalSq = dx * dx + dz * dz;
         const distSq = horizontalSq + dy * dy;
 
-        if (distSq > 24 * 24) {
+        if (distSq > this.followRange * this.followRange) {
             this.moveForward = 0.0;
             this.jumping = false;
             return;
@@ -77,25 +85,25 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         this.rotationYawHead = this.rotationYaw;
 
         if (this.ranged) {
-            if (horizontal > 9) {
-                this.moveForward = 0.8;
-            } else if (horizontal < 4.5) {
-                this.moveForward = -0.5;
+            if (horizontal > 10) {
+                this.moveForward = 0.6;
+            } else if (horizontal < 5.5) {
+                this.moveForward = -0.4;
             } else {
                 this.moveForward = 0.0;
             }
 
             this.shootCooldown--;
-            if (this.shootCooldown <= 0 && horizontalSq < 18 * 18) {
+            if (this.shootCooldown <= 0 && horizontalSq < 14 * 14 && horizontal > 2.0) {
                 this.shootAt(player);
-                this.shootCooldown = 40 + Math.floor(Math.random() * 20);
+                this.shootCooldown = 60 + Math.floor(Math.random() * 40);
             }
         } else {
             this.moveForward = distSq > 2.0 ? 0.9 : 0.0;
 
-            if (distSq <= 3.0 && this.attackCooldownTicks <= 0) {
+            if (distSq <= 2.8 && this.attackCooldownTicks <= 0) {
                 this.attackPlayer(player);
-                this.attackCooldownTicks = 20;
+                this.attackCooldownTicks = 30;
             }
         }
 
@@ -106,6 +114,22 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         }
         if (this.onGround && this.ranged && this.moveForward > 0 && Math.random() < 0.05) {
             this.jumping = true;
+        }
+    }
+
+    burnInDaylight() {
+        if (!this.world || typeof this.world.time !== 'number') {
+            return;
+        }
+        const time = ((this.world.time % 24000) + 24000) % 24000;
+        if (time >= 12000 || this.isInWater() || this.getEntityBrightness() < 0.7) {
+            this.sunBurnTicks = 0;
+            return;
+        }
+        this.sunBurnTicks++;
+        if (this.sunBurnTicks >= 20) {
+            this.sunBurnTicks = 0;
+            this.damageEntity(1, null, true);
         }
     }
 
@@ -121,20 +145,21 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
             player.damageEntity(this.attackDamage, this.hostileName);
         }
         if (typeof player.applyKnockback === 'function') {
-            player.applyKnockback(this.x, this.z, 0.4);
+            player.applyKnockback(this.x, this.z, 0.25);
         }
     }
 
     shootAt(player) {
         const eyeY = this.y + this.getEyeHeight();
         let dx = player.x - this.x;
-        let dy = (player.y + 1.2) - eyeY;
+        let dy = (player.y + 1.1) - eyeY;
         let dz = player.z - this.z;
         const length = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-        const speed = 1.5;
-        dx = dx / length * speed;
-        dy = dy / length * speed + 0.08;
-        dz = dz / length * speed;
+        const speed = 1.25;
+        // Small random spread so a skeleton does not hit every single shot.
+        dx = dx / length * speed + (Math.random() - 0.5) * 0.14;
+        dy = dy / length * speed + (Math.random() - 0.5) * 0.08;
+        dz = dz / length * speed + (Math.random() - 0.5) * 0.14;
 
         const arrow = new ArrowEntity(
             this.minecraft,
@@ -146,7 +171,7 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
             dy,
             dz,
             this,
-            3
+            this.shootDamage
         );
         this.world.addEntity(arrow);
     }

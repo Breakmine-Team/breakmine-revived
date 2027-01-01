@@ -9,7 +9,7 @@ export default class ZombieEntity extends HostileMobEntity {
     constructor(minecraft, world, id, x, y, z) {
         super(minecraft, world, id, x, y, z, 0.6, 1.95, 20.0, {
             name: "Zombie",
-            attackDamage: 3
+            attackDamage: 2
         });
     }
 

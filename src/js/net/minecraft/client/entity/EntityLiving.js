@@ -339,6 +339,9 @@ export default class EntityLiving extends Entity {
         if (this.isDead) {
             return;
         }
+        if (this === this.minecraft?.player && this.hurtTime > 0) {
+            return;
+        }
         const damage = this.applyArmorReduction(amount, blockable);
         this.health -= damage;
         this.playHurtSound(damage);
@@ -360,6 +363,9 @@ export default class EntityLiving extends Entity {
 
     damageEntity(amount, attackerName, blockable = true) {
         if (this.isDead) {
+            return;
+        }
+        if (this === this.minecraft?.player && this.hurtTime > 0) {
             return;
         }
         const damage = this.applyArmorReduction(amount, blockable);

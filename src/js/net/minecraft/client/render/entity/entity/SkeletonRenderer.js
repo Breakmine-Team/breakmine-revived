@@ -30,6 +30,7 @@ export default class SkeletonRenderer extends EntityRenderer {
         this.model.isSitting = false;
         this.model.isBlocking = false;
         this.model.isSleeping = false;
+        this.model.armPose = 'skeleton';
 
         super.render(entity, partialTicks);
     }

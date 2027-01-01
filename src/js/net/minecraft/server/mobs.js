@@ -5,10 +5,10 @@ import { getGeneratedColumn, getWorldType } from './WorldGen.js';
 import config from './config.js';
 
 const SPAWN_INTERVAL_TICKS = 300;
-const HOSTILE_SPAWN_INTERVAL_TICKS = 200;
-const MAX_HOSTILES = 8;
-const HOSTILE_MIN_DISTANCE = 12;
-const HOSTILE_MAX_DISTANCE = 36;
+const HOSTILE_SPAWN_INTERVAL_TICKS = 400;
+const MAX_HOSTILES = 5;
+const HOSTILE_MIN_DISTANCE = 16;
+const HOSTILE_MAX_DISTANCE = 40;
 const HOSTILE_LIFETIME_TICKS = 12000;
 const NIGHT_START = 13000;
 const NIGHT_END = 23000;
@@ -209,7 +209,7 @@ function tickHostileSpawning() {
             const spot = findHostileSpawnSpot(player, worldType);
             if (spot === null) continue;
 
-            const type = Math.random() < 0.5 ? 'Zombie' : 'Skeleton';
+            const type = Math.random() < 0.6 ? 'Zombie' : 'Skeleton';
             spawnedHostiles.push({x: spot.x, z: spot.z, tick: ticks});
             broadcastAnimalSpawn(type, spot.x, spot.y, spot.z, Math.random() * 360);
             break;

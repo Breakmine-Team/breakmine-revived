@@ -17,6 +17,10 @@ export default class BlockStone extends Block {
     getPreferredToolType() {
         return 'pickaxe';
     }
+
+    minimumToolLevel() {
+        return 'wood';
+    }
     
     getDrop(world, x, y, z) {
         return [4, 1];

@@ -25,6 +25,8 @@ export default class ArrowEntity extends Entity {
         this.motionY = motionY;
         this.motionZ = motionZ;
         this.updateRotationFromMotion();
+        this.prevRotationYaw = this.rotationYaw;
+        this.prevRotationPitch = this.rotationPitch;
     }
 
     updateRotationFromMotion() {
@@ -63,10 +65,10 @@ export default class ArrowEntity extends Entity {
         this.motionZ *= ArrowEntity.DRAG;
         this.updateRotationFromMotion();
 
-        for (let step = 0; step < 2; step++) {
-            const nx = this.x + this.motionX * 0.5;
-            const ny = this.y + this.motionY * 0.5;
-            const nz = this.z + this.motionZ * 0.5;
+        for (let step = 0; step < 4; step++) {
+            const nx = this.x + this.motionX * 0.25;
+            const ny = this.y + this.motionY * 0.25;
+            const nz = this.z + this.motionZ * 0.25;
 
             const blockId = this.world.getBlockAt(Math.floor(nx), Math.floor(ny), Math.floor(nz));
             if (blockId && blockId !== -1) {
@@ -126,7 +128,8 @@ export default class ArrowEntity extends Entity {
         const attackerName = isHostileArrow ? this.owner.hostileName : (this.owner?.username || null);
 
         if (entity === this.minecraft.player) {
-            if (!isHostileArrow) {
+            if (!isHostileArrow || entity.creative || entity.spectator) {
+                this.removeSelf();
                 return;
             }
             const damage = this.damage;
@@ -141,7 +144,7 @@ export default class ArrowEntity extends Entity {
         }
 
         if (typeof entity.applyKnockback === 'function') {
-            entity.applyKnockback(this.x, this.z, 0.3);
+            entity.applyKnockback(this.x, this.z, 0.2);
         }
 
         this.removeSelf();
