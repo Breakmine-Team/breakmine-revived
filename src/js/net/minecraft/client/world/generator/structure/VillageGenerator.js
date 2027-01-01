@@ -24,6 +24,7 @@ export default class VillageGenerator extends Generator {
         this.PODZOL_ID = BlockRegistry.PODZOL.getId();
         this.WATER_ID = BlockRegistry.WATER.getId();
         this.DOOR_ID = BlockRegistry.OAK_DOOR.getId();
+        this.DOOR_TOP_ID = BlockRegistry.OAK_DOOR_TOP.getId();
         this.TORCH_ID = BlockRegistry.TORCH.getId();
         this.CHEST_ID = BlockRegistry.CHEST.getId();
         this.FURNACE_ID = BlockRegistry.FURNACE.getId();
@@ -374,6 +375,7 @@ export default class VillageGenerator extends Generator {
         const doorData = ux !== 0 ? 4 : 2;
 
         this.place(doorX, surfaceY, doorZ, this.DOOR_ID, doorData);
+        this.place(doorX, surfaceY + 1, doorZ, this.DOOR_TOP_ID, doorData);
         this.place(doorX, floorY, doorZ, this.PATH_ID);
 
         const at = (u, v) => [

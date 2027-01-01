@@ -21,6 +21,7 @@ import { seedTextToLong } from "./generator/SeedUtil.js";
 import WorldGenerator from "./generator/WorldGenerator.js";
 import IslandsWorldGenerator from "./generator/IslandsWorldGenerator.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
+import { tickVillageMutts } from "./VillageMutts.js";
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from "../../util/WeatherConstants.js";
 import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
 
@@ -204,6 +205,8 @@ export default class World {
         }
 
         ThawManager.tick(this);
+
+        tickVillageMutts(this);
 
         let lightLevel = this.calculateSkylightSubtracted(1.0);
         if (lightLevel !== this.skylightSubtracted) {
