@@ -14,7 +14,15 @@ function hasAnyItem(player, ids) {
 
 export default class AchievementManager {
 
-    static definitions = [
+    static _definitions = null;
+
+    static get definitions() {
+        if (!this._definitions) this._definitions = this.buildDefinitions();
+        return this._definitions;
+    }
+
+    static buildDefinitions() {
+        return [
         {
             id: "first_steps",
             name: "First Steps",
@@ -97,7 +105,8 @@ export default class AchievementManager {
             icon: BlockRegistry.COBWEB.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.COBWEB.id, BlockRegistry.ITEM_STRING.id])
         }
-    ];
+        ];
+    }
 
     static unlocked = new Set();
     static toasts = [];
