@@ -10,7 +10,7 @@ const SECTION_VOLUME = 16 * 16 * 16;
 
 export default class ChunkProviderClient extends ChunkProvider {
 
-    static MAX_GENERATION_JOBS = 4;
+    static MAX_GENERATION_JOBS = 1;
 
     constructor(world) {
         super(world);

@@ -1,6 +1,7 @@
 import EnumCreativeInventoryTab from "../../../gui/EnumCreativeInventoryTab.js";
 import { ICON_FOOD_FULL, ICON_FOOD_HALF } from "../../../render/gui/FontIcons.js";
 import Item from "../Item.js";
+import ItemStack from "../../../item/ItemStack.js";
 
 export default class ItemTool extends Item {
     static materials = [null, 'wood', 'stone', 'iron', 'diamond', 'gold']
@@ -19,9 +20,11 @@ export default class ItemTool extends Item {
         this.description = name;
         this.material = material;
         this.toolType = toolType;
-        this.durability = ItemTool.materials.indexOf(material) * 64;
+        const materialIndex = ItemTool.materials.indexOf(material);
+        this.durability = (materialIndex > 0 ? materialIndex : 1) * 64;
         this.isTool = true;
         this.inventoryTab = EnumCreativeInventoryTab.TOOLS;
+        ItemStack.setMaxStackSize(id, 1);
     }
 
     efficiency() {

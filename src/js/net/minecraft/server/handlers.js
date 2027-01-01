@@ -49,7 +49,7 @@ import { setRadio, clearRadio, setBlockRadio, clearBlockRadio, sendRadioStates }
 import { RADIO_SOURCE_BLOCK, RADIO_UPDATE_PACKET_ID } from '../util/RadioConstants.js';
 import Block from '../client/world/block/Block.js';
 import { BlockRegistry } from '../client/world/block/BlockRegistry.js';
-import { getGeneratedColumn } from './WorldGen.js';
+import { getGeneratedBaseColumn } from './WorldGen.js';
 import { NO_MODULES } from '../util/environment.js';
 import {
     OFF_GRID_BEARING_CELL_PACKET_ID,
@@ -1643,7 +1643,7 @@ function seedGeneratedLiquids(player, playerChunkX, playerChunkZ) {
             if (player.generatedLiquidChunks.has(key)) continue;
             player.generatedLiquidChunks.add(key);
 
-            const blocks = getGeneratedColumn(cx, cz);
+            const blocks = getGeneratedBaseColumn(cx, cz);
             if (!blocks) continue;
 
             for (let y = 1; y < 160; y++) {

@@ -29,6 +29,12 @@ function sanitizeItemData(data) {
     }
 
     const result = {};
+    if (data.damage !== undefined) {
+        const damage = Math.floor(Number(data.damage));
+        if (Number.isFinite(damage) && damage >= 0 && damage <= 1000000) {
+            result.damage = damage;
+        }
+    }
     if (Array.isArray(data.cameras)) {
         const cameras = [];
         for (const entry of data.cameras.slice(0, 20)) {

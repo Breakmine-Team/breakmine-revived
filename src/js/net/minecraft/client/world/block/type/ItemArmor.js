@@ -11,13 +11,32 @@ export default class ItemArmor extends ItemGeneric {
         boots: 39
     };
 
+    static PIECE_DURABILITY = {
+        helmet: 11,
+        chestplate: 16,
+        leggings: 15,
+        boots: 13
+    };
+
+    static MATERIAL_MULTIPLIER = {
+        leather: 5,
+        chainmail: 15,
+        iron: 15,
+        gold: 7,
+        diamond: 33,
+        turtle: 25
+    };
+
     constructor(id, textureName, name, material, armorSlot, armorPoints) {
         super(id, 0, name);
         this.tex = textureName;
         this.material = material;
         this.armorSlot = armorSlot;
         this.armorPoints = armorPoints;
+        this.durability = (ItemArmor.PIECE_DURABILITY[armorSlot] || 1)
+            * (ItemArmor.MATERIAL_MULTIPLIER[material] || 5);
         this.inventoryTab = EnumCreativeInventoryTab.COMBAT;
+        ItemStack.setMaxStackSize(id, 1);
     }
 
     getTextureForFace(face) {

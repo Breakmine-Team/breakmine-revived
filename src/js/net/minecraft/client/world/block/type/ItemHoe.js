@@ -37,6 +37,7 @@ export default class ItemHoe extends ItemTool {
         }
 
         this.notifyServerTilling(world, clickedX, clickedY, clickedZ);
+        this.damageInWorld(world, itemstack, 1);
     }
 
     canTill(world, x, y, z) {

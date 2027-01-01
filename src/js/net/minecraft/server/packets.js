@@ -117,7 +117,7 @@ function sendSpawnPosition(player) {
     player.ws.send(makePacket(0x05, data));
 }
 
-const CLIENT_TERRAIN_VIEW_DISTANCE = 4;
+const CLIENT_TERRAIN_VIEW_DISTANCE = 3;
 
 let flatTerrainLayers = null;
 

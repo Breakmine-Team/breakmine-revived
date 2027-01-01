@@ -1,6 +1,7 @@
 import Entity from "./Entity.js";
 import MathHelper from "../../util/MathHelper.js";
 import { getEnchantmentLevel } from "../enchanting/EnchantmentRegistry.js";
+import Block from "../world/block/Block.js";
 
 export default class EntityLiving extends Entity {
 
@@ -280,8 +281,29 @@ export default class EntityLiving extends Entity {
             if (protection > 0) {
                 amount *= Math.max(0.2, 1 - protection * 0.08);
             }
+            this.damageArmor(inventory, amount);
         }
         return amount;
+    }
+
+    damageArmor(inventory, amount) {
+        const player = this.minecraft?.player;
+        if (this === player && (player.creative || player.spectator)) {
+            return;
+        }
+        if (!(amount > 0)) {
+            return;
+        }
+        const world = this.minecraft?.world || this.world;
+        const loss = Math.max(1, Math.floor(amount / 4));
+        for (let slot = 36; slot <= 39; slot++) {
+            const stack = inventory.getItemInSlot(slot);
+            if (!stack || stack.isEmpty()) continue;
+            const item = Block.getById(stack.getType());
+            if (!item || typeof item.damageInWorld !== 'function') continue;
+            if (typeof item.getMaxDurability === 'function' && item.getMaxDurability() <= 0) continue;
+            item.damageInWorld(world, stack, loss);
+        }
     }
 
     applyKnockback(fromX, fromZ, strength = 0.4) {

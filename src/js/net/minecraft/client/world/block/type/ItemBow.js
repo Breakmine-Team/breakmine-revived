@@ -17,6 +17,7 @@ export default class ItemBow extends Item {
         this.inventoryTab = EnumCreativeInventoryTab.COMBAT;
         this.isTool = true;
         this.toolType = 'bow';
+        this.durability = 384;
         this.lastUse = new WeakMap();
         ItemStack.setMaxStackSize(id, 1);
     }
@@ -97,6 +98,7 @@ export default class ItemBow extends Item {
         if (minecraft.soundManager && typeof minecraft.soundManager.playSound === 'function') {
             minecraft.soundManager.playSound('random.pop', player.x, player.y, player.z, 10, 1.4);
         }
+        this.damageInWorld(world, itemstack, 1);
         return true;
     }
 }

@@ -1811,7 +1811,7 @@ export default class Minecraft {
         let preferredType = block.getPreferredToolType()
         if (tool && (!preferredType || tool.toolType === preferredType)) {
             let eff = tool.efficiency() || 1
-            const efficiencyLevel = EnchantmentRegistry.getEnchantmentLevel(heldItem, 'efficiency')
+            const efficiencyLevel = getEnchantmentLevel(heldItem, 'efficiency')
             if (efficiencyLevel > 0) eff *= 1 + efficiencyLevel * 0.5
             requiredTicks = Math.ceil(requiredTicks / eff)
         } else {
@@ -1933,7 +1933,22 @@ export default class Minecraft {
             this.playerController.sendBlockDiggingPacket(2, blockPos, 0);
         }
 
+        if (tool && block.getHardness() > 0) {
+            this.damageHeldTool(1);
+        }
+
         this.worldRenderer.flushRebuild = true;
+    }
+
+    damageHeldTool(amount = 1) {
+        const player = this.player;
+        if (!player || player.creative || player.spectator) return;
+        const stack = player.inventory.getItemInSelectedSlot();
+        if (!stack || stack.isEmpty()) return;
+        const item = Block.getById(stack.getType());
+        if (item && typeof item.damageInWorld === 'function') {
+            item.damageInWorld(this.world, stack, amount);
+        }
     }
 
     onKeyPressed(button) {
@@ -3100,6 +3115,9 @@ export default class Minecraft {
         if (typeof entity.applyKnockback === 'function') {
             entity.applyKnockback(this.player.x, this.player.z, knockback);
         }
+        const heldItem = this.player.inventory.getItemInSelectedSlot();
+        const heldBlock = heldItem && !heldItem.isEmpty() ? Block.getById(heldItem.getType()) : null;
+        this.damageHeldTool(heldBlock?.toolType === 'sword' ? 2 : 1);
         this.player.swingArm();
 
         if (!this.isSingleplayer()) {
@@ -3186,7 +3204,7 @@ export default class Minecraft {
         if (item && item.isTool && item.toolType && typeof item.getAttackDamage === 'function') {
             damage = item.getAttackDamage();
         }
-        const sharpness = EnchantmentRegistry.getEnchantmentLevel(heldItem, 'sharpness');
+        const sharpness = getEnchantmentLevel(heldItem, 'sharpness');
         if (sharpness > 0) {
             damage += sharpness;
         }

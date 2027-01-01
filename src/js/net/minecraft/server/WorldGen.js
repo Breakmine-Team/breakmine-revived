@@ -119,7 +119,7 @@ class ServerChunk {
 }
 
 const baseCache = new Map();
-const BASE_CACHE_MAX = 256;
+const BASE_CACHE_MAX = 512;
 
 function getBaseBlocks(chunkX, chunkZ, worldType = getWorldType()) {
     const key = getGeneratorKey(worldType) + ':' + chunkX + ',' + chunkZ;
@@ -138,7 +138,7 @@ function getBaseBlocks(chunkX, chunkZ, worldType = getWorldType()) {
 }
 
 const blockCache = new Map();
-const BLOCK_CACHE_MAX = 64;
+const BLOCK_CACHE_MAX = 512;
 
 function getColumnEntry(chunkX, chunkZ, worldType = getWorldType()) {
     if (worldType === 'flat') return null;
@@ -221,6 +221,10 @@ function getGeneratedColumn(chunkX, chunkZ, worldType = getWorldType()) {
     return getColumnBlocks(chunkX, chunkZ, worldType);
 }
 
+function getGeneratedBaseColumn(chunkX, chunkZ, worldType = getWorldType()) {
+    return getBaseBlocks(chunkX, chunkZ, worldType);
+}
+
 function getFlatBlockId(worldY) {
     return flatBlockId(worldY);
 }
@@ -297,7 +301,7 @@ function findSpawnInRadius(radius, getBlocks, requireDry, worldType = getWorldTy
 }
 
 const probeCache = new Map();
-const PROBE_CACHE_MAX = 256;
+const PROBE_CACHE_MAX = 512;
 
 function getProbeBlocks(chunkX, chunkZ, worldType = getWorldType()) {
     if (worldType === 'flat') return null;
@@ -419,5 +423,6 @@ export {
     getBaseBlockAt,
     getSpawnPosition,
     getGeneratedColumn,
+    getGeneratedBaseColumn,
     getFlatBlockId
 };

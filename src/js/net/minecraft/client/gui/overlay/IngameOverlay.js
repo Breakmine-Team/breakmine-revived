@@ -10,6 +10,7 @@ import PlayerListOverlay from "./PlayerListOverlay.js";
 import Keyboard from "../../../util/Keyboard.js";
 import GuiFunctions from "../screens/GuiFunctions.js";
 import AchievementManager from "../../achievements/AchievementManager.js";
+import { drawDurabilityBar } from "../../render/gui/DurabilityBar.js";
 
 const RADIATION_VIGNETTE_FULL = 20;
 
@@ -695,6 +696,13 @@ export default class IngameOverlay extends Gui {
 
         if (this.itemCountsDrawn) {
             stack.drawImage(canvas, 0, 0);
+        }
+
+        for (let i = 0; i < 9; i++) {
+            const itemStack = this.minecraft.player.inventory.getItemInSlot(i);
+            if (!itemStack.isEmpty()) {
+                drawDurabilityBar(stack, x + i * 20 + 5, y + 17, itemStack);
+            }
         }
     }
 

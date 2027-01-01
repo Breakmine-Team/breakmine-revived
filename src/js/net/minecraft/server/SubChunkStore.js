@@ -18,44 +18,74 @@ class SubChunkStore {
     constructor(worldType = null) {
         this.worldType = worldType;
         this.sections = new Map();
+        this.changes = new Map();
         this.dirty = new Set();
         this.compressed = new Map();
     }
 
     clear() {
         this.sections.clear();
+        this.changes.clear();
         this.dirty.clear();
         this.compressed.clear();
     }
 
     get size() {
-        return this.sections.size;
+        let count = this.sections.size;
+        for (const key of this.changes.keys()) {
+            if (!this.sections.has(key)) count++;
+        }
+        return count;
     }
 
     has(cx, cz, sy) {
-        return this.sections.has(`${cx},${cz},${sy}`);
+        const key = `${cx},${cz},${sy}`;
+        return this.sections.has(key) || this.changes.has(key);
     }
 
     hasChunk(cx, cz) {
         for (let sy = 0; sy <= MAX_SECTION_INDEX; sy++) {
-            if (this.sections.has(`${cx},${cz},${sy}`)) return true;
+            if (this.has(cx, cz, sy)) return true;
         }
         return false;
     }
 
     getOrCreate(cx, cz, sy) {
         const key = `${cx},${cz},${sy}`;
-        let data = this.sections.get(key);
-        if (data) return data;
-        data = this.generateSection(cx, cz, sy);
-        this.sections.set(key, data);
-        this.dirty.add(key);
-        this.compressed.delete(key);
-        return data;
+        const existing = this.sections.get(key);
+        if (existing) return existing;
+        return this.materializeSection(cx, cz, sy);
     }
 
     get(cx, cz, sy) {
-        return this.sections.get(`${cx},${cz},${sy}`);
+        const key = `${cx},${cz},${sy}`;
+        const existing = this.sections.get(key);
+        if (existing) return existing;
+        if (this.changes.has(key)) return this.materializeSection(cx, cz, sy);
+        return undefined;
+    }
+
+    materializeSection(cx, cz, sy) {
+        const key = `${cx},${cz},${sy}`;
+        let data = this.sections.get(key);
+        if (!data) {
+            data = this.generateSection(cx, cz, sy);
+            this.sections.set(key, data);
+            this.dirty.add(key);
+            this.compressed.delete(key);
+        }
+
+        const edits = this.changes.get(key);
+        if (edits) {
+            for (const [index, state] of edits) {
+                data.writeUInt16LE(state & 0xFFFF, index * 2);
+            }
+            this.changes.delete(key);
+            this.dirty.add(key);
+            this.compressed.delete(key);
+        }
+
+        return data;
     }
 
     generateSection(cx, cz, sy) {
@@ -83,9 +113,16 @@ class SubChunkStore {
 
     readBlockState(x, y, z) {
         if (y < 0 || y > 255) return null;
-        const data = this.get(chunkCoords(x), chunkCoords(z), y >> 4);
+        const key = `${chunkCoords(x)},${chunkCoords(z)},${y >> 4}`;
+        const index = sectionIndex(x & 15, y & 15, z & 15);
+        const edits = this.changes.get(key);
+        if (edits) {
+            const state = edits.get(index);
+            if (state !== undefined) return state;
+        }
+        const data = this.sections.get(key);
         if (!data) return null;
-        return data.readUInt16LE(sectionIndex(x & 15, y & 15, z & 15) * 2);
+        return data.readUInt16LE(index * 2);
     }
 
     writeBlockState(x, y, z, blockState) {
@@ -94,9 +131,23 @@ class SubChunkStore {
         const cz = chunkCoords(z);
         const sy = y >> 4;
         const key = `${cx},${cz},${sy}`;
-        const data = this.getOrCreate(cx, cz, sy);
-        data.writeUInt16LE(blockState & 0xFFFF, sectionIndex(x & 15, y & 15, z & 15) * 2);
-        this.dirty.add(key);
+        const index = sectionIndex(x & 15, y & 15, z & 15);
+        const state = blockState & 0xFFFF;
+
+        const data = this.sections.get(key);
+        if (data) {
+            data.writeUInt16LE(state, index * 2);
+            this.dirty.add(key);
+            this.compressed.delete(key);
+            return true;
+        }
+
+        let edits = this.changes.get(key);
+        if (!edits) {
+            edits = new Map();
+            this.changes.set(key, edits);
+        }
+        edits.set(index, state);
         this.compressed.delete(key);
         return true;
     }
@@ -124,6 +175,19 @@ class SubChunkStore {
                 }
             }
         }
+        for (const [key, edits] of this.changes.entries()) {
+            const [cx, cz, sy] = key.split(',').map(Number);
+            for (const [idx, state] of edits) {
+                if ((state >> 4) !== 0) {
+                    callback(
+                        cx * 16 + (idx & 15),
+                        sy * 16 + ((idx >> 8) & 15),
+                        cz * 16 + ((idx >> 4) & 15),
+                        state
+                    );
+                }
+            }
+        }
     }
 
     getChunkSections(cx, cz) {
@@ -136,6 +200,11 @@ class SubChunkStore {
     }
 
     serializeSections() {
+        for (const key of Array.from(this.changes.keys())) {
+            const [cx, cz, sy] = key.split(',').map(Number);
+            this.materializeSection(cx, cz, sy);
+        }
+
         const out = [];
         for (const [key, data] of this.sections.entries()) {
             let compressed = this.compressed.get(key);
@@ -168,8 +237,10 @@ class SubChunkStore {
         const data = SubChunkStore.decompressSection(compressed);
         if (!data) return false;
         const key = `${cx},${cz},${sy}`;
+        this.changes.delete(key);
         this.sections.set(key, data);
         this.compressed.set(key, compressed);
+        this.dirty.delete(key);
         return true;
     }
 }

@@ -3,6 +3,7 @@ import Item from "../Item.js";
 import Block from "../Block.js";
 import { BlockRegistry } from "../BlockRegistry.js";
 import BlockPosition from "../../../../util/BlockPosition.js";
+import ItemStack from "../../../item/ItemStack.js";
 
 export default class ItemFlint extends Item {
 
@@ -10,7 +11,9 @@ export default class ItemFlint extends Item {
         super(id, textureSlotId);
         this.description = "Flint and Steel";
         this.isTool = false;
+        this.durability = 64;
         this.inventoryTab = EnumCreativeInventoryTab.TOOLS;
+        ItemStack.setMaxStackSize(id, 1);
     }
 
     getTextureForFace(face) {
@@ -60,6 +63,8 @@ export default class ItemFlint extends Item {
                 faceValue
             );
         }
+
+        this.damageInWorld(world, itemstack, 1);
     }
 
     placeFire(world, x, y, z) {

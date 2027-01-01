@@ -5,6 +5,7 @@ import GuiTooltip from "../widgets/GuiTooltip.js";
 import ItemStack from "../../item/ItemStack.js";
 import Keyboard from "../../../util/Keyboard.js";
 import { describeStack } from "../../enchanting/EnchantmentRegistry.js";
+import { drawDurabilityBar } from "../../render/gui/DurabilityBar.js";
 
 export default class GuiContainer extends GuiScreen {
 
@@ -89,7 +90,8 @@ export default class GuiContainer extends GuiScreen {
                     let slotX = this.x + this.hoverSlot.x;
                     let slotY = this.y + this.hoverSlot.y;
                     const enchantText = describeStack(itemStack);
-                    let tooltipText = `${block.getDescription()}${enchantText ? `\n${enchantText}` : ""}\n${this.getShiftTooltipText(block)}§8${BlockRegistry.getNamespacedKeyFromId(hoveredTypeId)} (#${hoveredTypeId})\n§9${block.mod ?? "Unknown Mod"}§r`;
+                    const durabilityText = typeof block.getDurabilityText === 'function' ? block.getDurabilityText(itemStack) : "";
+                    let tooltipText = `${block.getDescription()}${durabilityText ? `\n${durabilityText}` : ""}${enchantText ? `\n${enchantText}` : ""}\n${this.getShiftTooltipText(block)}§8${BlockRegistry.getNamespacedKeyFromId(hoveredTypeId)} (#${hoveredTypeId})\n§9${block.mod ?? "Unknown Mod"}§r`;
                     let tooltip = new GuiTooltip(this.minecraft, tooltipText, slotX, slotY, 16, 16);
                     tooltip.render(stack, mouseX, mouseY, partialTicks);
                 }
@@ -118,6 +120,9 @@ export default class GuiContainer extends GuiScreen {
             if (!itemStack.isEmpty()) {
                 let typeId = itemStack.getType();
                 let block = Block.getById(typeId);
+                if (block !== null) {
+                    drawDurabilityBar(stack, this.x + slot.x + 2, this.y + slot.y + 14, itemStack);
+                }
                 if (block !== null && itemStack.getCount() > 1) {
                     this.minecraft.fontRenderer.drawString(
                         stack,
@@ -133,6 +138,7 @@ export default class GuiContainer extends GuiScreen {
         this.minecraft.itemRenderer.renderCursor(stack);
 
         const cursorItem = this.minecraft.player.inventory.itemInCursor;
+        drawDurabilityBar(stack, mouseX - 6, mouseY + 6, cursorItem);
         if (!cursorItem.isEmpty() && cursorItem.getCount() > 1) {
             const countText = cursorItem.getCount().toString();
             const countWidth = this.getStringWidth(stack, countText);
