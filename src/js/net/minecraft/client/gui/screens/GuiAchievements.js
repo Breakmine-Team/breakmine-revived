@@ -1,5 +1,6 @@
 import GuiScreen from "../GuiScreen.js";
 import GuiButton from "../widgets/GuiButton.js";
+import GuiAchievementSlotContainer from "../widgets/GuiAchievementSlotContainer.js";
 import AchievementManager from "../../achievements/AchievementManager.js";
 
 export default class GuiAchievements extends GuiScreen {
@@ -8,13 +9,22 @@ export default class GuiAchievements extends GuiScreen {
         super();
         this.pauseGame = true;
         this.previousScreen = previousScreen;
+        this.slotContainer = null;
+        this.selectedIndex = -1;
     }
 
     init() {
         super.init();
+        this.slotContainer = new GuiAchievementSlotContainer(this, AchievementManager.definitions);
+        this.selectedIndex = -1;
+
         this.buttonList.push(new GuiButton(this.minecraft, "Done", this.width / 2 - 100, this.height - 40, 200, 20, () => {
             this.minecraft.displayScreen(this.previousScreen);
         }));
+    }
+
+    setSelectedAchievement(index) {
+        this.selectedIndex = index;
     }
 
     drawScreen(stack, mouseX, mouseY, partialTicks) {
@@ -23,18 +33,49 @@ export default class GuiAchievements extends GuiScreen {
         const definitions = AchievementManager.definitions;
         const unlockedCount = definitions.filter(def => AchievementManager.isUnlocked(def.id)).length;
 
-        this.drawCenteredString(stack, "Achievements", this.width / 2, 20, 0xFFFFFFFF, false);
-        this.drawCenteredString(stack, `${unlockedCount} / ${definitions.length}`, this.width / 2, 34, 0xFFAAAAAA, false);
+        this.drawCenteredString(stack, "Achievements", this.width / 2, 14, 0xFFFFFFFF, false);
+        this.drawCenteredString(stack, `${unlockedCount} / ${definitions.length} unlocked`, this.width / 2, 32, 0xFFAAAAAA, false);
 
-        let y = 60;
-        for (const def of definitions) {
-            const unlocked = AchievementManager.isUnlocked(def.id);
-            const color = unlocked ? 0xFF55FF55 : 0xFF777777;
-            this.drawString(stack, `${unlocked ? "[X]" : "[ ]"} ${def.name}`, 60, y, color, true, false);
-            this.drawString(stack, def.description, 80, y + 11, unlocked ? 0xFFCCCCCC : 0xFF666666, true, false);
-            y += 28;
+        if (this.slotContainer) {
+            this.slotContainer.drawScreen(stack, mouseX, mouseY, partialTicks);
         }
 
         super.drawScreen(stack, mouseX, mouseY, partialTicks);
+    }
+
+    mouseClicked(mouseX, mouseY, mouseButton) {
+        if (this.slotContainer) {
+            this.slotContainer.mouseClicked(mouseX, mouseY, mouseButton);
+        }
+        super.mouseClicked(mouseX, mouseY, mouseButton);
+    }
+
+    mouseDragged(mouseX, mouseY, mouseButton) {
+        if (this.slotContainer) {
+            this.slotContainer.mouseDragged(mouseX, mouseY, mouseButton);
+        }
+        super.mouseDragged(mouseX, mouseY, mouseButton);
+    }
+
+    mouseReleased(mouseX, mouseY, mouseButton) {
+        if (this.slotContainer) {
+            this.slotContainer.mouseReleased(mouseX, mouseY, mouseButton);
+        }
+        super.mouseReleased(mouseX, mouseY, mouseButton);
+    }
+
+    mouseScrolled(mouseX, mouseY, amount) {
+        if (this.slotContainer) {
+            this.slotContainer.mouseScrolled(mouseX, mouseY, amount);
+        }
+    }
+
+    onScroll(mouseX, mouseY, amount) {
+        if (this.slotContainer) {
+            this.slotContainer.mouseScrolled(mouseX, mouseY, amount);
+        }
+    }
+
+    onClose() {
     }
 }

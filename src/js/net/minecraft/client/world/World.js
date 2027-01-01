@@ -17,7 +17,7 @@ import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
 import ThawManager from "../freezing/ThawManager.js";
 import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
-import { seedTextToLong } from "./generator/ColumnGenerator.js";
+import { seedTextToLong } from "./generator/SeedUtil.js";
 import WorldGenerator from "./generator/WorldGenerator.js";
 import IslandsWorldGenerator from "./generator/IslandsWorldGenerator.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";

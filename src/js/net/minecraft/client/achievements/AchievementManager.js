@@ -19,12 +19,14 @@ export default class AchievementManager {
             id: "first_steps",
             name: "First Steps",
             description: "Play Breakmine",
+            icon: BlockRegistry.GRASS.id,
             check: () => true
         },
         {
             id: "getting_wood",
             name: "Getting Wood",
             description: "Get a log",
+            icon: BlockRegistry.LOG.id,
             check: (player) => hasAnyItem(player, [
                 BlockRegistry.LOG.id, BlockRegistry.SPRUCE_LOG.id, BlockRegistry.BIRCH_LOG.id,
                 BlockRegistry.JUNGLE_LOG.id, BlockRegistry.ACACIA_LOG.id, BlockRegistry.DARK_OAK_LOG.id,
@@ -36,54 +38,63 @@ export default class AchievementManager {
             id: "stone_age",
             name: "Stone Age",
             description: "Get cobblestone",
+            icon: BlockRegistry.COBBLE_STONE.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.COBBLE_STONE.id])
         },
         {
             id: "diamonds",
             name: "Diamonds!",
             description: "Get a diamond",
+            icon: BlockRegistry.ITEM_DIAMOND.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.ITEM_DIAMOND.id])
         },
         {
             id: "hot_topic",
             name: "Hot Topic",
             description: "Enter the Hell dimension",
+            icon: BlockRegistry.HELLSTONE.id,
             check: (player, world) => (world.dimension ?? 0) === 1 || world.worldType === "hellish"
         },
         {
             id: "floating_isles",
             name: "Floating Isles",
             description: "Enter the Floating Island dimension",
+            icon: BlockRegistry.ISLAND_PORTAL.id,
             check: (player, world) => (world.dimension ?? 0) === 3 || world.worldType === "islands"
         },
         {
             id: "orb_stage_1",
             name: "Stage 1 Orb",
             description: "Find a Stage 1 Orb in a dungeon chest",
+            icon: BlockRegistry.ITEM_STAGE1_ORB.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.ITEM_STAGE1_ORB.id])
         },
         {
             id: "orb_stage_2",
             name: "Stage 2 Orb",
             description: "Get a Stage 2 Orb",
+            icon: BlockRegistry.ITEM_STAGE2_ORB.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.ITEM_STAGE2_ORB.id])
         },
         {
             id: "the_end_orb",
             name: "The End Orb",
             description: "Craft The End Orb",
+            icon: BlockRegistry.ITEM_END_ORB.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.ITEM_END_ORB.id])
         },
         {
             id: "librarian",
             name: "Librarian",
             description: "Find an enchanted book in a dungeon chest",
+            icon: BlockRegistry.ITEM_ENCHANTED_BOOK.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.ITEM_ENCHANTED_BOOK.id])
         },
         {
             id: "sticky",
             name: "Sticky Situation",
             description: "Get a cobweb or string",
+            icon: BlockRegistry.COBWEB.id,
             check: (player) => hasAnyItem(player, [BlockRegistry.COBWEB.id, BlockRegistry.ITEM_STRING.id])
         }
     ];
