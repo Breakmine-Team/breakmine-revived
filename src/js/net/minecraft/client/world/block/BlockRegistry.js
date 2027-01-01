@@ -818,6 +818,7 @@ export class BlockRegistry {
         BlockRegistry.FLOWER_CORNFLOWER = new BlockFlower(199, 0, "cornflower", "Cornflower");
         BlockRegistry.FLOWER_WITHER_ROSE = new BlockFlower(200, 0, "wither_rose", "Wither Rose");
         BlockRegistry.GRASS_PLANT = new BlockGrassPlant(201, 0, "grass", "Grass Plant");
+        BlockRegistry.FERN = new BlockGrassPlant(650, 0, "fern", "Fern");
 
         BlockRegistry.OAK_SAPLING = new BlockSapling(621, 0, "oak", "Oak Sapling");
         BlockRegistry.SPRUCE_SAPLING = new BlockSapling(622, 0, "spruce", "Spruce Sapling");

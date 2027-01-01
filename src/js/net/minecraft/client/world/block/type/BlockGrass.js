@@ -27,6 +27,10 @@ export default class BlockGrass extends Block {
             return 0x7cbd6b;
         }
 
+        if (typeof world.getGrassColorAt === 'function') {
+            return world.getGrassColorAt(x, y, z);
+        }
+
         if (typeof world.getBiomeAt === 'function') {
             const biome = world.getBiomeAt(x, z);
             if (biome && typeof biome.getGrassColor === 'function') {

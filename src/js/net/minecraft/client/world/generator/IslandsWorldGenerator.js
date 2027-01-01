@@ -35,6 +35,7 @@ export default class IslandsWorldGenerator extends Generator {
         this.DIRT_ID = BlockRegistry.DIRT.getId();
         this.GRASS_ID = BlockRegistry.GRASS.getId();
         this.GRASS_PLANT_ID = BlockRegistry.GRASS_PLANT.getId();
+        this.FERN_ID = BlockRegistry.FERN.getId();
         this.WATER_ID = BlockRegistry.WATER.getId();
         this.COAL_ORE_ID = BlockRegistry.COAL_ORE.getId();
         this.IRON_ORE_ID = BlockRegistry.IRON_ORE.getId();
@@ -252,7 +253,7 @@ export default class IslandsWorldGenerator extends Generator {
                 if (roll > 1) continue;
 
                 const plantId = roll === 0
-                    ? this.GRASS_PLANT_ID
+                    ? (this.random.nextInt(3) === 0 ? this.FERN_ID : this.GRASS_PLANT_ID)
                     : this.FLOWER_IDS[this.random.nextInt(this.FLOWER_IDS.length)];
 
                 primer.set(x, surface + 1, z, plantId);

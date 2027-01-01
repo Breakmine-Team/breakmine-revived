@@ -62,6 +62,7 @@ export default class WorldGenerator extends Generator {
             BlockRegistry.FLOWER_WITHER_ROSE.getId(),
         ];
         this.GRASS_PLANT_ID = BlockRegistry.GRASS_PLANT.getId();
+        this.FERN_ID = BlockRegistry.FERN.getId();
         this.LOG_ID = BlockRegistry.LOG.getId();
         this.LEAVE_ID = BlockRegistry.LEAVE.getId();
 
@@ -542,6 +543,8 @@ export default class WorldGenerator extends Generator {
 
                 if (jungleHere && this.random.nextInt(5) === 0) {
                     this.world.setBlockAt(plantX, plantY, plantZ, BlockRegistry.BUSH.getId());
+                } else if (!jungleHere && this.random.nextInt(5) === 0) {
+                    this.world.setBlockAt(plantX, plantY, plantZ, this.FERN_ID);
                 } else {
                     this.world.setBlockAt(plantX, plantY, plantZ, this.GRASS_PLANT_ID);
                 }

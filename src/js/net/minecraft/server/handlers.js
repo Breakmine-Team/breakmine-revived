@@ -9,6 +9,7 @@ import { handleCommand } from './commands.js';
 import {
     sendLoginSuccess,
     sendJoinGame,
+    sendWorldInfo,
     sendServerRules,
     sendServerMods,
     sendSpawnPosition,
@@ -358,6 +359,7 @@ function handleLoginPacket(player, packetId, buffer, offset) {
         sendLoginSuccess(player);
         sendServerRules(player);
         sendJoinGame(player);
+        sendWorldInfo(player);
         sendServerMods(player);
         sendSpawnPosition(player);
 
@@ -1599,6 +1601,7 @@ function finishDimensionChange(player, targetDimension) {
         }));
     }
 
+    sendWorldInfo(player);
     checkAndSendChunks(player);
     sendSpawnPosition(player);
     sendPlayerPositionLook(player);

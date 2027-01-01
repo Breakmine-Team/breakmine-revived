@@ -13,6 +13,7 @@ import Logger from './logger.js';
 import { getPlayers, isSpectator, savePlayerData, findPlayerByUsername } from './players.js';
 import { getWorldTime, setWorldTime, addWorldChange, getBlockAt as getServerBlockAt } from './world.js';
 import { makePacket, writeString } from './protocol.js';
+import { getWorldSeedText } from './WorldGen.js';
 import config from './config.js';
 
 const ENTITY_VIEW_RANGE = 64;
@@ -220,7 +221,7 @@ function createWorldAdapter() {
             broadcastTimeUpdate();
         },
         get seed() {
-            return config.seed;
+            return getWorldSeedText();
         },
         setBlockAt(x, y, z, typeId) {
             const bx = Math.floor(x);

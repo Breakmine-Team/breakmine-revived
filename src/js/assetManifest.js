@@ -163,7 +163,7 @@ export const atlasBlockTextures = [
     "sapling_jungle.png", "sapling_acacia.png", "sapling_roofed_oak.png",
     "azure_bluet.png", "red_tulip.png", "orange_tulip.png", "white_tulip.png",
     "pink_tulip.png", "oxeye_daisy.png", "cornflower.png", "wither_rose.png",
-    "grass.png",
+    "grass.png", "fern.png",
     "mossy_cobblestone.png", "spruce_planks.png", "birch_planks.png",
     "jungle_planks.png", "acacia_planks.png", "spruce_log.png",
     "spruce_log_top.png", "birch_log.png", "birch_log_top.png", "jungle_log.png",

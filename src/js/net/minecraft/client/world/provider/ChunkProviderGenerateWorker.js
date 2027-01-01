@@ -102,6 +102,7 @@ export default class ChunkProviderGenerateWorker extends ChunkProvider {
             for (let i = 0; i < 256; i++) {
                 chunk.biomeMap[i] = result.biomeMap[i];
             }
+            chunk.biomeMapKnown = true;
         }
 
         chunk.setModifiedAllSections();

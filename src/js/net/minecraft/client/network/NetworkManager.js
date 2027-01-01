@@ -298,6 +298,14 @@ export default class NetworkManager {
                 if (descriptor !== null) {
                     queueTerrain(this.minecraft ? this.minecraft.world : null, descriptor);
                 }
+            } else if (payload.type === 'worldInfo') {
+                if (this.minecraft) {
+                    this.minecraft.worldInfo = { seed: payload.seed, worldType: payload.worldType };
+                }
+                const world = this.minecraft?.world;
+                if (world && typeof world.setBiomeSource === 'function') {
+                    world.setBiomeSource(payload.seed, payload.worldType || world.worldType);
+                }
             } else if (payload.type === 'slim:state') {
                 PlayerRenderer.setSlimState(payload.username, payload.slim === true);
             } else if (payload.type === 'cape:state') {

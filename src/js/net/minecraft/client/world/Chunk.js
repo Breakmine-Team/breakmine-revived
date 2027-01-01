@@ -34,6 +34,7 @@ export default class Chunk {
         this.heightMap = [];
 
         this.biomeMap = new Array(256).fill(0);
+        this.biomeMapKnown = false;
 
         this.blockEntities = [];
     }
@@ -270,6 +271,7 @@ export default class Chunk {
 
     setBiomeAt(x, z, biomeId) {
         this.biomeMap[z << 4 | x] = biomeId;
+        this.biomeMapKnown = true;
     }
 
     setLightAt(sourceType, x, y, z, level) {
@@ -557,6 +559,7 @@ export default class Chunk {
 
         chunk.heightMap = data.heightMap.slice();
         chunk.biomeMap = data.biomeMap ? data.biomeMap.slice() : new Array(256).fill(0);
+        chunk.biomeMapKnown = !!data.biomeMap;
 
         chunk.blockEntities = [];
         if (Array.isArray(data.blockEntities)) {

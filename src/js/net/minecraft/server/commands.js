@@ -3,7 +3,7 @@ import CommandRegistry from '../client/command/CommandRegistry.js';
 import Logger from './logger.js';
 import { sendChatMessageToPlayer, createCommandContext, syncCommandState } from './CommandContext.js';
 import { getPlayers, isOp, isSuperOp, savePlayerData, loadPlayerData, normalizeInventoryState, findPlayerByUsername } from './players.js';
-import { sendResetWorldPacket, sendRespawn, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket, sendChatMessage, formatServerMessage } from './packets.js';
+import { sendResetWorldPacket, sendRespawn, sendWorldInfo, sendServerRules, sendServerMods, sendChunks, sendSpawnPosition, sendPlayerPositionLook, createDisconnectPacket, sendChatMessage, formatServerMessage } from './packets.js';
 import { banPlayer, unban as unbanPlayer, parseDuration, formatDuration, describeBan } from './bans.js';
 import { reloadServerSideMods } from './ServerModLoader.js';
 import { initWorld, saveWorld, getCurrentWorldName, getSpawnPosition, getWorldDir } from './world.js';
@@ -522,6 +522,7 @@ function handleServer(player, args) {
         sendResetWorldPacket(p);
 
         sendRespawn(p, 0);
+        sendWorldInfo(p);
 
         sendServerRules(p);
         sendServerMods(p);

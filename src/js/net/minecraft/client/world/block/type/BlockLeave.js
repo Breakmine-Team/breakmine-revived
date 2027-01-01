@@ -92,6 +92,10 @@ export default class BlockLeave extends Block {
             }
         }
 
+        if (typeof world.getGrassColorAt === 'function') {
+            return world.getGrassColorAt(x, y, z);
+        }
+
         let temperature = world.getTemperature(x, y, z);
         let humidity = world.getHumidity(x, y, z);
         return world.minecraft.grassColorizer.getColor(temperature, humidity);

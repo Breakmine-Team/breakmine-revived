@@ -14,6 +14,8 @@ import CleanupCommand from "./command/CleanupCommand.js"
 import VoiceChatStatusCommand from "./command/VoiceChatStatusCommand.js"
 import OffGridBlockRendererCommand from "./command/OffGridBlockRendererCommand.js";
 import StructureCommand from "./command/StructureCommand.js";
+import SeedCommand from "./command/SeedCommand.js";
+import VersionCommand from "./command/VersionCommand.js";
 import { OffGridShortcutCommand, OffGridClearShortcutCommand } from "./command/OffGridShortcutCommands.js";
 import CommandRegistry from "./CommandRegistry.js";
 
@@ -39,6 +41,8 @@ export default class CommandHandler {
         this.commands.push(new VoiceChatStatusCommand());
         this.commands.push(new OffGridBlockRendererCommand());
         this.commands.push(new StructureCommand());
+        this.commands.push(new SeedCommand());
+        this.commands.push(new VersionCommand());
         this.commands.push(new OffGridShortcutCommand());
         this.commands.push(new OffGridClearShortcutCommand());
     }

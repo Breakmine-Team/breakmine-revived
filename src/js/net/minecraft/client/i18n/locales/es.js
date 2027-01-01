@@ -43,7 +43,7 @@ const translations = {
     "In development, expect bugs and breaking changes.": "En desarrollo, espera errores y cambios incompatibles.",
     "SpinningCubes & Others under SCLv1": "SpinningCubes y otros bajo SCLv1",
     "SpinningCubes License (SCLv1)": "Licencia de SpinningCubes (SCLv1)",
-    "2026 SpinningCubes under SCLv1.": "2026 SpinningCubes bajo SCLv1.",
+    "2027 SpinningCubes under SCLv1.": "2027 SpinningCubes bajo SCLv1.",
     "Lead Developer & Designer": "Desarrollador principal y diseñador",
     "Early Tester & Designer": "Probador inicial y diseñador",
     "Early Tester": "Probador inicial",

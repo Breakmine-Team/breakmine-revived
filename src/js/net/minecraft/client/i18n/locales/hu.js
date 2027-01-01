@@ -43,7 +43,7 @@ const translations = {
     "In development, expect bugs and breaking changes.": "Fejlesztés alatt, számíts hibákra és törő változásokra.",
     "SpinningCubes & Others under SCLv1": "SpinningCubes és mások, SCLv1 alatt",
     "SpinningCubes License (SCLv1)": "SpinningCubes licenc (SCLv1)",
-    "2026 SpinningCubes under SCLv1.": "2026 SpinningCubes, SCLv1 alatt.",
+    "2027 SpinningCubes under SCLv1.": "2027 SpinningCubes, SCLv1 alatt.",
     "Lead Developer & Designer": "Vezető fejlesztő és tervező",
     "Early Tester & Designer": "Korai tesztelő és tervező",
     "Early Tester": "Korai tesztelő",

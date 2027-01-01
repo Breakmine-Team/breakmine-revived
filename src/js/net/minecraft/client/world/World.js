@@ -17,6 +17,9 @@ import ContainerFreezer from "../inventory/container/ContainerFreezer.js";
 import ThawManager from "../freezing/ThawManager.js";
 import BlockEntityRegistry from "./block/entity/BlockEntityRegistry.js";
 import {BiomeRegistry} from "./biome/BiomeRegistry.js";
+import { seedTextToLong } from "./generator/ColumnGenerator.js";
+import WorldGenerator from "./generator/WorldGenerator.js";
+import IslandsWorldGenerator from "./generator/IslandsWorldGenerator.js";
 import { applyQueuedTerrain } from "./generator/JsonTerrain.js";
 import { WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER } from "../../util/WeatherConstants.js";
 import { VOID_FLOOR_Y } from "../../util/VoidConstants.js";
@@ -66,6 +69,9 @@ export default class World {
 
         this.paintTints = new Map();
         this.dimension = 0;
+
+        this.biomeSource = null;
+        this.biomeSourceKey = null;
 
         this.ropes = new Map();
         this.ropeVersion = 0;
@@ -1690,49 +1696,79 @@ export default class World {
         }
     }
 
-    getBiomeAt(x, z) {
+    setBiomeSource(seedText, worldType = this.worldType) {
+        const seed = String(seedText ?? '').trim();
+        const type = worldType || 'normal';
+        const key = `${type}:${seed}`;
+        if (this.biomeSourceKey === key) return;
+        this.biomeSourceKey = key;
+        this.biomeSource = null;
+        if (seed.length === 0) return;
+
+        try {
+            const seedLong = seedTextToLong(seed);
+            const stub = { seed: seedLong, getBlockAt: () => 0 };
+            if (type === 'islands') {
+                this.biomeSource = new IslandsWorldGenerator(stub, seedLong);
+            } else if (type === 'normal' || type === 'amplified') {
+                this.biomeSource = new WorldGenerator(stub, seedLong, type);
+            }
+        } catch (error) {
+            this.biomeSource = null;
+        }
+    }
+
+    ensureChunkBiomes(chunk) {
+        if (!chunk || chunk.biomeMapKnown || !this.biomeSource) return;
+        const baseX = chunk.x * 16;
+        const baseZ = chunk.z * 16;
+        for (let lx = 0; lx < 16; lx++) {
+            for (let lz = 0; lz < 16; lz++) {
+                const biome = this.biomeSource.getBiomeAt(baseX + lx, baseZ + lz);
+                chunk.biomeMap[lz * 16 + lx] = biome ? biome.id : 0;
+            }
+        }
+        chunk.biomeMapKnown = true;
+    }
+
+    resolveBiomeAt(x, z) {
         let chunk = this.getChunkAt(x >> 4, z >> 4);
         if (!chunk || !chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') return null;
+        if (!chunk.biomeMapKnown) {
+            if (!this.biomeSource) return null;
+            this.ensureChunkBiomes(chunk);
+        }
         let biomeId = chunk.getBiomeAt(x & 15, z & 15);
         return BiomeRegistry.getById(biomeId) || null;
     }
 
+    getBiomeAt(x, z) {
+        return this.resolveBiomeAt(x, z);
+    }
+
     getTemperature(x, y, z) {
-        let chunk = this.getChunkAt(x >> 4, z >> 4);
-        if (!chunk) return 0.75;
-
-        let localX = x & 15;
-        let localZ = z & 15;
-        
-        if (!chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') {
-            return 0.75;
-        }
-
-        let biomeId = chunk.getBiomeAt(localX, localZ);
-
-        if (biomeId === 0) return 0.75;
-
-        let biome = BiomeRegistry.getById(biomeId);
+        const biome = this.resolveBiomeAt(x, z);
         return biome ? biome.getTemperature() : 0.75;
     }
 
     getHumidity(x, y, z) {
-        let chunk = this.getChunkAt(x >> 4, z >> 4);
-        if (!chunk) return 0.85;
+        const biome = this.resolveBiomeAt(x, z);
+        return biome ? biome.getHumidity() : 0.85;
+    }
 
-        let localX = x & 15;
-        let localZ = z & 15;
-        
-        if (!chunk.biomeMap || typeof chunk.getBiomeAt !== 'function') {
-            return 0.85;
+    getGrassColorAt(x, y, z) {
+        const biome = this.resolveBiomeAt(x, z);
+        if (biome && typeof biome.getGrassColor === 'function') {
+            const color = biome.getGrassColor();
+            if (color !== null && color !== undefined) return color;
         }
 
-        let biomeId = chunk.getBiomeAt(localX, localZ);
+        const colorizer = this.minecraft?.grassColorizer;
+        if (!colorizer) return 0x7cbd6b;
 
-        if (biomeId === 0) return 0.85;
-
-        let biome = BiomeRegistry.getById(biomeId);
-        return biome ? biome.getHumidity() : 0.85;
+        const temperature = biome ? biome.getTemperature() : this.getTemperature(x, y, z);
+        const humidity = biome ? biome.getHumidity() : this.getHumidity(x, y, z);
+        return colorizer.getColor(temperature, humidity);
     }
 
     getSkyColor(x, z, partialTicks) {

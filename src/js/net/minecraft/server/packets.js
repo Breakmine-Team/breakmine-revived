@@ -53,6 +53,19 @@ function sendJoinGame(player) {
     player.ws.send(makePacket(0x01, data.subarray(0, offset)));
 }
 
+function sendWorldInfo(player) {
+    if (!player?.ws || player.ws.readyState !== 1) {
+        return;
+    }
+    const dimension = player.dimension ?? 0;
+    player.ws.send(JSON.stringify({
+        type: 'worldInfo',
+        seed: getWorldSeedText(),
+        worldType: getDimensionType(dimension),
+        dimension
+    }));
+}
+
 function sendServerRules(player) {
     if (!player?.ws || player.ws.readyState !== 1) {
         return;
@@ -698,6 +711,7 @@ export {
     createDisconnectPacket,
     sendLoginSuccess,
     sendJoinGame,
+    sendWorldInfo,
     sendServerRules,
     sendServerMods,
     sendRespawn,

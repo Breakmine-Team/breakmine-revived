@@ -40,6 +40,9 @@ export default class NetworkPlayHandler extends PacketHandler {
         let world = new WorldClient(this.minecraft);
         world.setWorldType(packet.worldType);
         world.dimension = packet.dimension ?? 0;
+        if (this.minecraft.worldInfo && typeof world.setBiomeSource === 'function') {
+            world.setBiomeSource(this.minecraft.worldInfo.seed, this.minecraft.worldInfo.worldType || packet.worldType);
+        }
         this.minecraft.worldLoadPromise = this.minecraft.loadWorld(world);
         this.minecraft.ingameOverlay.chatOverlay.clearChat();
 
