@@ -5,6 +5,7 @@ import Slot from "../Slot.js";
 import Block from "../../world/block/Block.js";
 import Minecraft from "../../Minecraft.js";
 import InventoryPlayer from "../inventory/InventoryPlayer.js";
+import InventoryBasic from "../inventory/InventoryBasic.js";
 import EnumCreativeInventoryTab from "../../gui/EnumCreativeInventoryTab.js";
 
 export default class ContainerCreative extends Container {
@@ -29,6 +30,9 @@ export default class ContainerCreative extends Container {
         for (let x = 0; x < 9; ++x) {
             this.paletteSlots.push(new Slot(playerInventory, x, 9 + x * 18, 112));
         }
+        this.removalSlot = new Slot(new InventoryBasic(1), 0, 175, 112);
+        this.removalSlot.isRemoval = true;
+        this.paletteSlots.push(this.removalSlot);
 
         this.survivalSlots = [];
         const armorSlot = (index, x, y, armorSlot) => new Slot(playerInventory, index, x, y, stack => {
@@ -119,6 +123,12 @@ export default class ContainerCreative extends Container {
     }
 
     swapWithHotbar(slot, inventoryPlayer, hotbarIndex) {
+        if (slot.isRemoval) {
+            inventoryPlayer.setItem(hotbarIndex, new ItemStack(0, 0));
+            this.dirty = true;
+            return;
+        }
+
         if (slot.inventory instanceof InventoryPlayer) {
             super.swapWithHotbar(slot, inventoryPlayer, hotbarIndex);
             return;
@@ -133,6 +143,13 @@ export default class ContainerCreative extends Container {
     }
 
     onSlotClick(slot, player, mouseButton = 0) {
+        if (slot.isRemoval) {
+            slot.inventory.setItem(slot.index, new ItemStack(0, 0));
+            player.inventory.itemInCursor = new ItemStack(0, 0);
+            this.dirty = true;
+            return;
+        }
+
         if (slot.inventory instanceof InventoryPlayer) {
             super.onSlotClick(slot, player, mouseButton);
         } else {

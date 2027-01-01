@@ -1030,8 +1030,8 @@ export class BlockRegistry {
         BlockRegistry.ITEM_PHYSICS_WAND = new ItemPhysicsWand(525, 'missing', 'Physics Wand');
         BlockRegistry.ITEM_PAINT_BRUSH = new ItemPaintBrush(529);
 
-        BlockRegistry.ITEM_MUTTMUTT_SPAWN_EGG = new ItemMuttMuttSpawnEgg(568);
-        BlockRegistry.ITEM_MOVER_MUTT_MUTT_SPAWN_EGG = new ItemMoverMuttMuttSpawnEgg(569);
+        BlockRegistry.ITEM_MUTTMUTT_SPAWN_EGG = new ItemMuttMuttSpawnEgg(651);
+        BlockRegistry.ITEM_MOVER_MUTT_MUTT_SPAWN_EGG = new ItemMoverMuttMuttSpawnEgg(652);
 
         const terrainKeys = [
             'STONE', 'DIRT', 'GRASS', 'GRASS_PATH', 'PODZOL', 'SAND', 'RED_SAND', 'GRAVEL', 'CLAY',

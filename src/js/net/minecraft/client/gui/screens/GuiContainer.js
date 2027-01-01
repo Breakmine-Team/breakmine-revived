@@ -156,23 +156,9 @@ export default class GuiContainer extends GuiScreen {
     mouseClicked(mouseX, mouseY, mouseButton) {
         super.mouseClicked(mouseX, mouseY, mouseButton);
 
-        let clickedSlot = false;
         for (const slot of this.container.slots) {
             if (this.isMouseOverSlot(slot, mouseX, mouseY)) {
                 this.container.onSlotClick(slot, this.minecraft.player, mouseButton);
-                clickedSlot = true;
-            }
-        }
-
-        if (!clickedSlot) {
-            const inventory = this.minecraft.player.inventory;
-            const cursor = inventory.itemInCursor;
-            if (cursor && !cursor.isEmpty()) {
-                if (!this.minecraft.player.creative) {
-                    this.minecraft.dropItemStack(cursor, cursor.getCount());
-                }
-                inventory.itemInCursor = new ItemStack(0, 0);
-                this.container.dirty = true;
             }
         }
     }

@@ -8,7 +8,7 @@ export default class ZombieRenderer extends EntityRenderer {
 
         this.worldRenderer = worldRenderer;
 
-        this.model.setSkinLayout(true, false, 1);
+        this.model.setSkinLayout(false, false, 1);
 
         this.texture = worldRenderer.minecraft.getThreeTexture('terrain/pack/minecraft/textures/entity/zombie/zombie.png');
         this.texture.magFilter = THREE.NearestFilter;

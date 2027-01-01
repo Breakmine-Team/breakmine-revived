@@ -286,7 +286,7 @@ export default class CraftingRegistry {
             B.BLUESTONE_ROD.id
         ]);
 
-        this.registerShapelessRecipe(B.SHAFT.id, 2, [P, P, P]);
+        this.registerShapelessRecipe(B.SHAFT.id, 2, [STONE, STONE, STONE]);
         this.registerShapedRecipe(B.GEAR.id, 1, 3, 3, [
             0, P, 0,
             P, B.SHAFT.id, P,
