@@ -1,6 +1,7 @@
 import HostileMobEntity from "./HostileMobEntity.js";
 import { BlockRegistry } from "../world/block/BlockRegistry.js";
 import ItemEntity from "./ItemEntity.js";
+import InventoryPlayer from "../inventory/inventory/InventoryPlayer.js";
 
 export default class ZombieEntity extends HostileMobEntity {
 
@@ -11,6 +12,8 @@ export default class ZombieEntity extends HostileMobEntity {
             name: "Zombie",
             attackDamage: 2
         });
+        this.username = null;
+        this.inventory = new InventoryPlayer();
     }
 
     dropLoot() {

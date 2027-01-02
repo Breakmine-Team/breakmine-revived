@@ -701,7 +701,7 @@ export default class IngameOverlay extends Gui {
         for (let i = 0; i < 9; i++) {
             const itemStack = this.minecraft.player.inventory.getItemInSlot(i);
             if (!itemStack.isEmpty()) {
-                drawDurabilityBar(stack, x + i * 20 + 5, y + 17, itemStack);
+                drawDurabilityBar(stack, x + i * 20 + 3, y + 17, itemStack);
             }
         }
     }

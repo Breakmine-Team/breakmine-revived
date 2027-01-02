@@ -173,7 +173,8 @@ export default class PlayerEntity extends EntityLiving {
     }
 
     followRagdollBody() {
-        const box = this.ragdollBody && this.ragdollBody.boundingBox;
+        const ragdoll = this.ragdollBody;
+        const box = ragdoll && ragdoll.boundingBox;
         if (!box) {
             return;
         }
@@ -181,8 +182,43 @@ export default class PlayerEntity extends EntityLiving {
         this.motionX = 0;
         this.motionY = 0;
         this.motionZ = 0;
-        this.fallDistance = 0;
         this.onGround = true;
+
+        if (this._ragdollBody !== ragdoll) {
+            this._ragdollBody = ragdoll;
+            this._ragdollPrevY = box.minY;
+            this._ragdollGrounded = true;
+            this.fallDistance = 0;
+        }
+
+        const dy = box.minY - this._ragdollPrevY;
+        this._ragdollPrevY = box.minY;
+
+        if (dy < 0) {
+            this.fallDistance -= dy;
+        } else if (dy > 0) {
+            this.fallDistance = Math.max(0, this.fallDistance - dy);
+        }
+
+        const grounded = ragdoll.touching === true || ragdoll.asleep === true;
+        if (grounded && !this._ragdollGrounded) {
+            if (!this.creative && !this.spectator && !this.isDead && this.fallDistance > 3) {
+                const damage = this.fallDistance - 3;
+                this.damageEntitySimple(Math.abs(damage), false);
+
+                this.minecraft.soundManager.playSoundMono('random.hit', 1.0, 1.0);
+
+                if (this.fallDistance > 5) {
+                    this.minecraft.soundManager.playSoundMono('random.fallbig', 1.0, 1.0);
+                } else {
+                    this.minecraft.soundManager.playSoundMono('random.fallsmall', 1.0, 1.0);
+                }
+
+                this.typeOfDeath = 'hit the ground too hard';
+            }
+            this.fallDistance = 0;
+        }
+        this._ragdollGrounded = grounded;
 
         this.setPosition(
             (box.minX + box.maxX) * 0.5,

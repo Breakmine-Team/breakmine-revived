@@ -23,6 +23,24 @@ import * as protocol from './protocol.js';
 
 const log = Logger;
 
+function inventoryContentsEqual(a, b) {
+    if (!a || !b) return false;
+    const itemsA = Array.isArray(a.items) ? a.items : [];
+    const itemsB = Array.isArray(b.items) ? b.items : [];
+    if (itemsA.length !== itemsB.length) return false;
+    for (let i = 0; i < itemsA.length; i++) {
+        const x = itemsA[i] || {};
+        const y = itemsB[i] || {};
+        if ((x.typeId || 0) !== (y.typeId || 0)
+            || (x.count || 0) !== (y.count || 0)
+            || (x.color ?? null) !== (y.color ?? null)
+            || JSON.stringify(x.data ?? null) !== JSON.stringify(y.data ?? null)) {
+            return false;
+        }
+    }
+    return JSON.stringify(a.itemInCursor ?? null) === JSON.stringify(b.itemInCursor ?? null);
+}
+
 let tickInterval = null;
 let autosaveInterval = null;
 let playerSaveInterval = null;
@@ -1043,9 +1061,13 @@ export function onConnection(ws, req) {
             } else if (payload && payload.type === 'clientCapabilities') {
                 player.clientWorldGen = payload.clientWorldGen === true;
             } else if (payload && payload.type === 'inventory') {
-                player.inventory = normalizeInventoryState(payload.inventory);
+                const previousInventory = player.inventory;
+                const nextInventory = normalizeInventoryState(payload.inventory);
+                player.inventory = nextInventory;
                 broadcastPlayerEquipment(player);
-                savePlayerData(player);
+                if (!inventoryContentsEqual(previousInventory, nextInventory)) {
+                    savePlayerData(player);
+                }
             } else if (payload && payload.type === 'structurePaste') {
                 handleStructurePaste(player, payload);
             } else if (payload && payload.type === 'pushBlock') {
@@ -1159,7 +1181,7 @@ export function onConnection(ws, req) {
             } else if (payload && payload.type === 'blockInventory') {
                 const blockKey = payload.key || `chest:${payload.position?.x}:${payload.position?.y}:${payload.position?.z}`;
                 if (blockKey && payload.inventory) {
-                    setBlockInventory(blockKey, payload.inventory);
+                    setBlockInventory(blockKey, payload.inventory, payload.seq);
                     saveWorld();
                 }
             } else if (payload && payload.type === 'rope:add') {

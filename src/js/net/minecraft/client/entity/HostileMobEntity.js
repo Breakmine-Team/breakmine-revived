@@ -1,5 +1,6 @@
 import WanderingAnimalEntity from "./WanderingAnimalEntity.js";
 import MathHelper from "../../util/MathHelper.js";
+import Vector3 from "../../util/Vector3.js";
 import ArrowEntity from "./ArrowEntity.js";
 
 export default class HostileMobEntity extends WanderingAnimalEntity {
@@ -101,7 +102,7 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         } else {
             this.moveForward = distSq > 2.0 ? 0.9 : 0.0;
 
-            if (distSq <= 2.8 && this.attackCooldownTicks <= 0) {
+            if (distSq <= 2.8 && this.attackCooldownTicks <= 0 && this.hasLineOfSight(player)) {
                 this.attackPlayer(player);
                 this.attackCooldownTicks = 30;
             }
@@ -133,8 +134,27 @@ export default class HostileMobEntity extends WanderingAnimalEntity {
         }
     }
 
+    hasLineOfSight(player) {
+        const world = this.world;
+        if (!world || typeof world.rayTraceBlocks !== "function") {
+            return true;
+        }
+
+        const from = new Vector3(this.x, this.y + this.getEyeHeight(), this.z);
+        const to = new Vector3(player.x, player.y + 1.4, player.z);
+        const hit = world.rayTraceBlocks(from, to);
+        if (!hit || !hit.vector) {
+            return true;
+        }
+
+        return from.squareDistanceTo(hit.vector) >= from.squareDistanceTo(to) - 1.0E-4;
+    }
+
     attackPlayer(player) {
         if (!this.canTarget(player)) {
+            return;
+        }
+        if (!this.hasLineOfSight(player)) {
             return;
         }
 

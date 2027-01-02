@@ -61,6 +61,9 @@ export default class ChunkProvider {
         let index = x + (z << 16);
         let chunk = this.chunks.get(index);
         if (typeof chunk !== 'undefined') {
+            if (typeof chunk.unload === "function") {
+                chunk.unload();
+            }
             this.world.group.remove(chunk.group);
             for (const section of chunk.sections) {
                 if (section.group) {
@@ -84,6 +87,9 @@ export default class ChunkProvider {
 
     clearChunks() {
         for (const [index, chunk] of this.chunks) {
+            if (typeof chunk.unload === "function") {
+                chunk.unload();
+            }
             this.world.group.remove(chunk.group);
 
             for (const section of chunk.sections) {

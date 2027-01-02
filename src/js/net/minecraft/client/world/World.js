@@ -189,16 +189,14 @@ export default class World {
         this.tickBlockEntities();
 
         if (this.blockInventories) {
+            // Furnaces are ticked by the server, which sends the authoritative
+            // inventory state. Only the freezer is ticked on the client.
             for (const [key, inv] of this.blockInventories) {
-                if (key.startsWith("furnace:") || key.startsWith("freezer:")) {
+                if (key.startsWith("freezer:")) {
                     const parts = key.split(":");
                     if (parts.length === 4) {
                         const pos = { x: parseInt(parts[1]), y: parseInt(parts[2]), z: parseInt(parts[3]) };
-                        if (key.startsWith("furnace:")) {
-                            ContainerFurnace.tickFurnace(inv, pos, this);
-                        } else {
-                            ContainerFreezer.tickFreezer(inv, pos, this, this.minecraft?.player);
-                        }
+                        ContainerFreezer.tickFreezer(inv, pos, this, this.minecraft?.player);
                     }
                 }
             }
@@ -2096,6 +2094,9 @@ export default class World {
                     }
                 }
             }
+            if (entity.renderer && typeof entity.renderer.dispose === "function") {
+                entity.renderer.dispose();
+            }
         }
     }
 
@@ -2140,8 +2141,8 @@ export default class World {
     }
 
     clearEntities() {
-        for (let entity of this.entities) {
-            this.removeEntityById(entity.id);
+        for (const entity of [...this.entities]) {
+            if (entity) this.removeEntityById(entity.id);
         }
     }
 

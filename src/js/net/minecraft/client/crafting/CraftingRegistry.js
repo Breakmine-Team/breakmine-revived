@@ -125,7 +125,7 @@ export default class CraftingRegistry {
             this.registerShapedRecipe(v.table, 1, 3, 3, [
                 v.planks, v.planks, v.planks,
                 0, S, 0,
-                0, S, 0
+                S, 0, S
             ]);
             this.registerShapedRecipe(v.chair, 1, 2, 2, [
                 v.planks, v.planks,
@@ -137,9 +137,23 @@ export default class CraftingRegistry {
             ]);
         }
 
-        this.registerShapedRecipe(B.ITEM_OAK_DOOR_PLACER.id, 1, 3, 2, [
-            B.WOOD.id, B.WOOD.id, B.WOOD.id,
-            B.WOOD.id, B.WOOD.id, B.WOOD.id
+        const doorPlanks = [
+            [B.ITEM_OAK_DOOR_PLACER, B.WOOD],
+            [B.ITEM_SPRUCE_DOOR_PLACER, B.SPRUCE_PLANKS],
+            [B.ITEM_BIRCH_DOOR_PLACER, B.BIRCH_PLANKS],
+            [B.ITEM_JUNGLE_DOOR_PLACER, B.JUNGLE_PLANKS],
+            [B.ITEM_ACACIA_DOOR_PLACER, B.ACACIA_PLANKS],
+            [B.ITEM_DARK_OAK_DOOR_PLACER, B.DARK_OAK_PLANKS]
+        ];
+        for (const [door, planks] of doorPlanks) {
+            this.registerShapedRecipe(door.id, 1, 3, 2, [
+                planks.id, planks.id, planks.id,
+                planks.id, planks.id, planks.id
+            ]);
+        }
+        this.registerShapedRecipe(B.ITEM_IRON_DOOR_PLACER.id, 1, 3, 2, [
+            B.ITEM_IRON.id, B.ITEM_IRON.id, B.ITEM_IRON.id,
+            B.ITEM_IRON.id, B.ITEM_IRON.id, B.ITEM_IRON.id
         ]);
         this.registerShapedRecipe(B.ITEM_GLASS_DOOR_PLACER.id, 1, 3, 2, [
             B.GLASS.id, B.GLASS.id, B.GLASS.id,

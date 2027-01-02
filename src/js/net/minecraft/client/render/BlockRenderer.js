@@ -1977,6 +1977,8 @@ export default class BlockRenderer {
                 spriteMesh.rotation.y = Math.PI / 4;
                 if (block.isTool === true) {
                     spriteMesh.rotation.z = -Math.PI / 4;
+                } else {
+                    spriteMesh.rotation.z = Math.PI;
                 }
                 spriteMesh.scale.set(6, 6, 6);
                 return;

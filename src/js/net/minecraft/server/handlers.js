@@ -1355,9 +1355,20 @@ function handleDropItem(player, buffer, offset) {
 
     const hasPickupDelay = buffer.readUInt8(offset + 14) === 1;
 
-    const motionX = (Math.random() - 0.5) * 0.15;
-    const motionY = 0.2;
-    const motionZ = (Math.random() - 0.5) * 0.15;
+    let motionX = (Math.random() - 0.5) * 0.15;
+    let motionY = 0.2;
+    let motionZ = (Math.random() - 0.5) * 0.15;
+
+    if (buffer.length >= offset + 21) {
+        const tossedX = buffer.readInt16BE(offset + 15) / 8000;
+        const tossedY = buffer.readInt16BE(offset + 17) / 8000;
+        const tossedZ = buffer.readInt16BE(offset + 19) / 8000;
+        if (tossedX !== 0 || tossedY !== 0 || tossedZ !== 0) {
+            motionX = tossedX;
+            motionY = tossedY;
+            motionZ = tossedZ;
+        }
+    }
 
     const entity = addItemEntity(blockId, spawnX, spawnY, spawnZ, motionX, motionY, motionZ, player.eid, hasPickupDelay);
 

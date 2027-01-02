@@ -603,15 +603,22 @@ function getBlockInventories() {
     return blockInventories;
 }
 
-function setBlockInventory(key, state) {
+function setBlockInventory(key, state, clientSeq = null) {
+    const seq = Number.isFinite(clientSeq) ? Math.floor(clientSeq) : null;
     const existing = blockInventories.get(key);
     if (existing && typeof existing === 'object' && existing.items !== undefined) {
         existing.size = state.size || existing.size;
         if (Array.isArray(state.items)) {
             existing.items = state.items;
         }
+        if (seq !== null) {
+            existing._clientSeq = seq;
+        }
         blockInventories.set(key, existing);
     } else {
+        if (seq !== null && state && typeof state === 'object') {
+            state._clientSeq = seq;
+        }
         blockInventories.set(key, state);
     }
 }

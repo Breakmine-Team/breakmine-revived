@@ -67,7 +67,7 @@ export default class BlockFurnace extends Block {
     }
     
     onMouseButton(world, x, y, z, button) {
-        if (button === 2) {
+        if (button === 2 && world && world.minecraft) {
             world.minecraft.displayScreen(new GuiContainerFurnace(world.minecraft.player, { x, y, z }));
             return true;
         }

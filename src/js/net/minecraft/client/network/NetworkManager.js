@@ -398,6 +398,19 @@ export default class NetworkManager {
                 if (!world.blockInventories) {
                     world.blockInventories = new Map();
                 }
+                const pendingMap = world.pendingBlockInventorySeq;
+                const pending = pendingMap && pendingMap.get(payload.key);
+                const ack = payload.inventory && Number.isFinite(payload.inventory._clientSeq)
+                    ? payload.inventory._clientSeq
+                    : 0;
+                if (pending !== undefined && ack < pending) {
+                    // This update was sent before the server processed our latest
+                    // slot click. Ignore it so the local state does not jump back.
+                    return;
+                }
+                if (pending !== undefined && pendingMap) {
+                    pendingMap.delete(payload.key);
+                }
                 let inventory = world.blockInventories.get(payload.key);
                 if (inventory?.applyNetworkState) {
                     inventory.applyNetworkState(payload.inventory);
@@ -490,6 +503,9 @@ export default class NetworkManager {
                     entity = new CreeperEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Zombie' || entityType === 'zombie') {
                     entity = new ZombieEntity(this.minecraft, world, -2, x, y, z);
+                    if (typeof payload.username === 'string' && payload.username.length > 0) {
+                        entity.username = payload.username;
+                    }
                 } else if (entityType === 'Skeleton' || entityType === 'skeleton') {
                     entity = new SkeletonEntity(this.minecraft, world, -2, x, y, z);
                 } else if (entityType === 'Pig' || entityType === 'pig') {

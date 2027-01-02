@@ -121,7 +121,7 @@ export default class GuiContainer extends GuiScreen {
                 let typeId = itemStack.getType();
                 let block = Block.getById(typeId);
                 if (block !== null) {
-                    drawDurabilityBar(stack, this.x + slot.x + 2, this.y + slot.y + 14, itemStack);
+                    drawDurabilityBar(stack, this.x + slot.x, this.y + slot.y + 14, itemStack);
                 }
                 if (block !== null && itemStack.getCount() > 1) {
                     this.minecraft.fontRenderer.drawString(
@@ -138,7 +138,7 @@ export default class GuiContainer extends GuiScreen {
         this.minecraft.itemRenderer.renderCursor(stack);
 
         const cursorItem = this.minecraft.player.inventory.itemInCursor;
-        drawDurabilityBar(stack, mouseX - 6, mouseY + 6, cursorItem);
+        drawDurabilityBar(stack, mouseX - 8, mouseY + 6, cursorItem);
         if (!cursorItem.isEmpty() && cursorItem.getCount() > 1) {
             const countText = cursorItem.getCount().toString();
             const countWidth = this.getStringWidth(stack, countText);

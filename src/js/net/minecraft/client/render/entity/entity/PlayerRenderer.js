@@ -68,6 +68,56 @@ export default class PlayerRenderer extends EntityRenderer {
         this.shadowGroup = new THREE.Object3D();
         this.shadowSprite = null;
         this.worldRenderer.scene.add(this.shadowGroup);
+
+        this.disposed = false;
+    }
+
+    dispose() {
+        this.disposed = true;
+        PlayerRenderer.instances.delete(this);
+        this.lastEntity = null;
+
+        clearArmor(this.armorMeshes);
+        this.armorMeshes.length = 0;
+
+        const disposeGroup = (group) => {
+            if (!group) return;
+            if (group.parent) group.parent.remove(group);
+            group.traverse(node => {
+                if (!node.isMesh) return;
+                if (node.geometry) node.geometry.dispose();
+                if (node.material) {
+                    if (Array.isArray(node.material)) node.material.forEach(material => material.dispose());
+                    else node.material.dispose();
+                }
+            });
+            group.clear();
+        };
+
+        disposeGroup(this.firstPersonGroup);
+        disposeGroup(this.nametagGroup);
+        disposeGroup(this.shadowGroup);
+
+        if (this.nametagTexture) {
+            this.nametagTexture.dispose();
+            this.nametagTexture = null;
+        }
+        this.nametagSprite = null;
+        this.shadowMesh = null;
+        this.capeMesh = null;
+        this.handModel = null;
+        this.heldItemMesh = null;
+
+        if (this.skinTextures) {
+            for (const texture of this.skinTextures.values()) {
+                if (texture && texture !== this.defaultTexture) {
+                    texture.dispose();
+                }
+            }
+            this.skinTextures.clear();
+        }
+        if (this.pendingSkinLoads) this.pendingSkinLoads.clear();
+        if (this.skinMeta) this.skinMeta.clear();
     }
 
     static invalidateSkinCache(username) {
@@ -117,7 +167,8 @@ export default class PlayerRenderer extends EntityRenderer {
 
     getTextureForEntity(entity) {
         const username = entity && entity.username ? entity.username : null;
-        const sessionUsername = this.worldRenderer?.minecraft?.getSession?.()?.getProfile?.()?.getUsername?.();
+        const isSelf = entity === this.worldRenderer?.minecraft?.player;
+        const sessionUsername = isSelf ? this.worldRenderer?.minecraft?.getSession?.()?.getProfile?.()?.getUsername?.() : null;
         const effectiveUsername = username || sessionUsername || null;
 
         if (!effectiveUsername) {
@@ -141,6 +192,7 @@ export default class PlayerRenderer extends EntityRenderer {
         try {
             const image = new Image();
             image.onload = () => {
+                if (this.disposed) return;
                 if ((skinLoadVersions.get(username) || 0) !== skinVersion) {
                     return;
                 }
@@ -160,6 +212,7 @@ export default class PlayerRenderer extends EntityRenderer {
                 }
             };
             image.onerror = () => {
+                if (this.disposed) return;
                 if ((skinLoadVersions.get(username) || 0) !== skinVersion) {
                     return;
                 }
@@ -170,6 +223,7 @@ export default class PlayerRenderer extends EntityRenderer {
             };
             image.src = await AuthLib.getSkinImageUrl(username);
         } catch (error) {
+            if (this.disposed) return null;
             this.pendingSkinLoads.delete(username);
             this.skinMeta.delete(String(username).toLowerCase());
             this.skinTextures.set(username, this.defaultTexture);

@@ -62,8 +62,8 @@ export default class Container {
             if (cursorItem.isEmpty()) {
                 if (!slotItem.isEmpty()) {
                     let pickedItem = slotItem.split(1);
-                    slot.inventory.setItem(slot.index, slotItem);
                     inventoryPlayer.itemInCursor = pickedItem;
+                    slot.inventory.setItem(slot.index, slotItem);
                 }
             } else if (slotItem.isEmpty()) {
                 let oneItem = cursorItem.copy();
@@ -77,40 +77,40 @@ export default class Container {
                     let toAdd = Math.min(1, Math.min(canAdd, cursorItem.getCount()));
                     slotItem.grow(toAdd);
                     cursorItem.shrink(toAdd);
-                    slot.inventory.setItem(slot.index, slotItem);
                     inventoryPlayer.itemInCursor = cursorItem.isEmpty() ? new ItemStack(0, 0) : cursorItem;
+                    slot.inventory.setItem(slot.index, slotItem);
                 }
             } else {
                 let slotCopy = slotItem.copy();
                 let cursorCopy = cursorItem.copy();
-                slot.inventory.setItem(slot.index, cursorCopy);
                 inventoryPlayer.itemInCursor = slotCopy;
+                slot.inventory.setItem(slot.index, cursorCopy);
             }
         } else {
             if (cursorItem.isEmpty()) {
                 if (!slotItem.isEmpty()) {
                     let pickedItem = slotItem.copy();
-                    slot.inventory.setItem(slot.index, new ItemStack(0, 0));
                     inventoryPlayer.itemInCursor = pickedItem;
+                    slot.inventory.setItem(slot.index, new ItemStack(0, 0));
                 }
             } else if (slotItem.isEmpty()) {
-                slot.inventory.setItem(slot.index, cursorItem);
                 inventoryPlayer.itemInCursor = new ItemStack(0, 0);
+                slot.inventory.setItem(slot.index, cursorItem);
             } else if (cursorItem.isItemEqual(slotItem)) {
                 let canAdd = slotItem.getMaxStackSize() - slotItem.getCount();
                 if (canAdd > 0) {
                     let toAdd = Math.min(canAdd, cursorItem.getCount());
                     slotItem.grow(toAdd);
                     cursorItem.shrink(toAdd);
-                    slot.inventory.setItem(slot.index, slotItem);
                     inventoryPlayer.itemInCursor = cursorItem;
+                    slot.inventory.setItem(slot.index, slotItem);
                 } else {
-                    slot.inventory.setItem(slot.index, cursorItem);
                     inventoryPlayer.itemInCursor = slotItem;
+                    slot.inventory.setItem(slot.index, cursorItem);
                 }
             } else {
-                slot.inventory.setItem(slot.index, cursorItem);
                 inventoryPlayer.itemInCursor = slotItem;
+                slot.inventory.setItem(slot.index, cursorItem);
             }
         }
         this.dirty = true;

@@ -164,11 +164,24 @@ export default class ContainerFurnace extends Container {
             const networkHandler = networkController?.getNetworkHandler?.();
             const networkManager = networkHandler?.getNetworkManager?.();
             if (networkManager?.sendJson && this.blockPosition) {
+                const key = `furnace:${this.blockPosition.x}:${this.blockPosition.y}:${this.blockPosition.z}`;
+                const world = player?.minecraft?.world;
+                if (world) {
+                    if (!world.pendingBlockInventorySeq) {
+                        world.pendingBlockInventorySeq = new Map();
+                    }
+                }
+                const pending = world?.pendingBlockInventorySeq;
+                const seq = (pending?.get(key) || 0) + 1;
+                if (pending) {
+                    pending.set(key, seq);
+                }
                 networkManager.sendJson({
                     type: 'blockInventory',
                     username: player.username,
-                    key: `furnace:${this.blockPosition.x}:${this.blockPosition.y}:${this.blockPosition.z}`,
+                    key: key,
                     position: this.blockPosition,
+                    seq: seq,
                     inventory: this.tileEntity.toNetworkState()
                 });
             }

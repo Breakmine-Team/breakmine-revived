@@ -56,19 +56,19 @@ export function createCapeGeometry(textureWidth = 64, textureHeight = 32) {
 
     // Left side edge
     pushQuad(
-        [-HALF_WIDTH_TOP, TOP_Y, Z_FRONT, uLeft, vRowTop],
-        [-HALF_WIDTH_TOP, TOP_Y, Z_BACK, uLeft, vRowTop],
-        [-HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_BACK, uLeft, vRowBottom],
-        [-HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_FRONT, uLeft, vRowBottom],
+        [-HALF_WIDTH_TOP, TOP_Y, Z_FRONT, uLeft, vRowBottom],
+        [-HALF_WIDTH_TOP, TOP_Y, Z_BACK, uLeft, vRowBottom],
+        [-HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_BACK, uLeft, vRowTop],
+        [-HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_FRONT, uLeft, vRowTop],
         SHADE_EDGE
     );
 
     // Right side edge
     pushQuad(
-        [HALF_WIDTH_TOP, TOP_Y, Z_FRONT, uRight, vRowTop],
-        [HALF_WIDTH_TOP, TOP_Y, Z_BACK, uRight, vRowTop],
-        [HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_BACK, uRight, vRowBottom],
-        [HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_FRONT, uRight, vRowBottom],
+        [HALF_WIDTH_TOP, TOP_Y, Z_FRONT, uRight, vRowBottom],
+        [HALF_WIDTH_TOP, TOP_Y, Z_BACK, uRight, vRowBottom],
+        [HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_BACK, uRight, vRowTop],
+        [HALF_WIDTH_BOTTOM, BOTTOM_Y, Z_FRONT, uRight, vRowTop],
         SHADE_EDGE
     );
 

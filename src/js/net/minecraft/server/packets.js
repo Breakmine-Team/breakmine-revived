@@ -477,6 +477,12 @@ function packFixedPoint(value) {
     return scaled;
 }
 
+function packVelocity(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    return Math.max(-32768, Math.min(32767, Math.round(number * 8000))) & 0xFFFF;
+}
+
 function createSpawnObjectPacket(entity) {
     const data = Buffer.alloc(64);
     let offset = 0;
@@ -490,9 +496,9 @@ function createSpawnObjectPacket(entity) {
     data.writeUInt8(0, offset); offset += 1;  
     data.writeInt32BE(entity.blockId, offset); offset += 4;  
     data.writeUInt8(entity.hasPickupDelay ? 1 : 0, offset); offset += 1;  
-    data.writeUInt16BE(0, offset); offset += 2;  
-    data.writeUInt16BE(0, offset); offset += 2;  
-    data.writeUInt16BE(0, offset); offset += 2;  
+    data.writeUInt16BE(packVelocity(entity.motionX), offset); offset += 2;  
+    data.writeUInt16BE(packVelocity(entity.motionY), offset); offset += 2;  
+    data.writeUInt16BE(packVelocity(entity.motionZ), offset); offset += 2;  
 
     return makePacket(0x0E, data.subarray(0, offset));
 }

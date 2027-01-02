@@ -1288,11 +1288,10 @@ export default class RagdollEntity extends Entity {
     }
 
     insideFaceNormalInto(normal, box, point, velocity) {
-        this.nearestFaceNormalInto(normal, box, point);
-        if (normal.y < 0.0) {
-            normal.set(0.0, 1.0, 0.0);
-        }
-        return normal;
+        // Push out through the nearest face. Never force a downward normal
+        // upward, or a corner inside a ceiling or wall block climbs through
+        // solid blocks toward the surface.
+        return this.nearestFaceNormalInto(normal, box, point);
     }
 
     nearestFaceNormalInto(normal, box, point) {

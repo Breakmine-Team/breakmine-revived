@@ -482,6 +482,30 @@ export class BlockRegistry {
         BlockRegistry.GLASS_DOOR = new BlockDoor(413, 0, glassDoorOptions);
         BlockRegistry.GLASS_DOOR_TOP = new BlockDoor(414, 0, glassDoorOptions);
         BlockRegistry.ITEM_GLASS_DOOR_PLACER = new ItemDoorPlacer(415, 0, "Glass Door", BlockRegistry.GLASS_DOOR, 'glass_door')
+        const doorVariants = [
+            { key: 'SPRUCE', name: 'Spruce', id: 700, texture: 'spruce_door' },
+            { key: 'BIRCH', name: 'Birch', id: 703, texture: 'birch_door' },
+            { key: 'JUNGLE', name: 'Jungle', id: 706, texture: 'jungle_door' },
+            { key: 'ACACIA', name: 'Acacia', id: 709, texture: 'acacia_door' },
+            { key: 'DARK_OAK', name: 'Dark Oak', id: 712, texture: 'dark_oak_door' },
+            { key: 'IRON', name: 'Iron', id: 715, texture: 'iron_door', hardness: 5.0, sound: Block.sounds.stone, tool: 'pickaxe' }
+        ];
+        for (const variant of doorVariants) {
+            const doorOptions = {
+                bottomId: variant.id,
+                topId: variant.id + 1,
+                itemId: variant.id + 2,
+                texture: variant.texture,
+                description: `${variant.name} Door`,
+                itemTexture: variant.texture,
+                hardness: variant.hardness ?? 3.0,
+                sound: variant.sound ?? Block.sounds.wood,
+                tool: variant.tool ?? 'axe'
+            };
+            BlockRegistry[`${variant.key}_DOOR`] = new BlockDoor(variant.id, 0, doorOptions);
+            BlockRegistry[`${variant.key}_DOOR_TOP`] = new BlockDoor(variant.id + 1, 0, doorOptions);
+            BlockRegistry[`ITEM_${variant.key}_DOOR_PLACER`] = new ItemDoorPlacer(variant.id + 2, 0, `${variant.name} Door`, BlockRegistry[`${variant.key}_DOOR`], variant.texture);
+        }
         BlockRegistry.BED = new BlockBed(BlockBed.FOOT_ID, 0, false);
         BlockRegistry.BED_HEAD = new BlockBed(BlockBed.HEAD_ID, 0, true);
         BlockRegistry.ITEM_BED_PLACER = new ItemBed(412, 0, "Red Bed");

@@ -392,6 +392,10 @@ export default class NetworkPlayHandler extends PacketHandler {
             let entity = new ItemEntity(this.minecraft, world, blockId, x, y, z);
             entity.id = packet.getEntityId();
             entity.hasPickupDelay = packet.getPickupDelay() === 1;
+            const signedVelocity = (value) => (value & 0x8000) ? value - 0x10000 : value;
+            entity.motionX = signedVelocity(packet.getVelocityX()) / 8000;
+            entity.motionY = signedVelocity(packet.getVelocityY()) / 8000;
+            entity.motionZ = signedVelocity(packet.getVelocityZ()) / 8000;
             world.addEntity(entity);
         }
     }

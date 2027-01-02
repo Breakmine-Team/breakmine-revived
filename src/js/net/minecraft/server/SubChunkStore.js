@@ -31,16 +31,15 @@ class SubChunkStore {
     }
 
     get size() {
-        let count = this.sections.size;
-        for (const key of this.changes.keys()) {
-            if (!this.sections.has(key)) count++;
-        }
-        return count;
+        const keys = new Set(this.sections.keys());
+        for (const key of this.compressed.keys()) keys.add(key);
+        for (const key of this.changes.keys()) keys.add(key);
+        return keys.size;
     }
 
     has(cx, cz, sy) {
         const key = `${cx},${cz},${sy}`;
-        return this.sections.has(key) || this.changes.has(key);
+        return this.sections.has(key) || this.compressed.has(key) || this.changes.has(key);
     }
 
     hasChunk(cx, cz) {
@@ -61,13 +60,23 @@ class SubChunkStore {
         const key = `${cx},${cz},${sy}`;
         const existing = this.sections.get(key);
         if (existing) return existing;
-        if (this.changes.has(key)) return this.materializeSection(cx, cz, sy);
+        if (this.changes.has(key) || this.compressed.has(key)) return this.materializeSection(cx, cz, sy);
         return undefined;
     }
 
     materializeSection(cx, cz, sy) {
         const key = `${cx},${cz},${sy}`;
         let data = this.sections.get(key);
+        if (!data) {
+            const packed = this.compressed.get(key);
+            if (packed !== undefined) {
+                const raw = SubChunkStore.decompressSection(packed);
+                if (raw) {
+                    data = raw;
+                    this.sections.set(key, data);
+                }
+            }
+        }
         if (!data) {
             data = this.generateSection(cx, cz, sy);
             this.sections.set(key, data);
@@ -120,8 +129,11 @@ class SubChunkStore {
             const state = edits.get(index);
             if (state !== undefined) return state;
         }
-        const data = this.sections.get(key);
-        if (!data) return null;
+        let data = this.sections.get(key);
+        if (!data) {
+            if (!this.compressed.has(key)) return null;
+            data = this.materializeSection(chunkCoords(x), chunkCoords(z), y >> 4);
+        }
         return data.readUInt16LE(index * 2);
     }
 
@@ -205,10 +217,15 @@ class SubChunkStore {
             this.materializeSection(cx, cz, sy);
         }
 
+        const keys = new Set(this.compressed.keys());
+        for (const key of this.sections.keys()) keys.add(key);
+
         const out = [];
-        for (const [key, data] of this.sections.entries()) {
+        for (const key of keys) {
             let compressed = this.compressed.get(key);
             if (compressed === undefined || this.dirty.has(key)) {
+                const data = this.sections.get(key);
+                if (!data) continue;
                 compressed = deflate(data);
                 this.compressed.set(key, compressed);
             }
@@ -220,6 +237,19 @@ class SubChunkStore {
 
     markSaved() {
         this.dirty.clear();
+        this.trimCache();
+    }
+
+    trimCache(maxRawSections = 1536) {
+        if (this.sections.size <= maxRawSections) return;
+
+        for (const key of Array.from(this.sections.keys())) {
+            if (this.sections.size <= maxRawSections) break;
+            if (this.dirty.has(key)) continue;
+            if (this.changes.has(key)) continue;
+            if (!this.compressed.has(key)) continue;
+            this.sections.delete(key);
+        }
     }
 
     static decompressSection(compressed, expectedBytes = SECTION_DATA_BYTES) {

@@ -2466,14 +2466,24 @@ export default class Minecraft {
         const typeId = itemStack.getType();
         const countToDrop = Math.max(1, Math.min(count, itemStack.getCount()));
         const player = this.player;
+        const look = player.getLook(0.0);
+        const tossX = look.x * 0.3;
+        const tossY = look.y * 0.3 + 0.1;
+        const tossZ = look.z * 0.3;
+        const spawnY = player.y + 1.2;
 
         for (let i = 0; i < countToDrop; i++) {
             if (this.isSingleplayer()) {
-                let itemEntity = new ItemEntity(this, this.world, typeId, player.x, player.y, player.z);
+                let itemEntity = new ItemEntity(this, this.world, typeId, player.x, spawnY, player.z);
+                itemEntity.motionX = tossX;
+                itemEntity.motionY = tossY;
+                itemEntity.motionZ = tossZ;
                 itemEntity.hasPickupDelay = true;
                 this.world.addEntity(itemEntity);
             } else {
-                this.playerController?.getNetworkHandler?.()?.sendPacket(new ClientDropItemPacket(typeId, player.x, player.y, player.z, true));
+                this.playerController?.getNetworkHandler?.()?.sendPacket(
+                    new ClientDropItemPacket(typeId, player.x, spawnY, player.z, true, tossX, tossY, tossZ)
+                );
             }
         }
 
